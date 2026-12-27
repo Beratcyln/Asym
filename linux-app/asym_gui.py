@@ -17,7 +17,7 @@ import zipfile
 import tkinter as tk
 from tkinter import filedialog, messagebox, simpledialog, ttk
 
-APP_VERSION = "0.9-beta"
+APP_VERSION = "0.9.2-beta"
 ARCHIVE_EXTS = (".ayz", ".asyc", ".zip", ".tar", ".tar.gz", ".tgz", ".gz", ".7z", ".rar", ".apk", ".jar")
 
 
@@ -58,7 +58,7 @@ def find_cli() -> str:
 class AsymLinuxApp(tk.Tk):
     def __init__(self, initial_path: str = ""):
         super().__init__()
-        self.title("Asym Arşivleyici — Linux")
+        self.title("Asym Archiver — Linux")
         self.geometry("1120x690")
         self.minsize(820, 500)
 
@@ -754,7 +754,7 @@ class AsymLinuxApp(tk.Tk):
             self.refresh_view()
 
     def cmd_about(self):
-        messagebox.showinfo("Asym Hakkında", f"Asym Arşivleyici v{APP_VERSION} (Linux)\n\nBağımsız, %100 kayıpsız sıkıştırma motoru ve çok formatlı dosya yöneticisi.\nLisans: GNU GPL v3.0 + Ticari Lisans\nGitHub: github.com/Beratcyln/Asym")
+        messagebox.showinfo("Asym Archiver Hakkında", f"Asym Archiver v{APP_VERSION} (Linux)\n\nBağımsız, %100 kayıpsız sıkıştırma motoru ve çok formatlı dosya yöneticisi.\nLisans: GNU GPL v3.0 + Ticari Lisans\nGitHub: github.com/Beratcyln/Asym")
 
 
 if __name__ == "__main__":

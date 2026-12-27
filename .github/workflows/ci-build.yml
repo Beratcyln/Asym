@@ -49,6 +49,10 @@ jobs:
     runs-on: windows-11-arm
     steps:
       - uses: actions/checkout@v4
+      - name: Setup MSVC ARM64 toolchain
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: arm64
       - name: Build native29-win-arm64.dll (NEON) & asym-cli-win-arm64.exe
         shell: pwsh
         run: |

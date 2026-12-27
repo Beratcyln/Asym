@@ -253,8 +253,8 @@ namespace AsymSetup
                 if (onProgress != null) onProgress(tr ? "Program Ekle/Kaldır kaydı yazılıyor..." : "Registering uninstaller...", 97);
                 using (var k = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\Asym"))
                 {
-                    k.SetValue("DisplayName", "Asym Archiver (v0.9.1-beta)");
-                    k.SetValue("DisplayVersion", "0.9.1-beta");
+                    k.SetValue("DisplayName", "Asym Archiver (v0.9.2-beta)");
+                    k.SetValue("DisplayVersion", "0.9.2-beta");
                     k.SetValue("Publisher", "Asym Project");
                     k.SetValue("DisplayIcon", appExe + ",0");
                     k.SetValue("InstallLocation", installDir);
@@ -327,7 +327,7 @@ namespace AsymSetup
             var inputBg = B(_dark ? "#141414" : "#FFFFFF");
             var accent = B(_dark ? "#4CC2FF" : "#0067C0");
 
-            Title = T("Asym Kurulum Sihirbazı", "Asym Setup Wizard");
+            Title = T("Asym Archiver Kurulum Sihirbazı", "Asym Archiver Setup Wizard");
             Width = 560;
             Height = 595;
             ResizeMode = ResizeMode.NoResize;

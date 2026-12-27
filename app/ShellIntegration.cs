@@ -130,7 +130,7 @@ namespace AsymApp
             InstallPackMenu(@"Software\Classes\*\shell\AsymPackMenu", q, icon);
             InstallPackMenu(@"Software\Classes\Directory\shell\AsymPackMenu", q, icon);
 
-            SHChangeNotify(0x08000000, 0x0000, IntPtr.Zero, IntPtr.Zero);
+            SHChangeNotify(0x08000000, 0x3000, IntPtr.Zero, IntPtr.Zero);
         }
 
         private static void CleanupLegacyFlatKeys()
@@ -150,13 +150,13 @@ namespace AsymApp
         {
             using (var menu = Registry.CurrentUser.CreateSubKey(rootKey))
             {
-                menu.SetValue("MUIVerb", "Asym");
+                menu.SetValue("MUIVerb", "Asym Archiver");
                 menu.SetValue("Icon", icon);
                 menu.SetValue("SubCommands", "");
 
                 using (var sh = menu.CreateSubKey("shell"))
                 {
-                    AddSubCmd(sh, "01_Open", "Asym ile Aç", icon, quotedExe + " \"%1\"");
+                    AddSubCmd(sh, "01_Open", "Asym Archiver ile Aç", icon, quotedExe + " \"%1\"");
                     AddSubCmd(sh, "02_ExtHere", "Buraya Çıkart", icon, quotedExe + " --quick-extract-here \"%1\"");
                     AddSubCmd(sh, "03_ExtFolder", "Klasöre Çıkart", icon, quotedExe + " --quick-extract-folder \"%1\"");
                     AddSubCmd(sh, "04_ExtDialog", "Belirtilen Klasöre Çıkart...", icon, quotedExe + " --extract-dialog \"%1\"");
@@ -169,7 +169,7 @@ namespace AsymApp
         {
             using (var menu = Registry.CurrentUser.CreateSubKey(rootKey))
             {
-                menu.SetValue("MUIVerb", "Asym ile Sıkıştır");
+                menu.SetValue("MUIVerb", "Asym Archiver ile Sıkıştır");
                 menu.SetValue("Icon", icon);
                 menu.SetValue("SubCommands", "");
 
@@ -226,7 +226,7 @@ namespace AsymApp
             catch { }
             TryDeleteTree(@"Software\Classes\*\shell\AsymPackMenu");
             TryDeleteTree(@"Software\Classes\Directory\shell\AsymPackMenu");
-            SHChangeNotify(0x08000000, 0x0000, IntPtr.Zero, IntPtr.Zero);
+            SHChangeNotify(0x08000000, 0x3000, IntPtr.Zero, IntPtr.Zero);
         }
 
         private static void TryDeleteTree(string subkey)

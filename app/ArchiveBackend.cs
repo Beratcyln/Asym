@@ -40,6 +40,7 @@ namespace AsymApp
         public double Percent { get; set; }
         public double SpeedMBps { get; set; }
         public double ElapsedSec { get; set; }
+        public string CurrentFile { get; set; }
     }
 
     public class ConvertResult
@@ -218,12 +219,13 @@ namespace AsymApp
                     if (e.Data == null) return;
                     if (e.Data.StartsWith("ASYM_PROGRESS "))
                     {
-                        var parts = e.Data.Split(' ');
+                        var parts = e.Data.Split(new[] { ' ' }, 5);
                         if (parts.Length >= 4 && onProgress != null)
                         {
                             long done = 0, tot = 0;
                             long.TryParse(parts[2], out done);
                             long.TryParse(parts[3], out tot);
+                            string curFile = parts.Length >= 5 ? parts[4].Trim() : "";
                             double sec = Math.Max(0.01, sw.Elapsed.TotalSeconds);
                             double pct = tot > 0 ? Math.Min(100.0, (double)done * 100.0 / tot) : 0.0;
                             onProgress(new ProgressInfo
@@ -233,7 +235,8 @@ namespace AsymApp
                                 TotalBytes = tot,
                                 Percent = pct,
                                 SpeedMBps = (done / (1024.0 * 1024.0)) / sec,
-                                ElapsedSec = sec
+                                ElapsedSec = sec,
+                                CurrentFile = curFile
                             });
                         }
                     }

@@ -2,7 +2,7 @@
   <img src="app/assets/asym-icon-256.png" width="96" alt="Asym Logo" />
 </p>
 
-<h1 align="center">Asym Arşivleyici (v0.9-beta)</h1>
+<h1 align="center">Asym Archiver</h1>
 
 <p align="center">
   <b>Sıfırdan geliştirilmiş %100 kayıpsız sıkıştırma motoru ve modern, çok formatlı masaüstü arşiv uygulaması.</b><br/>

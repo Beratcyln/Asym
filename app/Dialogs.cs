@@ -159,9 +159,9 @@ namespace AsymApp
             _pal = pal;
             _work = work;
 
-            Title = winTitle + " — Asym";
-            Width = 480;
-            Height = 235;
+            Title = winTitle + " — Asym Archiver";
+            Width = 490;
+            Height = 245;
             ResizeMode = ResizeMode.CanMinimize;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             Background = pal.Bg;
@@ -230,28 +230,66 @@ namespace AsymApp
                 {
                     Dispatcher.BeginInvoke(new Action(() =>
                     {
-                        if (!string.IsNullOrEmpty(curItem)) _fileTxt.Text = curItem;
+                        bool isEn = AppSettings.Lang == "en";
+                        if (p != null && !string.IsNullOrEmpty(p.CurrentFile))
+                            _fileTxt.Text = p.CurrentFile;
+                        else if (!string.IsNullOrEmpty(curItem))
+                            _fileTxt.Text = curItem;
+
                         if (p != null)
                         {
-                            double pct = Math.Max(1.0, Math.Min(100.0, p.Percent));
-                            _progFill.Width = Math.Max(8, Math.Min(440, 440.0 * pct / 100.0));
-                            _statRight.Text = string.Format("{0:0}%", pct);
-                            string bytesStr = p.TotalBytes > 0
-                                ? string.Format("{0} / {1}", ArchiveBackend.FormatBytes(p.DoneBytes), ArchiveBackend.FormatBytes(p.TotalBytes))
-                                : "";
-                            string spd = p.SpeedMBps > 0.1 ? string.Format("  ·  {0:0.0} MB/sn", p.SpeedMBps) : "";
-                            _statLeft.Text = string.Format("{0}{1}  ·  {2:0.0}s", bytesStr, spd, p.ElapsedSec);
+                            string st = (p.Stage ?? "").ToLowerInvariant();
+                            if (st == "scan")
+                            {
+                                double pulse = 18.0 + ((p.DoneBytes % 25) * 2.5);
+                                _progFill.Width = Math.Min(110, pulse);
+                                _statRight.Text = isEn ? "Scanning" : "Taranıyor";
+                                _statLeft.Text = isEn
+                                    ? string.Format("Scanning files: {0:N0} found  ·  {1:0.0}s", p.DoneBytes, p.ElapsedSec)
+                                    : string.Format("Dosyalar taranıyor: {0:N0} bulundu  ·  {1:0.0}s", p.DoneBytes, p.ElapsedSec);
+                            }
+                            else if (st == "hash")
+                            {
+                                double pct = Math.Max(2.0, Math.Min(18.0, 2.0 + p.Percent * 0.16));
+                                _progFill.Width = Math.Max(8, Math.Min(450, 450.0 * pct / 100.0));
+                                _statRight.Text = string.Format("{0:0}%", pct);
+                                string bytesStr = p.TotalBytes > 0
+                                    ? string.Format("{0} / {1}", ArchiveBackend.FormatBytes(p.DoneBytes), ArchiveBackend.FormatBytes(p.TotalBytes))
+                                    : "";
+                                _statLeft.Text = (isEn ? "Indexing: " : "Hazırlanıyor: ") + bytesStr + string.Format("  ·  {0:0.0}s", p.ElapsedSec);
+                            }
+                            else
+                            {
+                                double dispPct = st == "pack" ? (18.0 + p.Percent * 0.82) : p.Percent;
+                                double pct = Math.Max(1.0, Math.Min(100.0, dispPct));
+                                _progFill.Width = Math.Max(8, Math.Min(450, 450.0 * pct / 100.0));
+                                _statRight.Text = string.Format("{0:0}%", pct);
+                                string bytesStr = p.TotalBytes > 0
+                                    ? string.Format("{0} / {1}", ArchiveBackend.FormatBytes(p.DoneBytes), ArchiveBackend.FormatBytes(p.TotalBytes))
+                                    : "";
+                                string spd = p.SpeedMBps > 0.1 ? string.Format("  ·  {0:0.0} MB/s", p.SpeedMBps) : "";
+                                string eta = "";
+                                if (p.Percent >= 3.0 && p.Percent < 99.5 && p.ElapsedSec >= 0.5)
+                                {
+                                    double remSec = p.ElapsedSec * (100.0 - p.Percent) / p.Percent;
+                                    if (remSec >= 1.0 && remSec < 36000.0)
+                                        eta = isEn
+                                            ? string.Format("  ·  ~{0:0}s left", remSec)
+                                            : string.Format("  ·  ~{0:0} sn kaldı", remSec);
+                                }
+                                _statLeft.Text = string.Format("{0}{1}  ·  {2:0.0}s{3}", bytesStr, spd, p.ElapsedSec, eta);
+                            }
                         }
                     }));
                 }, _cts.Token);
 
                 _done = true;
-                _progFill.Width = 440;
+                _progFill.Width = 450;
                 _statRight.Text = "100%";
                 if (!string.IsNullOrEmpty(finalMsg))
                 {
                     // Show completion message briefly only when caller explicitly requests confirmation (e.g. Integrity Test)
-                    MessageBox.Show(this, finalMsg, "Asym", MessageBoxButton.OK, MessageBoxImage.Information);
+                    MessageBox.Show(this, finalMsg, "Asym Archiver", MessageBoxButton.OK, MessageBoxImage.Information);
                 }
                 Close();
             }
@@ -263,9 +301,62 @@ namespace AsymApp
             catch (Exception ex)
             {
                 _done = true;
-                MessageBox.Show(this, ex.Message, "Asym", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show(this, ex.Message, "Asym Archiver", MessageBoxButton.OK, MessageBoxImage.Error);
                 Close();
             }
+        }
+    }
+
+    // ==================== SUBTLE SUPPORT / DONATE DIALOG ====================
+    public class DonateDialog : Window
+    {
+        public DonateDialog(AppPalette pal)
+        {
+            bool isEn = AppSettings.Lang == "en";
+            Title = isEn ? "Support Asym Archiver" : "Asym Archiver'ı Destekle";
+            Width = 450;
+            Height = 250;
+            ResizeMode = ResizeMode.NoResize;
+            WindowStartupLocation = WindowStartupLocation.CenterOwner;
+            Background = pal.Bg;
+            Foreground = pal.Text;
+            FontFamily = new FontFamily("Segoe UI");
+            UiFactory.ApplyDialogTheme(this, pal);
+            Loaded += (s, e) => DwmHelper.ApplyTitleBarTheme(this, pal.IsDark);
+
+            var sp = new StackPanel { Margin = new Thickness(20, 16, 20, 16) };
+            sp.Children.Add(new TextBlock
+            {
+                Text = isEn ? "♥ Support Independent Development" : "♥ Bağımsız Geliştirmeyi Destekle",
+                FontSize = 15,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = pal.Text,
+                Margin = new Thickness(0, 0, 0, 8)
+            });
+            sp.Children.Add(new TextBlock
+            {
+                Text = isEn
+                    ? "Asym Archiver is free, open-source (GPL-3.0), ad-free, and built from scratch with zero third-party compression libraries.\n\nYou can support ongoing speed, format, and security improvements via GitHub Sponsors, or simply give the project a Star on GitHub!"
+                    : "Asym Archiver tamamen ücretsiz, açık kaynaklı (GPL-3.0), reklamsız ve sıfırdan geliştirilen bağımsız bir arşivleyicidir.\n\nYeni dosya formatları, hız ve güvenlik geliştirmelerini GitHub Sponsors üzerinden destekleyebilir ya da projeye GitHub'da ücretsiz bir yıldız vererek büyümesine katkı sağlayabilirsin!",
+                FontSize = 12,
+                Foreground = pal.SubText,
+                TextWrapping = TextWrapping.Wrap,
+                LineHeight = 18,
+                Margin = new Thickness(0, 0, 0, 16)
+            });
+
+            var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+            var bStar = UiFactory.MakeButton(isEn ? "★ Star on GitHub" : "★ GitHub'da Yıldız Ver", pal, false, 32, 12);
+            bStar.Click += (s, e) => { try { Process.Start(new ProcessStartInfo("https://github.com/Beratcyln/Asym") { UseShellExecute = true }); } catch { } };
+            var bSponsor = UiFactory.MakeButton(isEn ? "♥ GitHub Sponsors" : "♥ GitHub Sponsors", pal, true, 32, 14);
+            bSponsor.Margin = new Thickness(8, 0, 0, 0);
+            bSponsor.Click += (s, e) => { try { Process.Start(new ProcessStartInfo("https://github.com/sponsors/Beratcyln") { UseShellExecute = true }); } catch { } };
+            var bClose = UiFactory.MakeButton(L.T("close"), pal, false, 32, 12);
+            bClose.Margin = new Thickness(8, 0, 0, 0);
+            bClose.Click += (s, e) => Close();
+            row.Children.Add(bStar); row.Children.Add(bSponsor); row.Children.Add(bClose);
+            sp.Children.Add(row);
+            Content = sp;
         }
     }
 

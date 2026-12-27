@@ -111,7 +111,7 @@ namespace AsymApp
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show(win, ex.Message, "Asym", MessageBoxButton.OK, MessageBoxImage.Error);
+                    MessageBox.Show(win, ex.Message, "Asym Archiver", MessageBoxButton.OK, MessageBoxImage.Error);
                 }
             };
 

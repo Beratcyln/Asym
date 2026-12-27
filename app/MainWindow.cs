@@ -46,6 +46,7 @@ namespace AsymApp
         private readonly Stack<string> _fwdStack = new Stack<string>();
         private string _sortCol = "Name";
         private bool _sortAsc = true;
+        private readonly Dictionary<string, Tuple<GridViewColumnHeader, string>> _sortHeaders = new Dictionary<string, Tuple<GridViewColumnHeader, string>>();
 
         // Secondary Pane state (F9 Dual-Pane mode like 7-Zip!)
         private string _curDir2;
@@ -264,11 +265,19 @@ namespace AsymApp
                       "• Harici formatlar: .7z, .rar, .xz, .bz2, .cab, .iso (kurulu araçlarla otomatik)\n" +
                       "• Lisans: Çift Lisans — GNU GPL v3.0 (Ücretsiz/Açık Kaynak) + Ticari Lisans\n" +
                       "• GitHub: github.com/Beratcyln/Asym";
-                MessageBox.Show(this, aboutMsg, "Asym", MessageBoxButton.OK, MessageBoxImage.Information);
+                MessageBox.Show(this, aboutMsg, "Asym Archiver", MessageBoxButton.OK, MessageBoxImage.Information);
             }));
 
+            var mDonate = MakeMenu(L.T("m_donate"));
+            mDonate.Foreground = _pal.Accent;
+            mDonate.Click += (s, e) =>
+            {
+                var dd = new DonateDialog(_pal) { Owner = this };
+                dd.ShowDialog();
+            };
+
             m.Items.Add(mFile); m.Items.Add(mCmd); m.Items.Add(mTools);
-            m.Items.Add(mFav); m.Items.Add(mOpt); m.Items.Add(mHelp);
+            m.Items.Add(mFav); m.Items.Add(mOpt); m.Items.Add(mHelp); m.Items.Add(mDonate);
             bar.Child = m;
             return bar;
         }
@@ -632,11 +641,13 @@ namespace AsymApp
             spF.AppendChild(txtF);
             nameTpl.VisualTree = spF;
 
+            if (isPrimary) _sortHeaders.Clear();
             gv.Columns.Add(new GridViewColumn { Header = MakeSortHeader(L.T("col_name"), "Name", isPrimary), Width = AppSettings.DualPane ? 205 : 370, CellTemplate = nameTpl });
             gv.Columns.Add(new GridViewColumn { Header = MakeSortHeader(L.T("col_size"), "Size", isPrimary), Width = AppSettings.DualPane ? 80 : 95, DisplayMemberBinding = new Binding("SizeText") });
             gv.Columns.Add(new GridViewColumn { Header = MakeSortHeader(L.T("col_type"), "Type", isPrimary), Width = AppSettings.DualPane ? 105 : 135, DisplayMemberBinding = new Binding("TypeLabel") });
             if (!AppSettings.DualPane)
                 gv.Columns.Add(new GridViewColumn { Header = MakeSortHeader(L.T("col_date"), "Date", isPrimary), Width = 145, DisplayMemberBinding = new Binding("DateText") });
+            if (isPrimary) UpdateSortHeaders();
             lv.View = gv;
 
             if (isPrimary)
@@ -1011,14 +1022,43 @@ namespace AsymApp
             var h = new GridViewColumnHeader { Content = label, Cursor = Cursors.Hand };
             if (isPrimary)
             {
+                _sortHeaders[colKey] = Tuple.Create(h, label);
                 h.Click += (s, e) =>
                 {
                     if (_sortCol == colKey) _sortAsc = !_sortAsc;
                     else { _sortCol = colKey; _sortAsc = true; }
+                    UpdateSortHeaders();
                     RefreshPrimaryView();
                 };
             }
             return h;
+        }
+
+        private void UpdateSortHeaders()
+        {
+            foreach (var kv in _sortHeaders)
+            {
+                var h = kv.Value.Item1;
+                string lbl = kv.Value.Item2;
+                if (kv.Key == _sortCol)
+                {
+                    var sp = new StackPanel { Orientation = Orientation.Horizontal };
+                    sp.Children.Add(new TextBlock { Text = lbl, VerticalAlignment = VerticalAlignment.Center, Foreground = _pal.Text });
+                    sp.Children.Add(new TextBlock
+                    {
+                        Text = _sortAsc ? "  ▲" : "  ▼",
+                        FontSize = 9.5,
+                        VerticalAlignment = VerticalAlignment.Center,
+                        Foreground = _pal.Accent,
+                        Margin = new Thickness(1, 1, 0, 0)
+                    });
+                    h.Content = sp;
+                }
+                else
+                {
+                    h.Content = lbl;
+                }
+            }
         }
 
         // Legacy static menu removed — replaced by OnList1ContextMenuOpening dynamic context-aware menu.
