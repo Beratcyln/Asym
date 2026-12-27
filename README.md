@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-v0.9.1--beta-0078D4?style=flat-square" alt="Version" />
+  <img src="https://img.shields.io/badge/version-v0.9.5--beta-0078D4?style=flat-square" alt="Version" />
   <img src="https://img.shields.io/badge/license-GPL--3.0%20%2B%20Commercial-2ea44f?style=flat-square" alt="License" />
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20ARM64%20%7C%20macOS-555555?style=flat-square" alt="Platforms" />
   <img src="https://img.shields.io/badge/compression%20deps-ZERO-blueviolet?style=flat-square" alt="Zero Dependencies" />
@@ -36,7 +36,7 @@
   - **Near-RAR decompression speed** with automatic **low-RAM protection**
   - **Zero third-party compression libraries** (no LZMA SDK, no Zstd, no Zlib bindings in the core)
 
-> **Status (`v0.9.1-beta`):** Active development. The `.ayz` format is modular and versioned so future core upgrades preserve backward compatibility with older `.ayz` and `.asyc` archives.
+> **Status (`v0.9.5-beta`):** Active development. The `.ayz` format is modular and versioned so future core upgrades preserve backward compatibility with older `.ayz` and `.asyc` archives.
 
 ---
 

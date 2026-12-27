@@ -34,8 +34,7 @@ fn is_known_magic(d: &[u8]) -> bool {
             || d.starts_with(b"7z\xbc\xaf\x27\x1c")
             || d.starts_with(b"Rar!\x1a\x07")
             || d.starts_with(b"OggS")
-            || d.starts_with(b"fLaC")
-            || d.starts_with(b"PAR1"))
+            || d.starts_with(b"fLaC"))
 }
 
 fn transform_chunk(src: &[u8], w: usize, op: u8) -> Vec<u8> {

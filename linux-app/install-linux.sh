@@ -31,7 +31,7 @@ fi
 
 cat > "${APP_DIR}/asym.desktop" <<EOF
 [Desktop Entry]
-Name=Asym Arşivleyici
+Name=Asym Archiver
 Comment=Yüksek hızlı kayıpsız arşiv yöneticisi (.ayz, .zip, .tar.gz)
 Exec=${BIN_DIR}/asym %f
 Icon=asym

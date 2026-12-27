@@ -82,5 +82,86 @@ pub fn parse_compact(b:&[u8])->Result<Vec<Row>,String>{
   rows.push(Row{name,size,sha256,block:1usize<<bits});
  }if p!=b.len(){return Err("trailing compact manifest".into())}Ok(rows)
 }
+
+// AMF2: Compressed + hash-deduped manifest for archives with many files (e.g. 10,000+ tiny files).
+pub fn compact_smart(rows:&[Row],lean:&crate::codec::Codec)->Result<Vec<u8>,String>{
+ let amf1=compact(rows)?;
+ if rows.len()<64{return Ok(amf1);}
+ let mut uniq:Vec<[u8;32]>=Vec::new();
+ let mut hmap:std::collections::HashMap<[u8;32],u32>=std::collections::HashMap::new();
+ let mut raw=Vec::with_capacity(rows.len()*20);
+ put_var(rows.len()as u64,&mut raw);
+ let mut prev:&[u8]=&[];
+ for r in rows{
+  let name=r.name.as_bytes();
+  let pre=prev.iter().zip(name).take_while(|(a,b)|a==b).count();
+  put_var(pre as u64,&mut raw);
+  put_var((name.len()-pre)as u64,&mut raw);
+  raw.extend_from_slice(&name[pre..]);
+  put_var(r.size,&mut raw);
+  if !r.block.is_power_of_two()||r.sha256.len()!=64{return Err("compact manifest row".into())}
+  raw.push(r.block.trailing_zeros()as u8);
+  let mut h=[0u8;32];
+  for i in 0..32{h[i]=u8::from_str_radix(&r.sha256[i*2..i*2+2],16).map_err(|_|"manifest SHA")?;}
+  let hid=match hmap.get(&h){
+   Some(&id)=>id,
+   None=>{let id=uniq.len()as u32;uniq.push(h);hmap.insert(h,id);id}
+  };
+  put_var(hid as u64,&mut raw);
+  prev=name;
+ }
+ let Ok(packed)=lean.pack_r12(&raw)else{return Ok(amf1);};
+ let total_amf2=16+packed.len()+uniq.len()*32;
+ if total_amf2>=amf1.len(){return Ok(amf1);}
+ let mut out=Vec::with_capacity(total_amf2);
+ out.extend_from_slice(b"AMF2");
+ out.extend_from_slice(&(raw.len()as u32).to_le_bytes());
+ out.extend_from_slice(&(packed.len()as u32).to_le_bytes());
+ out.extend_from_slice(&(uniq.len()as u32).to_le_bytes());
+ out.extend_from_slice(&packed);
+ for h in &uniq{out.extend_from_slice(h);}
+ Ok(out)
+}
+
+pub fn parse_compact_smart(b:&[u8],lean:Option<&crate::codec::Codec>)->Result<Vec<Row>,String>{
+ if b.starts_with(b"AMF1"){return parse_compact(b);}
+ if !b.starts_with(b"AMF2"){return Err("compact manifest magic".into());}
+ if b.len()<16{return Err("truncated AMF2 header".into());}
+ let raw_len=u32::from_le_bytes(b[4..8].try_into().unwrap())as usize;
+ let packed_len=u32::from_le_bytes(b[8..12].try_into().unwrap())as usize;
+ let uniq_cnt=u32::from_le_bytes(b[12..16].try_into().unwrap())as usize;
+ let hash_bytes=uniq_cnt.checked_mul(32).ok_or("AMF2 hash overflow")?;
+ if 16usize.checked_add(packed_len).and_then(|x|x.checked_add(hash_bytes))!=Some(b.len()){return Err("AMF2 length mismatch".into());}
+ if raw_len==0||raw_len>(64<<20){return Err("AMF2 raw_len bounds".into());}
+ let codec=lean.ok_or("AMF2 requires native29 codec")?;
+ let raw=codec.decode(&b[16..16+packed_len],raw_len)?;
+ let hashes=&b[16+packed_len..];
+ let mut p=0usize;
+ let n=get_var(&raw,&mut p)?;
+ if n==0||n>500000{return Err("manifest row cap".into());}
+ let mut rows=Vec::with_capacity(n as usize);
+ let mut prev=Vec::<u8>::new();
+ const HEX:&[u8]=b"0123456789abcdef";
+ for _ in 0..n{
+  let pre=get_var(&raw,&mut p)?;let suffix=get_var(&raw,&mut p)?;
+  if pre>prev.len()as u64||suffix>65535||pre+suffix>65535{return Err("AMF2 name geometry".into());}
+  let end=p.checked_add(suffix as usize).ok_or("AMF2 name overflow")?;
+  let tail=raw.get(p..end).ok_or("AMF2 name truncated")?;p=end;
+  prev.truncate(pre as usize);prev.extend_from_slice(tail);
+  let name=String::from_utf8(prev.clone()).map_err(|_|"AMF2 name UTF8")?;
+  let size=get_var(&raw,&mut p)?;
+  let bits=*raw.get(p).ok_or("AMF2 block truncated")?;p+=1;
+  if !(18..=24).contains(&bits){return Err("AMF2 block size".into());}
+  let hid=get_var(&raw,&mut p)? as usize;
+  if hid>=uniq_cnt{return Err("AMF2 hash index out of range".into());}
+  let q=&hashes[hid*32..hid*32+32];
+  let mut sha256=String::with_capacity(64);
+  for &x in q{sha256.push(HEX[(x>>4)as usize]as char);sha256.push(HEX[(x&15)as usize]as char);}
+  rows.push(Row{name,size,sha256,block:1usize<<bits});
+ }
+ if p!=raw.len(){return Err("trailing AMF2 bytes".into());}
+ Ok(rows)
+}
+
 #[cfg(test)]mod compact_tests{use super::*;#[test]fn compact_roundtrip(){let rows=vec![Row{name:"a/ışık".into(),size:1234567,sha256:"01".repeat(32),block:1<<20},Row{name:"a/ışıl".into(),size:0,sha256:"ab".repeat(32),block:16<<20}];let encoded=compact(&rows).unwrap();let result=parse_compact(&encoded).unwrap();assert_eq!(serialize(&rows),serialize(&result));for i in 0..encoded.len(){assert!(parse_compact(&encoded[..i]).is_err())}let mut bad=encoded;bad.push(0);assert!(parse_compact(&bad).is_err());}}
 

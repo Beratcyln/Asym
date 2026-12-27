@@ -9,7 +9,7 @@ pub fn kind(name:&str)->Option<(u8,&str)> {
  if ext.eq_ignore_ascii_case("ply"){Some((1,"ply"))}
  else if ext.eq_ignore_ascii_case("obj"){Some((1,"obj"))}
  else if ext.eq_ignore_ascii_case("wav"){Some((2,"wav"))}
- else if ext.eq_ignore_ascii_case("tiff")||ext.eq_ignore_ascii_case("tif"){Some((3,"tiff"))}
+ else if ext.eq_ignore_ascii_case("tiff")||ext.eq_ignore_ascii_case("tif")||ext.eq_ignore_ascii_case("dng")||ext.eq_ignore_ascii_case("cr2")||ext.eq_ignore_ascii_case("nef")||ext.eq_ignore_ascii_case("arw"){Some((3,"tiff"))}
  else if ext.eq_ignore_ascii_case("pyd"){Some((4,"pyd"))}
  else if ext.eq_ignore_ascii_case("bmp"){Some((5,"bmp"))}
  else if ext.eq_ignore_ascii_case("ppm"){Some((5,"ppm"))}

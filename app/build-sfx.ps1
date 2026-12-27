@@ -1,7 +1,7 @@
 $ErrorActionPreference = 'Stop'
 $csc = 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 $wpf = 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\WPF'
-$appDir = 'C:\Users\LENOVO\Desktop\Asym\app'
+$appDir = $PSScriptRoot
 $outExe = Join-Path $appDir 'AsymSfxStub.exe'
 $ico = Join-Path $appDir 'assets\asym.ico'
 
