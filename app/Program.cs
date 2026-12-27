@@ -148,7 +148,7 @@ namespace AsymApp
             string title = AppSettings.Lang == "en" ? "Creating Archive" : "Arşiv Oluşturuluyor";
             var qw = new QuickOperationWindow(pal, title, Path.GetFileName(req.OutputPath), async (report, ct) =>
             {
-                await ArchiveBackend.PackArchiveAsync(req.OutputPath, req.Sources, req.Format, req.Preset, req.Password, req.Threads, 0, p => report(Path.GetFileName(req.OutputPath), p), ct);
+                await ArchiveBackend.PackArchiveAsync(req.OutputPath, req.Sources, req.Format, req.Preset, req.Password, req.Threads, 0, p => report(Path.GetFileName(req.OutputPath), p), ct, req.RecoveryPct);
                 string finalArc = req.OutputPath;
                 if (req.SplitBytes > 0)
                 {

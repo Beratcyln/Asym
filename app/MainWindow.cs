@@ -144,7 +144,7 @@ namespace AsymApp
         private void RebuildUi()
         {
             _pal = AppSettings.IsDark ? AppPalette.Dark() : AppPalette.Light();
-            Title = (_openArchive != null ? Path.GetFileName(_openArchive.ArchivePath) + " — " : "") + "Asym";
+            Title = (_openArchive != null ? Path.GetFileName(_openArchive.ArchivePath) + " — " : "") + "Asym Archiver";
             Background = _pal.Bg;
             Foreground = _pal.Text;
             DwmHelper.ApplyTitleBarTheme(this, _pal.IsDark);
@@ -219,6 +219,7 @@ namespace AsymApp
             mTools.Items.Add(MakeMi(L.T("mi_find"), () => CmdFind()));
             mTools.Items.Add(MakeMi(L.T("mi_info"), async () => await CmdInfoAsync()));
             mTools.Items.Add(MakeMi(L.T("mi_convert"), async () => await CmdConvertAsync()));
+            mTools.Items.Add(MakeMi(L.T("mi_repair"), async () => await CmdRepairAsync()));
             mTools.Items.Add(new Separator());
             mTools.Items.Add(MakeMi(L.T("mi_bench"), () => CmdBenchmark()));
 
@@ -1523,10 +1524,11 @@ namespace AsymApp
             {
                 Action<ProgressInfo> onProg = p =>
                 {
+                    string label = !string.IsNullOrEmpty(p.CurrentFile) ? (msg + "  —  " + p.CurrentFile) : msg;
                     string info = p.SpeedMBps > 0.1
                         ? string.Format("{0:0}%  ·  {1:0.0} MB/sn  ·  {2:0.0}s", p.Percent, p.SpeedMBps, p.ElapsedSec)
                         : string.Format("{0:0}%  ·  {1:0.0}s", p.Percent, p.ElapsedSec);
-                    SetProgress(msg, p.Percent, info);
+                    SetProgress(label, p.Percent, info);
                 };
                 await work(onProg, _cts.Token);
             }
@@ -1725,7 +1727,7 @@ namespace AsymApp
 
             await RunWorkAsync("Sıkıştırılıyor: " + Path.GetFileName(req.OutputPath), async (prog, ct) =>
             {
-                double sec = await ArchiveBackend.PackArchiveAsync(req.OutputPath, req.Sources, req.Format, req.Preset, req.Password, req.Threads, 0, prog, ct);
+                double sec = await ArchiveBackend.PackArchiveAsync(req.OutputPath, req.Sources, req.Format, req.Preset, req.Password, req.Threads, 0, prog, ct, req.RecoveryPct);
                 string finalArc = req.OutputPath;
                 if (req.SplitBytes > 0)
                 {
@@ -1928,8 +1930,41 @@ namespace AsymApp
                 listing = await ArchiveBackend.ListArchiveAsync(arc, pw, CancellationToken.None);
             }
             string sha = await ArchiveBackend.ComputeFileSha256Async(arc);
-            var dlg = new ArchiveInfoDialog(_pal, listing, sha) { Owner = this };
+            var meta = await ArchiveBackend.GetArchiveMetaAsync(arc, CancellationToken.None);
+            var dlg = new ArchiveInfoDialog(_pal, listing, sha, meta) { Owner = this };
             dlg.ShowDialog();
+        }
+
+        private async Task CmdRepairAsync()
+        {
+            string arc = SelectedArchivePath();
+            if (arc == null || (ArchiveBackend.DetectFormat(arc) != "AYZ" && ArchiveBackend.DetectFormat(arc) != "ASYC"))
+            {
+                var ofd = new Microsoft.Win32.OpenFileDialog { Filter = "Asym Archives (*.ayz;*.asyc)|*.ayz;*.asyc|All|*.*" };
+                if (ofd.ShowDialog(this) != true) return;
+                arc = ofd.FileName;
+            }
+            string dir = Path.GetDirectoryName(arc) ?? _curDir;
+            string defOut = ArchiveBackend.MakeUniquePath(Path.Combine(dir, Path.GetFileNameWithoutExtension(arc) + "_repaired" + Path.GetExtension(arc)), false);
+            var sfd = new Microsoft.Win32.SaveFileDialog
+            {
+                Title = "Onarılan Arşivi Kaydet",
+                Filter = "Asym Archive (*.ayz)|*.ayz|All|*.*",
+                FileName = Path.GetFileName(defOut),
+                InitialDirectory = dir
+            };
+            if (sfd.ShowDialog(this) != true) return;
+
+            await RunWorkAsync("Onarılıyor (Reed-Solomon): " + Path.GetFileName(arc), async (prog, ct) =>
+            {
+                var res = await ArchiveBackend.RepairArchiveAsync(arc, sfd.FileName, prog, ct);
+                string msg = res.RepairedSectors > 0
+                    ? string.Format("Arşiv başarıyla onarıldı! (%100 SHA-256 doğrulandı)\n\nOnarılan sektör: {0} / {1} ({2} B)\nSüre: {3:0.00} sn\nYeni dosya: {4}",
+                        res.RepairedSectors, res.TotalSectors, res.SectorSize, res.ElapsedSec, Path.GetFileName(sfd.FileName))
+                    : string.Format("Arşiv zaten %100 sağlam (hasarlı sektör bulunmadı) ve yeni dosyaya doğrulamalı kopyalandı.\n\nSüre: {0:0.00} sn", res.ElapsedSec);
+                MessageBox.Show(this, msg, "Asym Archiver", MessageBoxButton.OK, MessageBoxImage.Information);
+            });
+            RefreshPrimaryView();
         }
 
         private async Task CmdConvertAsync()
@@ -2073,6 +2108,7 @@ namespace AsymApp
             else if (Keyboard.Modifiers == ModifierKeys.Alt && e.SystemKey == Key.T) { await CmdTestAsync(); e.Handled = true; }
             else if (Keyboard.Modifiers == ModifierKeys.Alt && e.SystemKey == Key.I) { await CmdInfoAsync(); e.Handled = true; }
             else if (Keyboard.Modifiers == ModifierKeys.Alt && e.SystemKey == Key.B) { CmdBenchmark(); e.Handled = true; }
+            else if (Keyboard.Modifiers == ModifierKeys.Alt && e.SystemKey == Key.R) { await CmdRepairAsync(); e.Handled = true; }
         }
 
         private void OnWindowDragOver(object sender, DragEventArgs e)

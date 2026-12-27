@@ -23,6 +23,7 @@ namespace AsymApp
         public long SplitBytes { get; set; }
         public bool VerifyAfter { get; set; }
         public bool DeleteSourcesAfter { get; set; }
+        public int RecoveryPct { get; set; }
         public PackRequest() { Sources = new List<string>(); Format = "AYZ"; Preset = "balanced"; }
     }
 
@@ -371,6 +372,7 @@ namespace AsymApp
         private readonly ComboBox _lvlBox;
         private readonly ComboBox _splitBox;
         private readonly ComboBox _thrBox;
+        private readonly ComboBox _recBox;
         private readonly PasswordBox _pwBox;
         private readonly StackPanel _pwPanel;
         private readonly CheckBox _chkVerify;
@@ -380,7 +382,7 @@ namespace AsymApp
         {
             Title = L.T("create_title");
             Width = 600;
-            Height = 590;
+            Height = 640;
             WindowStartupLocation = WindowStartupLocation.CenterOwner;
             ResizeMode = ResizeMode.NoResize;
             Background = pal.Bg;
@@ -457,11 +459,13 @@ namespace AsymApp
             g1.Children.Add(pLvl);
             body.Children.Add(g1);
 
-            // Split Volume + Threads grid
+            // Split Volume + Recovery Record + Threads grid
             var g2 = new Grid { Margin = new Thickness(0, 0, 0, 10) };
-            g2.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.5, GridUnitType.Star) });
+            g2.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.2, GridUnitType.Star) });
             g2.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(10) });
-            g2.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            g2.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.3, GridUnitType.Star) });
+            g2.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(10) });
+            g2.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(0.8, GridUnitType.Star) });
 
             var pSplit = new StackPanel();
             pSplit.Children.Add(new TextBlock { Text = L.T("split_lbl"), FontSize = 12, Foreground = pal.SubText, Margin = new Thickness(0, 0, 0, 4) });
@@ -478,7 +482,18 @@ namespace AsymApp
             pSplit.Children.Add(_splitBox);
             g2.Children.Add(pSplit);
 
-            var pThr = new StackPanel(); Grid.SetColumn(pThr, 2);
+            var pRec = new StackPanel(); Grid.SetColumn(pRec, 2);
+            pRec.Children.Add(new TextBlock { Text = L.T("rec_lbl"), FontSize = 12, Foreground = pal.SubText, Margin = new Thickness(0, 0, 0, 4) });
+            _recBox = new ComboBox { Height = 30, FontSize = 12.5 };
+            _recBox.Items.Add(L.T("rec_none"));
+            _recBox.Items.Add("%3 (Hafif Koruma)");
+            _recBox.Items.Add("%5 (Önerilen — WinRAR Standart)");
+            _recBox.Items.Add("%10 (Yüksek Koruma)");
+            _recBox.SelectedIndex = 0;
+            pRec.Children.Add(_recBox);
+            g2.Children.Add(pRec);
+
+            var pThr = new StackPanel(); Grid.SetColumn(pThr, 4);
             pThr.Children.Add(new TextBlock { Text = L.T("threads_lbl"), FontSize = 12, Foreground = pal.SubText, Margin = new Thickness(0, 0, 0, 4) });
             _thrBox = new ComboBox { Height = 30, FontSize = 12.5 };
             _thrBox.Items.Add(L.T("auto_threads"));
@@ -571,6 +586,8 @@ namespace AsymApp
                 int thr = 0; if (_thrBox.SelectedIndex > 0) int.TryParse(_thrBox.SelectedItem.ToString(), out thr);
                 long[] splitMap = { 0, 10L << 20, 50L << 20, 100L << 20, 500L << 20, 700L << 20, 1024L << 20, 4096L << 20 };
                 long spBytes = (_splitBox.SelectedIndex >= 0 && _splitBox.SelectedIndex < splitMap.Length) ? splitMap[_splitBox.SelectedIndex] : 0;
+                int[] recMap = { 0, 3, 5, 10 };
+                int recPct = (fmt == "AYZ" && _recBox.SelectedIndex >= 0 && _recBox.SelectedIndex < recMap.Length) ? recMap[_recBox.SelectedIndex] : 0;
                 Result = new PackRequest
                 {
                     Sources = new List<string>(_sources),
@@ -581,7 +598,8 @@ namespace AsymApp
                     Threads = thr,
                     SplitBytes = spBytes,
                     VerifyAfter = _chkVerify.IsChecked == true,
-                    DeleteSourcesAfter = _chkDelSrc.IsChecked == true
+                    DeleteSourcesAfter = _chkDelSrc.IsChecked == true,
+                    RecoveryPct = recPct
                 };
                 DialogResult = true;
             };
@@ -661,11 +679,11 @@ namespace AsymApp
     // ==================== 3. ARCHIVE INFO DIALOG (Alt+I) ====================
     public class ArchiveInfoDialog : Window
     {
-        public ArchiveInfoDialog(AppPalette pal, ArchiveListing listing, string sha256)
+        public ArchiveInfoDialog(AppPalette pal, ArchiveListing listing, string sha256, ArchiveMetaInfo meta = null)
         {
             Title = L.T("info_title") + " — " + Path.GetFileName(listing.ArchivePath);
-            Width = 520;
-            Height = 360;
+            Width = 530;
+            Height = 400;
             WindowStartupLocation = WindowStartupLocation.CenterOwner;
             ResizeMode = ResizeMode.NoResize;
             Background = pal.Bg;
@@ -680,11 +698,14 @@ namespace AsymApp
             double ratio = listing.RawBytes > 0 ? (listing.ArchiveBytes * 100.0 / listing.RawBytes) : 100.0;
             double saved = Math.Max(0, 100.0 - ratio);
 
+            string recLabel = (meta != null && meta.HasRecovery) ? string.Format("%{0} Reed-Solomon (Onarılabilir)", meta.RecoveryPct) : "Yok";
+            string lockLabel = (meta != null && meta.Locked) ? "Kilitli (Salt-Okunur)" : "Normal";
             var rows = new[]
             {
                 Tuple.Create("Arşiv Adı", Path.GetFileName(listing.ArchivePath)),
                 Tuple.Create("Konum", Path.GetDirectoryName(listing.ArchivePath) ?? ""),
                 Tuple.Create("Biçim", listing.Format + (listing.IsEncrypted ? "  (AES-256-GCM Şifreli)" : "  (Şifresiz)")),
+                Tuple.Create("Kurtarma Kaydı", recLabel + "  ·  Durum: " + lockLabel),
                 Tuple.Create("İçerik", string.Format("{0} dosya, {1} klasör", fileCnt, dirCnt)),
                 Tuple.Create("Orijinal Boyut", listing.RawBytes > 0 ? ArchiveBackend.FormatBytes(listing.RawBytes) : "—"),
                 Tuple.Create("Arşiv Boyutu", ArchiveBackend.FormatBytes(listing.ArchiveBytes)),
@@ -700,7 +721,7 @@ namespace AsymApp
             {
                 g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
                 var k = new TextBlock { Text = rows[i].Item1, FontSize = 12, Foreground = pal.SubText, Margin = new Thickness(0, 4, 8, 4) };
-                var v = new TextBox { Text = rows[i].Item2, IsReadOnly = true, BorderThickness = new Thickness(0), Background = Brushes.Transparent, Foreground = pal.Text, FontSize = 12, FontFamily = i == 7 ? new FontFamily("Consolas") : new FontFamily("Segoe UI"), Margin = new Thickness(0, 3, 0, 3) };
+                var v = new TextBox { Text = rows[i].Item2, IsReadOnly = true, BorderThickness = new Thickness(0), Background = Brushes.Transparent, Foreground = pal.Text, FontSize = 12, FontFamily = i == 8 ? new FontFamily("Consolas") : new FontFamily("Segoe UI"), Margin = new Thickness(0, 3, 0, 3) };
                 Grid.SetRow(k, i); Grid.SetColumn(k, 0);
                 Grid.SetRow(v, i); Grid.SetColumn(v, 1);
                 g.Children.Add(k); g.Children.Add(v);

@@ -18,12 +18,13 @@ jobs:
         run: |
           New-Item -ItemType Directory -Path bin -Force | Out-Null
           g++ -O3 -std=c++17 -march=x86-64-v3 -shared -s src/native29/native29.cpp -o bin/native29.dll -static-libgcc -static-libstdc++
-      - name: Run Rust crypto & ELF unit tests
+      - name: Run Rust crypto, ELF & Reed-Solomon recovery unit tests
         shell: pwsh
         run: |
           rustc --edition 2021 --test -C codegen-units=8 src/asym-t10-opt/main.rs -o asym_tests.exe
           ./asym_tests.exe windows_cng_matches_portable_aes_gcm_and_pbkdf2
           ./asym_tests.exe elf_route::tests
+          ./asym_tests.exe recovery::tests
       - name: Build asym-cli.exe (Win64 x86-64-v3)
         shell: pwsh
         run: |

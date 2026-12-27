@@ -51,6 +51,24 @@ namespace AsymApp
         public double SavedPercent { get { return OldBytes > 0 ? (1.0 - (double)NewBytes / OldBytes) * 100.0 : 0.0; } }
     }
 
+    public class RepairResult
+    {
+        public int RepairedSectors { get; set; }
+        public int DamagedSectors { get; set; }
+        public int TotalSectors { get; set; }
+        public int SectorSize { get; set; }
+        public bool Sha256Verified { get; set; }
+        public double ElapsedSec { get; set; }
+    }
+
+    public class ArchiveMetaInfo
+    {
+        public bool Locked { get; set; }
+        public bool HasRecovery { get; set; }
+        public int RecoveryPct { get; set; }
+        public string Comment { get; set; }
+    }
+
     public static class ArchiveBackend
     {
         public static string FindAsymCli()
@@ -412,7 +430,8 @@ namespace AsymApp
         public static async Task<double> PackArchiveAsync(
             string destArchive, List<string> sources, string format, string preset,
             string password, int threads, int memLimitMb,
-            Action<ProgressInfo> onProgress, CancellationToken ct)
+            Action<ProgressInfo> onProgress, CancellationToken ct,
+            int recoveryPct = 0, string comment = null, bool lockArchive = false)
         {
             var sw = Stopwatch.StartNew();
             string fmt = (format ?? "AYZ").ToUpperInvariant();
@@ -427,6 +446,9 @@ namespace AsymApp
                 args.Add("--preset"); args.Add(preset ?? "balanced");
                 if (threads > 0) { args.Add("--threads"); args.Add(threads.ToString()); }
                 if (memLimitMb >= 256) { args.Add("--mem-limit"); args.Add(memLimitMb.ToString()); }
+                if (recoveryPct > 0) { args.Add("--recovery"); args.Add(recoveryPct.ToString()); }
+                if (!string.IsNullOrEmpty(comment)) { args.Add("--comment"); args.Add(comment); }
+                if (lockArchive) { args.Add("--lock"); }
                 args.Add("--progress");
                 var env = new Dictionary<string, string>();
                 if (!string.IsNullOrEmpty(password))
@@ -774,6 +796,8 @@ namespace AsymApp
 
             if (fmt == "AYZ" || fmt == "ASYC")
             {
+                var meta = await GetArchiveMetaAsync(archivePath, ct);
+                if (meta.Locked) throw new InvalidOperationException("Bu arşiv kilitli (salt-okunur) olduğu için değiştirilemez.");
                 string tmp = Path.Combine(Path.GetTempPath(), "asym-edit-" + Guid.NewGuid().ToString("N"));
                 string tmpArc = archivePath + ".tmp_edit";
                 try
@@ -855,6 +879,8 @@ namespace AsymApp
 
             if (fmt == "AYZ" || fmt == "ASYC")
             {
+                var meta = await GetArchiveMetaAsync(archivePath, ct);
+                if (meta.Locked) throw new InvalidOperationException("Bu arşiv kilitli (salt-okunur) olduğu için silme yapılamaz.");
                 string tmp = Path.Combine(Path.GetTempPath(), "asym-del-" + Guid.NewGuid().ToString("N"));
                 string tmpArc = archivePath + ".tmp_del";
                 try
@@ -1687,6 +1713,85 @@ namespace AsymApp
             {
                 try { if (Directory.Exists(tmp)) Directory.Delete(tmp, true); } catch { }
             }
+        }
+
+        // ==================== RECOVERY RECORD REPAIR & METADATA ====================
+        public static async Task<RepairResult> RepairArchiveAsync(string damagedPath, string outputPath, Action<ProgressInfo> onProgress, CancellationToken ct)
+        {
+            string cli = FindAsymCli();
+            if (cli == null) throw new FileNotFoundException("Asym motoru bulunamadı.");
+            var sw = Stopwatch.StartNew();
+            var res = await RunProcessAsync(cli, new List<string> { "repair", damagedPath, outputPath, "--progress" }, null, onProgress, ct);
+            if (res.Item1 != 0)
+                throw new Exception(string.IsNullOrWhiteSpace(res.Item3) ? "Arşiv onarılamadı." : res.Item3.Trim());
+            string json = res.Item2.Trim();
+            return new RepairResult
+            {
+                RepairedSectors = (int)ExtractJsonLong(json, "repaired_sectors"),
+                DamagedSectors = (int)ExtractJsonLong(json, "damaged_sectors"),
+                TotalSectors = (int)ExtractJsonLong(json, "total_sectors"),
+                SectorSize = (int)ExtractJsonLong(json, "sector_size"),
+                Sha256Verified = json.Contains("\"sha256_verified\":true"),
+                ElapsedSec = sw.Elapsed.TotalSeconds
+            };
+        }
+
+        public static async Task<ArchiveMetaInfo> GetArchiveMetaAsync(string archivePath, CancellationToken ct)
+        {
+            var info = new ArchiveMetaInfo { Comment = "" };
+            string fmt = DetectFormat(archivePath);
+            if (fmt != "AYZ" && fmt != "ASYC") return info;
+            string cli = FindAsymCli();
+            if (cli == null || !File.Exists(archivePath)) return info;
+            try
+            {
+                var res = await RunProcessAsync(cli, new List<string> { "meta", archivePath }, null, null, ct);
+                if (res.Item1 != 0) return info;
+                string json = res.Item2.Trim();
+                info.Locked = json.Contains("\"locked\":true");
+                info.HasRecovery = json.Contains("\"has_recovery\":true");
+                info.RecoveryPct = (int)ExtractJsonLong(json, "recovery_pct");
+                info.Comment = ExtractJsonString(json, "comment");
+            }
+            catch { }
+            return info;
+        }
+
+        public static async Task<ArchiveMetaInfo> SetArchiveMetaAsync(string archivePath, string comment, bool setLock, CancellationToken ct)
+        {
+            string cli = FindAsymCli();
+            if (cli == null) throw new FileNotFoundException("Asym motoru bulunamadı.");
+            var args = new List<string> { "meta", archivePath };
+            if (comment != null) { args.Add("--comment"); args.Add(comment); }
+            if (setLock) args.Add("--lock");
+            var res = await RunProcessAsync(cli, args, null, null, ct);
+            if (res.Item1 != 0)
+                throw new Exception(string.IsNullOrWhiteSpace(res.Item3) ? "Arşiv bilgisi güncellenemedi." : res.Item3.Trim());
+            return await GetArchiveMetaAsync(archivePath, ct);
+        }
+
+        private static string ExtractJsonString(string json, string key)
+        {
+            string pat = "\"" + key + "\":\"";
+            int idx = json.IndexOf(pat, StringComparison.Ordinal);
+            if (idx < 0) return "";
+            idx += pat.Length;
+            var sb = new StringBuilder();
+            for (int i = idx; i < json.Length; i++)
+            {
+                char c = json[i];
+                if (c == '\\' && i + 1 < json.Length)
+                {
+                    char n = json[++i];
+                    if (n == 'n') sb.Append('\n');
+                    else if (n == 'r') sb.Append('\r');
+                    else if (n == 't') sb.Append('\t');
+                    else sb.Append(n);
+                }
+                else if (c == '"') break;
+                else sb.Append(c);
+            }
+            return sb.ToString();
         }
     }
 }

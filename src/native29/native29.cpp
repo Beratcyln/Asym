@@ -18,8 +18,16 @@
 #include <vector>
 #if defined(__SSE2__) || defined(_M_X64)
 #include <emmintrin.h>
-#elif defined(__ARM_NEON) || defined(__aarch64__)
+#elif defined(__ARM_NEON) || defined(__aarch64__) || defined(_M_ARM64)
 #include <arm_neon.h>
+#endif
+#ifdef _MSC_VER
+#ifndef __builtin_expect
+#define __builtin_expect(x, v) (x)
+#endif
+#ifndef __builtin_prefetch
+#define __builtin_prefetch(...) ((void)0)
+#endif
 #endif
 
 using u8=std::uint8_t; using u16=std::uint16_t; using u32=std::uint32_t; using u64=std::uint64_t;
