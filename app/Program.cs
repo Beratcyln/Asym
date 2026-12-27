@@ -148,18 +148,35 @@ namespace AsymApp
             string title = AppSettings.Lang == "en" ? "Creating Archive" : "Arşiv Oluşturuluyor";
             var qw = new QuickOperationWindow(pal, title, Path.GetFileName(req.OutputPath), async (report, ct) =>
             {
-                await ArchiveBackend.PackArchiveAsync(req.OutputPath, req.Sources, req.Format, req.Preset, req.Password, req.Threads, 0, p => report(Path.GetFileName(req.OutputPath), p), ct, req.RecoveryPct);
                 string finalArc = req.OutputPath;
-                if (req.SplitBytes > 0)
+                if (req.CreateSfx && req.Format == "AYZ")
                 {
-                    var parts = ArchiveBackend.SplitFileIntoVolumes(req.OutputPath, req.SplitBytes);
-                    if (parts.Count > 0) finalArc = parts[0];
+                    string tmpAyz = Path.Combine(Path.GetTempPath(), "asym-sfx-src-" + Guid.NewGuid().ToString("N") + ".ayz");
+                    try
+                    {
+                        await ArchiveBackend.PackArchiveAsync(tmpAyz, req.Sources, "AYZ", req.Preset, req.Password, req.Threads, 0, p => report(Path.GetFileName(req.OutputPath), p), ct, req.RecoveryPct);
+                        if (req.VerifyAfter)
+                            await ArchiveBackend.TestArchiveAsync(tmpAyz, req.Password, req.Threads, p => report("SHA-256: " + Path.GetFileName(req.OutputPath), p), ct);
+                        await Task.Run(() => ArchiveBackend.BuildSfxExecutable(req.OutputPath, tmpAyz, !string.IsNullOrEmpty(req.Password)), ct);
+                    }
+                    finally { try { if (File.Exists(tmpAyz)) File.Delete(tmpAyz); } catch { } }
                 }
-                if (req.VerifyAfter)
-                    await ArchiveBackend.TestArchiveAsync(finalArc, req.Password, req.Threads, p => report("SHA-256: " + Path.GetFileName(finalArc), p), ct);
+                else
+                {
+                    await ArchiveBackend.PackArchiveAsync(req.OutputPath, req.Sources, req.Format, req.Preset, req.Password, req.Threads, 0, p => report(Path.GetFileName(req.OutputPath), p), ct, req.RecoveryPct);
+                    if (req.SplitBytes > 0)
+                    {
+                        var parts = ArchiveBackend.SplitFileIntoVolumes(req.OutputPath, req.SplitBytes);
+                        if (parts.Count > 0) finalArc = parts[0];
+                    }
+                    if (req.VerifyAfter)
+                        await ArchiveBackend.TestArchiveAsync(finalArc, req.Password, req.Threads, p => report("SHA-256: " + Path.GetFileName(finalArc), p), ct);
+                }
                 if (req.DeleteSourcesAfter)
                     ArchiveBackend.SendToRecycleBin(req.Sources);
                 AppSettings.AddRecent(finalArc);
+                if (req.ShutdownAfter)
+                    Application.Current.Dispatcher.BeginInvoke(new Action(() => ShutdownCountdownDialog.TriggerWithCountdown(pal, null)));
                 return null;
             });
             app.Run(qw);
@@ -227,6 +244,8 @@ namespace AsymApp
                 await ArchiveBackend.UnpackArchiveAsync(archivePath, target, pw, 0, p => report(Path.GetFileName(archivePath), p), ct);
                 if (opt.OpenFolderAfter && Directory.Exists(target))
                     try { Process.Start(new ProcessStartInfo("explorer.exe", "\"" + target + "\"") { UseShellExecute = true }); } catch { }
+                if (opt.ShutdownAfter)
+                    Application.Current.Dispatcher.BeginInvoke(new Action(() => ShutdownCountdownDialog.TriggerWithCountdown(pal, null)));
                 return null;
             });
             app.Run(qw);

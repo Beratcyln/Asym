@@ -73,15 +73,18 @@ namespace AsymApp
     {
         public static string FindAsymCli()
         {
+            string asmDir = Path.GetDirectoryName(typeof(ArchiveBackend).Assembly.Location) ?? AppDomain.CurrentDomain.BaseDirectory;
             string baseDir = AppDomain.CurrentDomain.BaseDirectory;
             string[] candidates = new[]
             {
+                Path.Combine(asmDir, "asym-cli.exe"),
+                Path.Combine(asmDir, "asym-t10-opt.exe"),
                 Path.Combine(baseDir, "asym-cli.exe"),
                 Path.Combine(baseDir, "asym-t10-opt.exe"),
-                Path.Combine(baseDir, "bin", "asym-cli.exe"),
-                Path.Combine(baseDir, "bin", "asym-t10-opt.exe"),
-                Path.Combine(baseDir, "..", "bin", "asym-cli.exe"),
-                Path.Combine(baseDir, "..", "bin", "asym-t10-opt.exe")
+                Path.Combine(asmDir, "bin", "asym-cli.exe"),
+                Path.Combine(asmDir, "bin", "asym-t10-opt.exe"),
+                Path.Combine(asmDir, "..", "bin", "asym-cli.exe"),
+                Path.Combine(asmDir, "..", "bin", "asym-t10-opt.exe")
             };
             foreach (var c in candidates)
             {
@@ -1019,7 +1022,7 @@ namespace AsymApp
         // ==================== CONVERT TO ASYM ====================
         public static async Task<ConvertResult> ConvertToAsymAsync(
             string srcArchive, string destAsyc, string preset, string srcPassword, string dstPassword,
-            int threads, Action<ProgressInfo> onProgress, CancellationToken ct)
+            int threads, Action<ProgressInfo> onProgress, CancellationToken ct, int recoveryPct = 0)
         {
             var sw = Stopwatch.StartNew();
             long oldBytes = new FileInfo(srcArchive).Length;
@@ -1036,7 +1039,7 @@ namespace AsymApp
                 await PackArchiveAsync(destAsyc, topItems, "AYZ", preset, dstPassword, threads, 0, p =>
                 {
                     if (onProgress != null) onProgress(new ProgressInfo { Stage = "pack", DoneBytes = p.DoneBytes, TotalBytes = p.TotalBytes, Percent = 40.0 + p.Percent * 0.6, SpeedMBps = p.SpeedMBps, ElapsedSec = sw.Elapsed.TotalSeconds });
-                }, ct);
+                }, ct, recoveryPct);
 
                 return new ConvertResult
                 {
@@ -1792,6 +1795,67 @@ namespace AsymApp
                 else sb.Append(c);
             }
             return sb.ToString();
+        }
+
+        // ==================== SELF-EXTRACTING ARCHIVE (.EXE SFX) BUILDER ====================
+        public static string FindSfxStub()
+        {
+            string asmDir = Path.GetDirectoryName(typeof(ArchiveBackend).Assembly.Location) ?? AppDomain.CurrentDomain.BaseDirectory;
+            string baseDir = AppDomain.CurrentDomain.BaseDirectory;
+            string[] cands = new[]
+            {
+                Path.Combine(asmDir, "AsymSfxStub.exe"),
+                Path.Combine(baseDir, "AsymSfxStub.exe"),
+                Path.Combine(asmDir, "..", "app", "AsymSfxStub.exe")
+            };
+            foreach (var c in cands)
+            {
+                try { string full = Path.GetFullPath(c); if (File.Exists(full)) return full; } catch { }
+            }
+            return null;
+        }
+
+        private static uint Crc32Simple(byte[] buf, int offset, int len)
+        {
+            uint c = 0xFFFFFFFFu;
+            for (int i = 0; i < len; i++)
+            {
+                c ^= buf[offset + i];
+                for (int b = 0; b < 8; b++)
+                    c = (c & 1) != 0 ? ((c >> 1) ^ 0xEDB88320u) : (c >> 1);
+            }
+            return ~c;
+        }
+
+        public static void BuildSfxExecutable(string sfxOutPath, string ayzPath, bool isEncrypted)
+        {
+            string stub = FindSfxStub();
+            if (stub == null) throw new FileNotFoundException("SFX şablonu (AsymSfxStub.exe) bulunamadı.");
+            string cli = FindAsymCli();
+            if (cli == null) throw new FileNotFoundException("Asym motoru (asym-cli.exe) bulunamadı.");
+
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(sfxOutPath)) ?? ".");
+            using (var outFs = File.Create(sfxOutPath))
+            {
+                using (var s = File.OpenRead(stub)) s.CopyTo(outFs);
+                long engOff = outFs.Position;
+                using (var s = File.OpenRead(cli)) s.CopyTo(outFs);
+                long engLen = outFs.Position - engOff;
+                long arcOff = outFs.Position;
+                using (var s = File.OpenRead(ayzPath)) s.CopyTo(outFs);
+                long arcLen = outFs.Position - arcOff;
+
+                byte[] foot = new byte[48];
+                Array.Copy(BitConverter.GetBytes(engOff), 0, foot, 0, 8);
+                Array.Copy(BitConverter.GetBytes(engLen), 0, foot, 8, 8);
+                Array.Copy(BitConverter.GetBytes(arcOff), 0, foot, 16, 8);
+                Array.Copy(BitConverter.GetBytes(arcLen), 0, foot, 24, 8);
+                Array.Copy(BitConverter.GetBytes(isEncrypted ? 1u : 0u), 0, foot, 32, 4);
+                Array.Copy(BitConverter.GetBytes(Crc32Simple(foot, 0, 36)), 0, foot, 36, 4);
+                Array.Copy(Encoding.ASCII.GetBytes("ASYMSFX1"), 0, foot, 40, 8);
+                outFs.Write(foot, 0, 48);
+                outFs.Flush();
+            }
         }
     }
 }

@@ -24,6 +24,8 @@ namespace AsymApp
         public bool VerifyAfter { get; set; }
         public bool DeleteSourcesAfter { get; set; }
         public int RecoveryPct { get; set; }
+        public bool CreateSfx { get; set; }
+        public bool ShutdownAfter { get; set; }
         public PackRequest() { Sources = new List<string>(); Format = "AYZ"; Preset = "balanced"; }
     }
 
@@ -32,6 +34,17 @@ namespace AsymApp
         public string DestFolder { get; set; }
         public bool IntoSubfolder { get; set; }
         public bool OpenFolderAfter { get; set; }
+        public bool ShutdownAfter { get; set; }
+    }
+
+    public class BatchConvertRequest
+    {
+        public List<string> Sources { get; set; }
+        public string OutputDir { get; set; }
+        public string Preset { get; set; }
+        public int RecoveryPct { get; set; }
+        public bool ShutdownAfter { get; set; }
+        public BatchConvertRequest() { Sources = new List<string>(); Preset = "balanced"; }
     }
 
     public class ConvertRequest
@@ -377,12 +390,14 @@ namespace AsymApp
         private readonly StackPanel _pwPanel;
         private readonly CheckBox _chkVerify;
         private readonly CheckBox _chkDelSrc;
+        private readonly CheckBox _chkSfx;
+        private readonly CheckBox _chkShutdown;
 
         public CreateArchiveDialog(AppPalette pal, List<string> initialSources, string currentDir)
         {
             Title = L.T("create_title");
             Width = 600;
-            Height = 640;
+            Height = 685;
             WindowStartupLocation = WindowStartupLocation.CenterOwner;
             ResizeMode = ResizeMode.NoResize;
             Background = pal.Bg;
@@ -526,10 +541,14 @@ namespace AsymApp
             // WinRAR-style archiving options
             var optBox = new Border { Background = pal.Panel, BorderBrush = pal.Border, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4), Padding = new Thickness(10, 6, 10, 6) };
             var optSp = new StackPanel();
+            _chkSfx = UiFactory.MakeCheck(L.T("opt_sfx"), pal, false);
             _chkVerify = UiFactory.MakeCheck(L.T("opt_verify"), pal, false);
             _chkDelSrc = UiFactory.MakeCheck(L.T("opt_del_src"), pal, false);
+            _chkShutdown = UiFactory.MakeCheck(L.T("opt_shutdown"), pal, false);
+            optSp.Children.Add(_chkSfx);
             optSp.Children.Add(_chkVerify);
             optSp.Children.Add(_chkDelSrc);
+            optSp.Children.Add(_chkShutdown);
             optBox.Child = optSp;
             body.Children.Add(optBox);
 
@@ -551,10 +570,14 @@ namespace AsymApp
 
             _fmtBox.SelectionChanged += (s, e) =>
             {
-                _pwPanel.IsEnabled = _fmtBox.SelectedIndex == 0;
-                _pwPanel.Opacity = _fmtBox.SelectedIndex == 0 ? 1.0 : 0.4;
+                bool isAyz = _fmtBox.SelectedIndex == 0;
+                _pwPanel.IsEnabled = isAyz;
+                _pwPanel.Opacity = isAyz ? 1.0 : 0.4;
+                _chkSfx.IsEnabled = isAyz;
+                if (!isAyz) _chkSfx.IsChecked = false;
                 UpdateOutputExt(currentDir);
             };
+            _chkSfx.Click += (s, e) => UpdateOutputExt(currentDir);
             bAddF.Click += (s, e) =>
             {
                 var ofd = new Microsoft.Win32.OpenFileDialog { Multiselect = true };
@@ -599,14 +622,20 @@ namespace AsymApp
                     SplitBytes = spBytes,
                     VerifyAfter = _chkVerify.IsChecked == true,
                     DeleteSourcesAfter = _chkDelSrc.IsChecked == true,
-                    RecoveryPct = recPct
+                    RecoveryPct = recPct,
+                    CreateSfx = fmt == "AYZ" && _chkSfx.IsChecked == true,
+                    ShutdownAfter = _chkShutdown.IsChecked == true
                 };
                 DialogResult = true;
             };
         }
 
         private void AddSource(string p) { if (string.IsNullOrWhiteSpace(p) || _sources.Contains(p)) return; _sources.Add(p); _srcList.Items.Add(p); }
-        private string SelectedExt() { return _fmtBox.SelectedIndex == 0 ? ".ayz" : (_fmtBox.SelectedIndex == 1 ? ".zip" : ".tar.gz"); }
+        private string SelectedExt()
+        {
+            if (_fmtBox.SelectedIndex == 0) return (_chkSfx != null && _chkSfx.IsChecked == true) ? ".exe" : ".ayz";
+            return _fmtBox.SelectedIndex == 1 ? ".zip" : ".tar.gz";
+        }
         private void SuggestOutput(string fallbackDir)
         {
             if (_sources.Count == 0 || !string.IsNullOrWhiteSpace(_outBox.Text)) return;
@@ -622,7 +651,7 @@ namespace AsymApp
         {
             if (string.IsNullOrWhiteSpace(_outBox.Text)) { SuggestOutput(fallbackDir); return; }
             string p = _outBox.Text.Trim();
-            foreach (var ext in new[] { ".tar.gz", ".ayz", ".asyc", ".zip" })
+            foreach (var ext in new[] { ".tar.gz", ".ayz", ".asyc", ".zip", ".exe" })
                 if (p.EndsWith(ext, StringComparison.OrdinalIgnoreCase)) { p = p.Substring(0, p.Length - ext.Length); break; }
             _outBox.Text = p + SelectedExt();
         }
@@ -636,7 +665,7 @@ namespace AsymApp
         {
             Title = L.T("ext_title");
             Width = 500;
-            Height = 250;
+            Height = 280;
             WindowStartupLocation = WindowStartupLocation.CenterOwner;
             ResizeMode = ResizeMode.NoResize;
             Background = pal.Bg;
@@ -656,7 +685,8 @@ namespace AsymApp
 
             var chkSub = UiFactory.MakeCheck(L.T("ext_sub"), pal, true);
             var chkOpen = UiFactory.MakeCheck(L.T("ext_open"), pal, false);
-            sp.Children.Add(chkSub); sp.Children.Add(chkOpen);
+            var chkShut = UiFactory.MakeCheck(L.T("opt_shutdown"), pal, false);
+            sp.Children.Add(chkSub); sp.Children.Add(chkOpen); sp.Children.Add(chkShut);
 
             var foot = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 14, 0, 0) };
             var bc = UiFactory.MakeButton(L.T("cancel"), pal, false, 32, 16);
@@ -670,7 +700,7 @@ namespace AsymApp
             bo.Click += (s, e) =>
             {
                 if (string.IsNullOrWhiteSpace(tb.Text)) return;
-                Result = new ExtractRequest { DestFolder = tb.Text.Trim(), IntoSubfolder = chkSub.IsChecked == true, OpenFolderAfter = chkOpen.IsChecked == true };
+                Result = new ExtractRequest { DestFolder = tb.Text.Trim(), IntoSubfolder = chkSub.IsChecked == true, OpenFolderAfter = chkOpen.IsChecked == true, ShutdownAfter = chkShut.IsChecked == true };
                 DialogResult = true;
             };
         }
@@ -1193,6 +1223,245 @@ namespace AsymApp
             chkHidden.Click += (s, e) => { AppSettings.ShowHidden = chkHidden.IsChecked == true; AppSettings.Save(); ChangedAppearance = true; };
             chkDual.Click += (s, e) => { AppSettings.DualPane = chkDual.IsChecked == true; AppSettings.Save(); ChangedAppearance = true; };
             bClose.Click += (s, e) => Close();
+        }
+    }
+
+    // ==================== ARCHIVE COMMENT DIALOG (Alt+M) ====================
+    public class CommentDialog : Window
+    {
+        public string CommentText { get; private set; }
+        public CommentDialog(AppPalette pal, string archiveName, string currentComment, bool isLocked)
+        {
+            bool isEn = AppSettings.Lang == "en";
+            Title = (isEn ? "Archive Comment" : "Arşiv Yorumu") + " — " + archiveName;
+            Width = 520;
+            Height = 360;
+            WindowStartupLocation = WindowStartupLocation.CenterOwner;
+            Background = pal.Bg;
+            Foreground = pal.Text;
+            FontFamily = new FontFamily("Segoe UI");
+            UiFactory.ApplyDialogTheme(this, pal);
+            Loaded += (s, e) => DwmHelper.ApplyTitleBarTheme(this, pal.IsDark);
+
+            var g = new Grid { Margin = new Thickness(18, 14, 18, 14) };
+            g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            g.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
+            var hdr = new TextBlock
+            {
+                Text = isLocked
+                    ? (isEn ? "🔒 This archive is locked (read-only comment)." : "🔒 Bu arşiv kilitli (yorum salt-okunur).")
+                    : (isEn ? "Add or edit a note embedded inside this .ayz archive:" : "Bu .ayz arşivinin içine gömülecek açıklamayı / notu yazın:"),
+                FontSize = 12,
+                Foreground = isLocked ? pal.AmberFg : pal.SubText,
+                Margin = new Thickness(0, 0, 0, 8)
+            };
+            g.Children.Add(hdr);
+
+            var tb = new TextBox
+            {
+                Text = currentComment ?? "",
+                IsReadOnly = isLocked,
+                AcceptsReturn = true,
+                TextWrapping = TextWrapping.Wrap,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                Background = pal.InputBg,
+                Foreground = pal.Text,
+                CaretBrush = pal.Accent,
+                BorderBrush = pal.Border,
+                BorderThickness = new Thickness(1),
+                Padding = new Thickness(10),
+                FontSize = 12.5
+            };
+            Grid.SetRow(tb, 1);
+            g.Children.Add(tb);
+
+            var foot = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0) };
+            Grid.SetRow(foot, 2);
+            var bc = UiFactory.MakeButton(isLocked ? L.T("close") : L.T("cancel"), pal, isLocked, 31, 16);
+            bc.Click += (s, e) => DialogResult = false;
+            foot.Children.Add(bc);
+            if (!isLocked)
+            {
+                var bs = UiFactory.MakeButton(isEn ? "Save Comment" : "Yorumu Kaydet", pal, true, 31, 18);
+                bs.Margin = new Thickness(8, 0, 0, 0);
+                bs.Click += (s, e) => { CommentText = tb.Text; DialogResult = true; };
+                foot.Children.Add(bs);
+            }
+            g.Children.Add(foot);
+            Content = g;
+            Loaded += (s, e) => tb.Focus();
+        }
+    }
+
+    // ==================== BATCH CONVERT DIALOG ====================
+    public class BatchConvertDialog : Window
+    {
+        public BatchConvertRequest Result { get; private set; }
+        public BatchConvertDialog(AppPalette pal, string defaultDir)
+        {
+            bool isEn = AppSettings.Lang == "en";
+            Title = isEn ? "Batch Convert Archives to Asym (.ayz)" : "Toplu Dönüştür (Çoklu Arşiv → .ayz)";
+            Width = 580;
+            Height = 470;
+            WindowStartupLocation = WindowStartupLocation.CenterOwner;
+            ResizeMode = ResizeMode.NoResize;
+            Background = pal.Bg;
+            Foreground = pal.Text;
+            FontFamily = new FontFamily("Segoe UI");
+            UiFactory.ApplyDialogTheme(this, pal);
+            Loaded += (s, e) => DwmHelper.ApplyTitleBarTheme(this, pal.IsDark);
+
+            var files = new List<string>();
+            var sp = new StackPanel { Margin = new Thickness(18, 14, 18, 14) };
+
+            var hdr = new DockPanel { Margin = new Thickness(0, 0, 0, 6) };
+            hdr.Children.Add(new TextBlock { Text = isEn ? "Archives to convert (.zip, .rar, .7z, .tar.gz):" : "Dönüştürülecek arşivler (.zip, .rar, .7z, .tar.gz):", FontSize = 12, Foreground = pal.SubText, VerticalAlignment = VerticalAlignment.Center });
+            var bRow = new StackPanel { Orientation = Orientation.Horizontal };
+            DockPanel.SetDock(bRow, Dock.Right);
+            var bAddF = UiFactory.MakeButton(isEn ? "+ Add Archives" : "+ Arşiv Ekle", pal, false, 26, 10);
+            var bAddD = UiFactory.MakeButton(isEn ? "+ Folder" : "+ Klasör Tara", pal, false, 26, 10); bAddD.Margin = new Thickness(6, 0, 0, 0);
+            var bClr = UiFactory.MakeButton(L.T("clear"), pal, false, 26, 10); bClr.Margin = new Thickness(6, 0, 0, 0);
+            bRow.Children.Add(bAddF); bRow.Children.Add(bAddD); bRow.Children.Add(bClr);
+            hdr.Children.Add(bRow);
+            sp.Children.Add(hdr);
+
+            var lb = new ListBox { Height = 150, Background = pal.InputBg, Foreground = pal.Text, BorderBrush = pal.Border, BorderThickness = new Thickness(1), FontSize = 12, Margin = new Thickness(0, 0, 0, 12) };
+            sp.Children.Add(lb);
+
+            sp.Children.Add(new TextBlock { Text = isEn ? "Output Folder:" : "Hedef Klasör:", FontSize = 12, Foreground = pal.SubText, Margin = new Thickness(0, 0, 0, 4) });
+            var outRow = new DockPanel { Margin = new Thickness(0, 0, 0, 12) };
+            var bOut = UiFactory.MakeButton(L.T("browse"), pal, false, 30, 12); bOut.Margin = new Thickness(6, 0, 0, 0); DockPanel.SetDock(bOut, Dock.Right); outRow.Children.Add(bOut);
+            var tOut = UiFactory.MakeTextBox(pal, defaultDir); outRow.Children.Add(tOut);
+            sp.Children.Add(outRow);
+
+            var g = new Grid { Margin = new Thickness(0, 0, 0, 10) };
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.4, GridUnitType.Star) });
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(10) });
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+            var p1 = new StackPanel();
+            p1.Children.Add(new TextBlock { Text = L.T("level_lbl"), FontSize = 12, Foreground = pal.SubText, Margin = new Thickness(0, 0, 0, 4) });
+            var cbLvl = new ComboBox { Height = 30, FontSize = 12.5 };
+            cbLvl.Items.Add(L.T("lvl_fast")); cbLvl.Items.Add(L.T("lvl_bal")); cbLvl.Items.Add(L.T("lvl_max")); cbLvl.SelectedIndex = 1;
+            p1.Children.Add(cbLvl); g.Children.Add(p1);
+
+            var p2 = new StackPanel(); Grid.SetColumn(p2, 2);
+            p2.Children.Add(new TextBlock { Text = L.T("rec_lbl"), FontSize = 12, Foreground = pal.SubText, Margin = new Thickness(0, 0, 0, 4) });
+            var cbRec = new ComboBox { Height = 30, FontSize = 12.5 };
+            cbRec.Items.Add(L.T("rec_none")); cbRec.Items.Add("%3"); cbRec.Items.Add("%5"); cbRec.Items.Add("%10"); cbRec.SelectedIndex = 0;
+            p2.Children.Add(cbRec); g.Children.Add(p2);
+            sp.Children.Add(g);
+
+            var chkShut = UiFactory.MakeCheck(L.T("opt_shutdown"), pal, false);
+            sp.Children.Add(chkShut);
+
+            var foot = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 14, 0, 0) };
+            var bc = UiFactory.MakeButton(L.T("cancel"), pal, false, 32, 16);
+            var bs = UiFactory.MakeButton(isEn ? "Start Batch Convert" : "Toplu Dönüştürmeyi Başlat", pal, true, 32, 18); bs.Margin = new Thickness(8, 0, 0, 0); bs.IsDefault = true;
+            foot.Children.Add(bc); foot.Children.Add(bs);
+            sp.Children.Add(foot);
+            Content = sp;
+
+            Action<string> addOne = p =>
+            {
+                if (!File.Exists(p) || files.Contains(p)) return;
+                string fmt = ArchiveBackend.DetectFormat(p);
+                if (fmt == "ZIP" || fmt == "RAR" || fmt == "7Z" || fmt == "TAR" || fmt == "TAR.GZ" || fmt == "GZ" || fmt == "ASYC")
+                {
+                    files.Add(p);
+                    lb.Items.Add(p);
+                }
+            };
+
+            bAddF.Click += (s, e) =>
+            {
+                var ofd = new Microsoft.Win32.OpenFileDialog { Multiselect = true, Filter = "Archives (*.zip;*.rar;*.7z;*.tar;*.tar.gz;*.tgz;*.gz;*.asyc)|*.zip;*.rar;*.7z;*.tar;*.tar.gz;*.tgz;*.gz;*.asyc|All|*.*" };
+                if (ofd.ShowDialog(this) == true) foreach (var f in ofd.FileNames) addOne(f);
+            };
+            bAddD.Click += (s, e) =>
+            {
+                var d = UiFactory.PickFolder(isEn ? "Scan folder for archives" : "Arşiv içeren klasörü seç", defaultDir);
+                if (!string.IsNullOrEmpty(d) && Directory.Exists(d))
+                    foreach (var f in Directory.GetFiles(d)) addOne(f);
+            };
+            bClr.Click += (s, e) => { files.Clear(); lb.Items.Clear(); };
+            bOut.Click += (s, e) => { var d = UiFactory.PickFolder(isEn ? "Output Folder" : "Hedef Klasör", tOut.Text); if (!string.IsNullOrEmpty(d)) tOut.Text = d; };
+            bc.Click += (s, e) => DialogResult = false;
+            bs.Click += (s, e) =>
+            {
+                if (files.Count == 0 || string.IsNullOrWhiteSpace(tOut.Text)) return;
+                int[] rmap = { 0, 3, 5, 10 };
+                Result = new BatchConvertRequest
+                {
+                    Sources = new List<string>(files),
+                    OutputDir = tOut.Text.Trim(),
+                    Preset = cbLvl.SelectedIndex == 0 ? "fast" : (cbLvl.SelectedIndex == 2 ? "max" : "balanced"),
+                    RecoveryPct = rmap[Math.Max(0, cbRec.SelectedIndex)],
+                    ShutdownAfter = chkShut.IsChecked == true
+                };
+                DialogResult = true;
+            };
+        }
+    }
+
+    // ==================== SAFE 15-SECOND SHUTDOWN COUNTDOWN ====================
+    public class ShutdownCountdownDialog : Window
+    {
+        public static void TriggerWithCountdown(AppPalette pal, Window owner)
+        {
+            var dlg = new ShutdownCountdownDialog(pal);
+            if (owner != null && owner.IsVisible) dlg.Owner = owner;
+            dlg.ShowDialog();
+        }
+
+        public ShutdownCountdownDialog(AppPalette pal)
+        {
+            bool isEn = AppSettings.Lang == "en";
+            Title = isEn ? "Scheduled Shutdown — Asym Archiver" : "Bilgisayar Kapatılıyor — Asym Archiver";
+            Width = 420;
+            Height = 190;
+            ResizeMode = ResizeMode.NoResize;
+            Topmost = true;
+            WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            Background = pal.Bg;
+            Foreground = pal.Text;
+            FontFamily = new FontFamily("Segoe UI");
+            UiFactory.ApplyDialogTheme(this, pal);
+            Loaded += (s, e) => DwmHelper.ApplyTitleBarTheme(this, pal.IsDark);
+
+            int rem = 15;
+            var sp = new StackPanel { Margin = new Thickness(20, 16, 20, 16) };
+            sp.Children.Add(new TextBlock { Text = isEn ? "Operation completed successfully!" : "İşlem başarıyla tamamlandı!", FontSize = 14.5, FontWeight = FontWeights.SemiBold, Foreground = pal.GreenFg, Margin = new Thickness(0, 0, 0, 8) });
+            var lbl = new TextBlock { FontSize = 12.5, Foreground = pal.Text, Margin = new Thickness(0, 0, 0, 18) };
+            Action upd = () => lbl.Text = isEn
+                ? string.Format("Your PC will shut down in {0} seconds...", rem)
+                : string.Format("Bilgisayarınız {0} saniye içinde kapatılacak...", rem);
+            upd();
+            sp.Children.Add(lbl);
+
+            var foot = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+            var bCancel = UiFactory.MakeButton(isEn ? "Cancel Shutdown" : "Kapatmayı İptal Et", pal, true, 32, 18);
+            foot.Children.Add(bCancel);
+            sp.Children.Add(foot);
+            Content = sp;
+
+            var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+            timer.Tick += (s, e) =>
+            {
+                rem--;
+                if (rem <= 0)
+                {
+                    timer.Stop();
+                    try { Process.Start(new ProcessStartInfo("shutdown.exe", "/s /t 5") { UseShellExecute = false, CreateNoWindow = true }); } catch { }
+                    Close();
+                }
+                else upd();
+            };
+            bCancel.Click += (s, e) => { timer.Stop(); Close(); };
+            Closed += (s, e) => timer.Stop();
+            timer.Start();
         }
     }
 }

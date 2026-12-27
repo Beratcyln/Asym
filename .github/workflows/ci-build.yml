@@ -29,12 +29,13 @@ jobs:
         shell: pwsh
         run: |
           rustc --edition 2021 -C opt-level=3 -C lto=thin -C codegen-units=8 -C strip=symbols -C target-cpu=x86-64-v3 -o bin/asym-cli.exe src/asym-t10-opt/main.rs
-      - name: Build Asym.exe Desktop App & Setup EXE
+      - name: Build Asym.exe Desktop App & SFX Stub
         shell: pwsh
         run: |
           powershell -ExecutionPolicy Bypass -File app/build-gui.ps1
+          powershell -ExecutionPolicy Bypass -File app/build-sfx.ps1
           New-Item -ItemType Directory -Path dist/Asym-Win64 -Force | Out-Null
-          Copy-Item app/Asym.exe, bin/asym-cli.exe, bin/native29.dll, LICENSE, COMMERCIAL-LICENSE.md, README.md dist/Asym-Win64/
+          Copy-Item app/Asym.exe, app/AsymSfxStub.exe, bin/asym-cli.exe, bin/native29.dll, LICENSE, COMMERCIAL-LICENSE.md, README.md dist/Asym-Win64/
       - name: Smoke Test Pack/Test/Unpack
         shell: pwsh
         run: |

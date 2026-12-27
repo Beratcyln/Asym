@@ -40,6 +40,7 @@ namespace AsymApp
         // Navigation & archive state for Primary Pane
         private string _curDir;
         private ArchiveListing _openArchive;
+        private ArchiveMetaInfo _openArchiveMeta;
         private string _openArchivePassword;
         private string _archiveSubDir = "";
         private readonly Stack<string> _backStack = new Stack<string>();
@@ -58,6 +59,8 @@ namespace AsymApp
         private TextBox _filterBox;
         private Border _archiveBanner;
         private TextBlock _archiveBannerTxt;
+        private Border _commentPanel;
+        private TextBox _commentPanelTxt;
         private ListView _list1;
         private ListView _list2;
         private Grid _list1Wrap;
@@ -219,7 +222,11 @@ namespace AsymApp
             mTools.Items.Add(MakeMi(L.T("mi_find"), () => CmdFind()));
             mTools.Items.Add(MakeMi(L.T("mi_info"), async () => await CmdInfoAsync()));
             mTools.Items.Add(MakeMi(L.T("mi_convert"), async () => await CmdConvertAsync()));
+            mTools.Items.Add(MakeMi(L.T("mi_batch_convert"), async () => await CmdBatchConvertAsync()));
             mTools.Items.Add(MakeMi(L.T("mi_repair"), async () => await CmdRepairAsync()));
+            mTools.Items.Add(new Separator());
+            mTools.Items.Add(MakeMi(L.T("mi_comment"), async () => await CmdCommentAsync()));
+            mTools.Items.Add(MakeMi(L.T("mi_lock"), async () => await CmdLockArchiveAsync()));
             mTools.Items.Add(new Separator());
             mTools.Items.Add(MakeMi(L.T("mi_bench"), () => CmdBenchmark()));
 
@@ -532,6 +539,10 @@ namespace AsymApp
             _archiveBanner.Child = abDock;
             p1.Children.Add(_archiveBanner);
 
+            var listAndComment = new Grid();
+            listAndComment.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            listAndComment.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
             _list1Wrap = new Grid();
             _list1 = BuildFileListView(true);
             _list1Wrap.Children.Add(_list1);
@@ -549,9 +560,40 @@ namespace AsymApp
             };
             _marqueeCanvas.Children.Add(_marqueeRect);
             _list1Wrap.Children.Add(_marqueeCanvas);
+            listAndComment.Children.Add(_list1Wrap);
 
-            Grid.SetRow(_list1Wrap, 1);
-            p1.Children.Add(_list1Wrap);
+            // Collapsible WinRAR-style Archive Comment Side Panel
+            _commentPanel = new Border
+            {
+                Width = 240,
+                Background = _pal.Panel,
+                BorderBrush = _pal.Border,
+                BorderThickness = new Thickness(1, 0, 0, 0),
+                Padding = new Thickness(10, 8, 10, 8),
+                Visibility = Visibility.Collapsed
+            };
+            var cpGrid = new Grid();
+            cpGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            cpGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            cpGrid.Children.Add(new TextBlock { Text = AppSettings.Lang == "en" ? "Archive Comment" : "Arşiv Yorumu", FontSize = 11.5, FontWeight = FontWeights.SemiBold, Foreground = _pal.Accent, Margin = new Thickness(0, 0, 0, 6) });
+            _commentPanelTxt = new TextBox
+            {
+                IsReadOnly = true,
+                TextWrapping = TextWrapping.Wrap,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                Background = Brushes.Transparent,
+                Foreground = _pal.Text,
+                BorderThickness = new Thickness(0),
+                FontSize = 12
+            };
+            Grid.SetRow(_commentPanelTxt, 1);
+            cpGrid.Children.Add(_commentPanelTxt);
+            _commentPanel.Child = cpGrid;
+            Grid.SetColumn(_commentPanel, 1);
+            listAndComment.Children.Add(_commentPanel);
+
+            Grid.SetRow(listAndComment, 1);
+            p1.Children.Add(listAndComment);
             Grid.SetColumn(p1, 2);
             g.Children.Add(p1);
 
@@ -1557,8 +1599,10 @@ namespace AsymApp
                 _backStack.Push(_curDir);
             _fwdStack.Clear();
             _openArchive = null;
+            _openArchiveMeta = null;
             _openArchivePassword = null;
             _archiveSubDir = "";
+            if (_commentPanel != null) _commentPanel.Visibility = Visibility.Collapsed;
             _curDir = dir;
             if (_filterBox != null) _filterBox.Text = "";
             RefreshPrimaryView();
@@ -1567,8 +1611,10 @@ namespace AsymApp
         private void CloseArchive()
         {
             _openArchive = null;
+            _openArchiveMeta = null;
             _openArchivePassword = null;
             _archiveSubDir = "";
+            if (_commentPanel != null) _commentPanel.Visibility = Visibility.Collapsed;
             RefreshPrimaryView();
         }
 
@@ -1639,6 +1685,7 @@ namespace AsymApp
                         continue;
                     }
                     _openArchive = listing;
+                    _openArchiveMeta = await ArchiveBackend.GetArchiveMetaAsync(path, CancellationToken.None);
                     _openArchivePassword = pw;
                     _archiveSubDir = DetectSingleRootFolder(listing);
                     string parentDir = Path.GetDirectoryName(path);
@@ -1646,6 +1693,7 @@ namespace AsymApp
                     AppSettings.AddRecent(path);
                     PopulateNavTree();
                     RefreshPrimaryView();
+                    UpdateCommentPanel();
                     return;
                 }
                 catch (UnauthorizedAccessException uex)
@@ -1725,18 +1773,35 @@ namespace AsymApp
             if (dlg.ShowDialog() != true || dlg.Result == null) return;
             var req = dlg.Result;
 
+            bool succeeded = false;
             await RunWorkAsync("Sıkıştırılıyor: " + Path.GetFileName(req.OutputPath), async (prog, ct) =>
             {
-                double sec = await ArchiveBackend.PackArchiveAsync(req.OutputPath, req.Sources, req.Format, req.Preset, req.Password, req.Threads, 0, prog, ct, req.RecoveryPct);
                 string finalArc = req.OutputPath;
-                if (req.SplitBytes > 0)
+                double sec;
+                if (req.CreateSfx && req.Format == "AYZ")
                 {
-                    var parts = ArchiveBackend.SplitFileIntoVolumes(req.OutputPath, req.SplitBytes);
-                    if (parts.Count > 0) finalArc = parts[0];
+                    string tmpAyz = Path.Combine(Path.GetTempPath(), "asym-sfx-src-" + Guid.NewGuid().ToString("N") + ".ayz");
+                    try
+                    {
+                        sec = await ArchiveBackend.PackArchiveAsync(tmpAyz, req.Sources, "AYZ", req.Preset, req.Password, req.Threads, 0, prog, ct, req.RecoveryPct);
+                        if (req.VerifyAfter) await ArchiveBackend.TestArchiveAsync(tmpAyz, req.Password, req.Threads, prog, ct);
+                        SetProgress("Kendini açan .exe oluşturuluyor...", 96, "");
+                        await Task.Run(() => ArchiveBackend.BuildSfxExecutable(req.OutputPath, tmpAyz, !string.IsNullOrEmpty(req.Password)), ct);
+                    }
+                    finally { try { if (File.Exists(tmpAyz)) File.Delete(tmpAyz); } catch { } }
                 }
-                if (req.VerifyAfter)
+                else
                 {
-                    await ArchiveBackend.TestArchiveAsync(finalArc, req.Password, req.Threads, prog, ct);
+                    sec = await ArchiveBackend.PackArchiveAsync(req.OutputPath, req.Sources, req.Format, req.Preset, req.Password, req.Threads, 0, prog, ct, req.RecoveryPct);
+                    if (req.SplitBytes > 0)
+                    {
+                        var parts = ArchiveBackend.SplitFileIntoVolumes(req.OutputPath, req.SplitBytes);
+                        if (parts.Count > 0) finalArc = parts[0];
+                    }
+                    if (req.VerifyAfter)
+                    {
+                        await ArchiveBackend.TestArchiveAsync(finalArc, req.Password, req.Threads, prog, ct);
+                    }
                 }
                 if (req.DeleteSourcesAfter)
                 {
@@ -1745,9 +1810,11 @@ namespace AsymApp
                 AppSettings.AddRecent(finalArc);
                 long sz = File.Exists(finalArc) ? new FileInfo(finalArc).Length : 0;
                 SetProgress(string.Format("{0} ({1} · {2:0.00} sn)", L.T("pack_ok"), ArchiveBackend.FormatBytes(sz), sec), null);
+                succeeded = true;
             });
             PopulateNavTree();
             RefreshPrimaryView();
+            if (succeeded && req.ShutdownAfter) ShutdownCountdownDialog.TriggerWithCountdown(_pal, this);
         }
 
         private async Task CmdExtractToAsync()
@@ -1887,14 +1954,17 @@ namespace AsymApp
                 ? ArchiveBackend.MakeUniquePath(Path.Combine(opt.DestFolder, stem), true)
                 : opt.DestFolder;
 
+            bool succeeded = false;
             await RunWorkAsync("Çıkartılıyor: " + Path.GetFileName(arc), async (prog, ct) =>
             {
                 double sec = await ArchiveBackend.UnpackArchiveAsync(arc, target, pw, 0, prog, ct);
                 SetProgress(string.Format("{0} ({1:0.00} sn)", L.T("unpack_ok"), sec), null);
                 if (opt.OpenFolderAfter) Process.Start(new ProcessStartInfo("explorer.exe", "\"" + target + "\"") { UseShellExecute = true });
+                succeeded = true;
             });
             RefreshPrimaryView();
             if (AppSettings.DualPane) RefreshSecondaryView();
+            if (succeeded && opt.ShutdownAfter) ShutdownCountdownDialog.TriggerWithCountdown(_pal, this);
         }
 
         private async Task CmdTestAsync()
@@ -1965,6 +2035,132 @@ namespace AsymApp
                 MessageBox.Show(this, msg, "Asym Archiver", MessageBoxButton.OK, MessageBoxImage.Information);
             });
             RefreshPrimaryView();
+        }
+
+        private void UpdateCommentPanel()
+        {
+            if (_commentPanel == null || _commentPanelTxt == null) return;
+            if (_openArchive != null && _openArchiveMeta != null && !string.IsNullOrWhiteSpace(_openArchiveMeta.Comment))
+            {
+                _commentPanelTxt.Text = _openArchiveMeta.Comment;
+                _commentPanel.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                _commentPanel.Visibility = Visibility.Collapsed;
+            }
+            if (_openArchive != null && _openArchiveMeta != null && _archiveBannerTxt != null)
+            {
+                string badges = "";
+                if (_openArchiveMeta.Locked) badges += "  ·  🔒 Kilitli";
+                if (_openArchiveMeta.HasRecovery) badges += string.Format("  ·  🛡️ %{0} Kurtarma", _openArchiveMeta.RecoveryPct);
+                if (!string.IsNullOrEmpty(badges) && !_archiveBannerTxt.Text.Contains("🔒") && !_archiveBannerTxt.Text.Contains("🛡️"))
+                    _archiveBannerTxt.Text += badges;
+            }
+        }
+
+        private async Task CmdCommentAsync()
+        {
+            string arc = SelectedArchivePath();
+            if (arc == null || (ArchiveBackend.DetectFormat(arc) != "AYZ" && ArchiveBackend.DetectFormat(arc) != "ASYC"))
+            {
+                MessageBox.Show(this, "Yorum eklemek/görmek için bir .ayz arşivi seçin veya açın.", "Asym Archiver", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+            var meta = await ArchiveBackend.GetArchiveMetaAsync(arc, CancellationToken.None);
+            var dlg = new CommentDialog(_pal, Path.GetFileName(arc), meta.Comment, meta.Locked) { Owner = this };
+            if (dlg.ShowDialog() != true) return;
+            await RunWorkAsync("Yorum kaydediliyor: " + Path.GetFileName(arc), async (prog, ct) =>
+            {
+                var updated = await ArchiveBackend.SetArchiveMetaAsync(arc, dlg.CommentText ?? "", false, ct);
+                if (_openArchive != null && string.Equals(_openArchive.ArchivePath, arc, StringComparison.OrdinalIgnoreCase))
+                    _openArchiveMeta = updated;
+            });
+            UpdateCommentPanel();
+            RefreshPrimaryView();
+        }
+
+        private async Task CmdLockArchiveAsync()
+        {
+            string arc = SelectedArchivePath();
+            if (arc == null || (ArchiveBackend.DetectFormat(arc) != "AYZ" && ArchiveBackend.DetectFormat(arc) != "ASYC"))
+            {
+                MessageBox.Show(this, "Kilitlemek için bir .ayz arşivi seçin veya açın.", "Asym Archiver", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+            var meta = await ArchiveBackend.GetArchiveMetaAsync(arc, CancellationToken.None);
+            if (meta.Locked)
+            {
+                MessageBox.Show(this, "Bu arşiv zaten kilitli (salt-okunur).", "Asym Archiver", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+            var ans = MessageBox.Show(this,
+                string.Format("'{0}' arşivi kalıcı olarak kilitlensin mi?\n\nKilitlenen arşive sonradan dosya eklenemez, dosya silinemez ve yorumu değiştirilemez (WinRAR Arşiv Kilidi).", Path.GetFileName(arc)),
+                "Asym Archiver — Arşiv Kilidi", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+            if (ans != MessageBoxResult.Yes) return;
+            await RunWorkAsync("Arşiv kilitleniyor: " + Path.GetFileName(arc), async (prog, ct) =>
+            {
+                var updated = await ArchiveBackend.SetArchiveMetaAsync(arc, null, true, ct);
+                if (_openArchive != null && string.Equals(_openArchive.ArchivePath, arc, StringComparison.OrdinalIgnoreCase))
+                    _openArchiveMeta = updated;
+            });
+            UpdateCommentPanel();
+            MessageBox.Show(this, "Arşiv başarıyla kilitlendi (salt-okunur).", "Asym Archiver", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+
+        private async Task CmdBatchConvertAsync()
+        {
+            var dlg = new BatchConvertDialog(_pal, _curDir) { Owner = this };
+            if (dlg.ShowDialog() != true || dlg.Result == null) return;
+            var req = dlg.Result;
+            Directory.CreateDirectory(req.OutputDir);
+            bool succeeded = false;
+            long totalOld = 0, totalNew = 0;
+            int okCount = 0;
+            await RunWorkAsync("Toplu dönüştürme başlatılıyor...", async (prog, ct) =>
+            {
+                for (int i = 0; i < req.Sources.Count; i++)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    string src = req.Sources[i];
+                    string bn = Path.GetFileNameWithoutExtension(src);
+                    if (bn.EndsWith(".tar", StringComparison.OrdinalIgnoreCase)) bn = bn.Substring(0, bn.Length - 4);
+                    string dst = ArchiveBackend.MakeUniquePath(Path.Combine(req.OutputDir, bn + ".ayz"), false);
+                    double basePct = i * 100.0 / req.Sources.Count;
+                    double spanPct = 100.0 / req.Sources.Count;
+                    var res = await ArchiveBackend.ConvertToAsymAsync(src, dst, req.Preset, null, null, 0, p =>
+                    {
+                        prog(new ProgressInfo
+                        {
+                            Stage = "convert",
+                            Percent = basePct + p.Percent * spanPct / 100.0,
+                            SpeedMBps = p.SpeedMBps,
+                            ElapsedSec = p.ElapsedSec,
+                            CurrentFile = string.Format("[{0}/{1}] {2}", i + 1, req.Sources.Count, Path.GetFileName(src))
+                        });
+                    }, ct, req.RecoveryPct);
+                    totalOld += res.OldBytes;
+                    totalNew += res.NewBytes;
+                    okCount++;
+                }
+                succeeded = true;
+            });
+            RefreshPrimaryView();
+            if (succeeded)
+            {
+                double saved = totalOld > 0 ? (1.0 - (double)totalNew / totalOld) * 100.0 : 0.0;
+                if (!req.ShutdownAfter)
+                {
+                    MessageBox.Show(this,
+                        string.Format("Toplu dönüştürme tamamlandı!\n\nDönüştürülen arşiv: {0}\nEski toplam: {1}\nYeni Asym toplam: {2}\nToplam tasarruf: {3:0.0}%",
+                            okCount, ArchiveBackend.FormatBytes(totalOld), ArchiveBackend.FormatBytes(totalNew), saved),
+                        "Asym Archiver", MessageBoxButton.OK, MessageBoxImage.Information);
+                }
+                else
+                {
+                    ShutdownCountdownDialog.TriggerWithCountdown(_pal, this);
+                }
+            }
         }
 
         private async Task CmdConvertAsync()
@@ -2109,6 +2305,8 @@ namespace AsymApp
             else if (Keyboard.Modifiers == ModifierKeys.Alt && e.SystemKey == Key.I) { await CmdInfoAsync(); e.Handled = true; }
             else if (Keyboard.Modifiers == ModifierKeys.Alt && e.SystemKey == Key.B) { CmdBenchmark(); e.Handled = true; }
             else if (Keyboard.Modifiers == ModifierKeys.Alt && e.SystemKey == Key.R) { await CmdRepairAsync(); e.Handled = true; }
+            else if (Keyboard.Modifiers == ModifierKeys.Alt && e.SystemKey == Key.M) { await CmdCommentAsync(); e.Handled = true; }
+            else if (Keyboard.Modifiers == ModifierKeys.Alt && e.SystemKey == Key.L) { await CmdLockArchiveAsync(); e.Handled = true; }
         }
 
         private void OnWindowDragOver(object sender, DragEventArgs e)
