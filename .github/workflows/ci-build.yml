@@ -25,6 +25,8 @@ jobs:
           ./asym_tests.exe windows_cng_matches_portable_aes_gcm_and_pbkdf2
           ./asym_tests.exe elf_route::tests
           ./asym_tests.exe recovery::tests
+          ./asym_tests.exe ddsroute::tests
+          ./asym_tests.exe faststore::tests
       - name: Build asym-cli.exe (Win64 x86-64-v3)
         shell: pwsh
         run: |
@@ -55,20 +57,24 @@ jobs:
         uses: ilammy/msvc-dev-cmd@v1
         with:
           arch: arm64
-      - name: Build native29-win-arm64.dll (NEON) & asym-cli-win-arm64.exe
+      - name: Build native29-win-arm64.dll (NEON), asym-cli-win-arm64.exe & Native AnyCPU Desktop App
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Path bin -Force | Out-Null
           cl /O2 /std:c++17 /LD /EHsc src/native29/native29.cpp /Fe:bin/native29-win-arm64.dll
           rustc --edition 2021 -C opt-level=3 -C codegen-units=8 -C strip=symbols -o bin/asym-cli-win-arm64.exe src/asym-t10-opt/main.rs
-          ./bin/asym-cli-win-arm64.exe pack smoke.ayz README.md --preset balanced
-          ./bin/asym-cli-win-arm64.exe test smoke.ayz
+          powershell -ExecutionPolicy Bypass -File app/build-gui.ps1
+          powershell -ExecutionPolicy Bypass -File app/build-sfx.ps1
+          New-Item -ItemType Directory -Path dist/Asym-Win-ARM64 -Force | Out-Null
+          Copy-Item app/Asym.exe, app/AsymSfxStub.exe, LICENSE, COMMERCIAL-LICENSE.md, README.md dist/Asym-Win-ARM64/
+          Copy-Item bin/asym-cli-win-arm64.exe dist/Asym-Win-ARM64/asym-cli.exe
+          Copy-Item bin/native29-win-arm64.dll dist/Asym-Win-ARM64/native29.dll
+          ./dist/Asym-Win-ARM64/asym-cli.exe pack smoke.ayz README.md --preset balanced
+          ./dist/Asym-Win-ARM64/asym-cli.exe test smoke.ayz
       - uses: actions/upload-artifact@v4
         with:
           name: Asym-Windows-ARM64
-          path: |
-            bin/asym-cli-win-arm64.exe
-            bin/native29-win-arm64.dll
+          path: dist/Asym-Win-ARM64/
 
   build-linux:
     strategy:
@@ -90,8 +96,9 @@ jobs:
           mkdir -p bin
           g++ -O3 -std=c++17 ${{ matrix.cxx_flags }} -fPIC -shared -s src/native29/native29.cpp -o bin/libnative29-linux-${{ matrix.arch }}.so
           rustc --edition 2021 -C opt-level=3 -C codegen-units=8 -C strip=symbols ${{ matrix.rust_flags }} -o bin/asym-cli-linux-${{ matrix.arch }} src/asym-t10-opt/main.rs
-      - name: Smoke Test (Pack + AES-256 Encrypt + Test + Unpack)
+      - name: Smoke Test (Pack + AES-256 Encrypt + Test + Unpack + Linux GUI syntax)
         run: |
+          python3 -m py_compile linux-app/asym_gui.py
           ./bin/asym-cli-linux-${{ matrix.arch }} pack smoke.ayz README.md LICENSE --preset balanced
           ./bin/asym-cli-linux-${{ matrix.arch }} test smoke.ayz
           ./bin/asym-cli-linux-${{ matrix.arch }} pack enc.ayz README.md --preset fast --password "ci-test-pw"

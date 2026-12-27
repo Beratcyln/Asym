@@ -16,7 +16,7 @@ $sources = @(
     (Join-Path $root 'Program.cs')
 )
 
-& $csc /nologo /target:winexe /optimize+ /platform:x64 /utf8output `
+& $csc /nologo /target:winexe /optimize+ /platform:anycpu /utf8output `
     "/win32icon:$ico" `
     "/out:$out" `
     "/r:$wpf\PresentationCore.dll" `

@@ -11,15 +11,25 @@ ICON_DIR="${PREFIX}/share/icons/hicolor/256x256/apps"
 mkdir -p "${BIN_DIR}" "${APP_DIR}" "${MIME_DIR}" "${ICON_DIR}"
 
 if [[ "${ARCH}" == "aarch64" || "${ARCH}" == "arm64" ]]; then
-  ENGINE="${SCRIPT_DIR}/asym-cli-linux-arm64"
-  SO="${SCRIPT_DIR}/libnative29-arm64.so"
+  TAG="arm64"
 else
-  ENGINE="${SCRIPT_DIR}/asym-cli-linux-x64"
-  SO="${SCRIPT_DIR}/libnative29-x64.so"
+  TAG="x64"
 fi
 
-if [[ ! -f "${ENGINE}" ]]; then ENGINE="${SCRIPT_DIR}/asym-cli"; fi
-if [[ ! -f "${SO}" ]]; then SO="${SCRIPT_DIR}/libnative29.so"; fi
+ENGINE=""
+for c in "${SCRIPT_DIR}/asym-cli-linux-${TAG}" "${SCRIPT_DIR}/asym-cli-${TAG}" "${SCRIPT_DIR}/asym-cli"; do
+  if [[ -f "$c" ]]; then ENGINE="$c"; break; fi
+done
+
+SO=""
+for c in "${SCRIPT_DIR}/libnative29-linux-${TAG}.so" "${SCRIPT_DIR}/libnative29-${TAG}.so" "${SCRIPT_DIR}/libnative29.so"; do
+  if [[ -f "$c" ]]; then SO="$c"; break; fi
+done
+
+if [[ -z "${ENGINE}" || -z "${SO}" ]]; then
+  echo "ERROR: asym-cli or libnative29.so not found in ${SCRIPT_DIR}" >&2
+  exit 1
+fi
 
 install -m 755 "${ENGINE}" "${BIN_DIR}/asym-cli"
 install -m 755 "${SO}" "${BIN_DIR}/libnative29.so"
@@ -32,7 +42,7 @@ fi
 cat > "${APP_DIR}/asym.desktop" <<EOF
 [Desktop Entry]
 Name=Asym Archiver
-Comment=Yüksek hızlı kayıpsız arşiv yöneticisi (.ayz, .zip, .tar.gz)
+Comment=Independent lossless compression engine (.ayz) & multi-format archiver
 Exec=${BIN_DIR}/asym %f
 Icon=asym
 Terminal=false
@@ -55,4 +65,4 @@ EOF
 command -v update-mime-database >/dev/null 2>&1 && update-mime-database "${PREFIX}/share/mime" || true
 command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "${APP_DIR}" || true
 
-echo "Asym kuruldu! Komut satırından 'asym' (arayüz) veya 'asym-cli' (motor) olarak çalıştırabilirsiniz."
+echo "Asym Archiver installed! Run 'asym' (desktop app) or 'asym-cli' (CLI engine)."

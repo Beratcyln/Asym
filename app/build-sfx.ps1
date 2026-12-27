@@ -5,7 +5,7 @@ $appDir = $PSScriptRoot
 $outExe = Join-Path $appDir 'AsymSfxStub.exe'
 $ico = Join-Path $appDir 'assets\asym.ico'
 
-& $csc /nologo /target:winexe /optimize+ /platform:x64 `
+& $csc /nologo /target:winexe /optimize+ /platform:anycpu `
     /win32icon:$ico `
     /out:$outExe `
     /r:System.dll `

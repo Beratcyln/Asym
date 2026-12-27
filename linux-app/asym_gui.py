@@ -1,11 +1,21 @@
 #!/usr/bin/env python3
 """
-Asym Archiver — Linux Desktop GUI (x86_64 & ARM64)
+Asym Archiver — Linux & macOS Desktop GUI (x86_64 & ARM64)
 Zero external pip dependencies (Python 3 + tkinter/ttk).
-Authentic WinRAR / 7-Zip dark file & archive manager layout matching Asym Windows.
+Full feature parity with Asym Archiver Windows:
+- Automatic TR / EN language detection + live switcher
+- Column header sort indicators (▲ / ▼)
+- Live progress bar, active filename & ETA (--progress)
+- Full Add dialog: Fast / Balanced / Max, AES-256-GCM password, Reed-Solomon Recovery (3%/5%/10%), Comment & Lock
+- Repair Damaged Archive (Alt+R)
+- Collapsible Archive Comments side panel (Alt+M) & Permanent Archive Lock (Alt+L)
+- Batch Convert (.zip / .tar / .tar.gz -> .ayz) with savings summary
+- Discreet ♥ Donate / ♥ Destekle dialog beside Help
 """
 import json
+import locale
 import os
+import platform
 import shutil
 import subprocess
 import sys
@@ -13,12 +23,215 @@ import tarfile
 import tempfile
 import threading
 import time
+import webbrowser
 import zipfile
 import tkinter as tk
 from tkinter import filedialog, messagebox, simpledialog, ttk
 
-APP_VERSION = "0.9.2-beta"
+APP_VERSION = "0.9.8-beta"
 ARCHIVE_EXTS = (".ayz", ".asyc", ".zip", ".tar", ".tar.gz", ".tgz", ".gz", ".7z", ".rar", ".apk", ".jar")
+
+STRINGS = {
+    "tr": {
+        "title": "Asym Archiver",
+        "menu_file": "Dosya",
+        "menu_cmd": "Komutlar",
+        "menu_tools": "Araçlar",
+        "menu_opts": "Seçenekler",
+        "menu_help": "Yardım",
+        "menu_donate": "♥ Destekle",
+        "open_arc": "Arşiv Aç...",
+        "new_folder": "Yeni Klasör",
+        "exit": "Çıkış",
+        "add_arc": "Arşive Ekle (.ayz)...",
+        "extract": "Çıkart...",
+        "extract_sel": "Seçilileri Çıkart...",
+        "test": "Doğrula (SHA-256)",
+        "delete": "Sil",
+        "repair": "Bozuk Arşivi Onar (Alt+R)...",
+        "comment": "Arşiv Yorumu Paneli (Alt+M)",
+        "edit_comment": "Arşiv Yorumunu Düzenle...",
+        "lock_arc": "Arşivi Kalıcı Kilitle (Alt+L)",
+        "batch_conv": "Toplu .ayz'ye Dönüştür...",
+        "lang_menu": "Dil / Language",
+        "about": "Asym Archiver Hakkında",
+        "tb_add": "➕ Ekle",
+        "tb_ext": "📤 Çıkart",
+        "tb_test": "✔ Doğrula",
+        "tb_view": "👁 Görüntüle",
+        "tb_repair": "🔧 Onar",
+        "tb_comment": "💬 Yorum",
+        "tb_info": "ℹ Bilgi",
+        "tb_del": "🗑 Sil",
+        "filter": "Filtre:",
+        "quick": "Hızlı Erişim",
+        "home": "Ev Klasörü",
+        "desktop": "Masaüstü",
+        "downloads": "İndirilenler",
+        "docs": "Belgeler",
+        "root": "Kök (/)",
+        "back_folder": "← Klasöre Dön",
+        "col_name": "Ad",
+        "col_size": "Boyut",
+        "col_type": "Tür",
+        "parent_dir": "Üst Klasör",
+        "folder": "Klasör",
+        "archive": "Arşiv",
+        "file": "Dosya",
+        "ready": "Hazır",
+        "engine_ok": "Motor: Hazır",
+        "engine_missing": "Motor: asym-cli bulunamadı",
+        "comment_title": "Arşiv Yorumu",
+        "save_comment": "Yorumu Kaydet",
+        "locked_badge": "🔒 KİLİTLİ",
+        "no_comment": "(Yorum yok)",
+        "savings": "tasarruf",
+        "items": "öğe",
+        "total": "Toplam",
+        "error": "Hata",
+        "pw_title": "Parola",
+        "pw_wrong": "Parola hatalı! Tekrar girin:",
+        "pw_prompt": "Bu arşiv şifreli. Parolayı girin:",
+        "test_ok": "Bütünlük testi geçti! Tüm dosyalar %100 sağlam.\nSüre: {sec:.2f} sn",
+        "del_confirm": "{n} öğe kalıcı olarak silinsin mi?",
+        "lock_confirm": "Bu arşiv KALICI olarak kilitlensin mi?\nKilitlendikten sonra değiştirilemez veya yorum eklenemez.",
+        "lock_ok": "Arşiv kalıcı olarak kilitlendi.",
+        "repair_ok": "Onarım tamamlandı!\nOnarılan sektör: {rep} / Hasarlı: {dmg}\nSHA-256 doğrulama: {sha}\nÇıktı: {out}",
+        "pack_title": "Arşive Ekle — Asym Archiver",
+        "pack_out": "Arşiv Dosyası:",
+        "browse": "Gözat...",
+        "pack_fmt": "Biçim:",
+        "pack_preset": "Sıkıştırma:",
+        "preset_fast": "Hızlı (En hızlı)",
+        "preset_bal": "Dengeli (Önerilen — RAR hızı, 7z altı boyut)",
+        "preset_max": "Maksimum (En küçük boyut)",
+        "pack_rec": "Kurtarma Kaydı (Reed-Solomon):",
+        "rec_none": "Yok (%0)",
+        "pack_pw": "Parola (İsteğe bağlı, AES-256-GCM):",
+        "pack_comment": "Arşiv Yorumu (İsteğe bağlı):",
+        "pack_lock": "Oluşturduktan sonra arşivi kalıcı kilitle",
+        "start": "Başlat",
+        "cancel": "İptal",
+        "donate_title": "Asym Archiver'ı Destekle",
+        "donate_body": (
+            "Asym Archiver, sıfırdan geliştirilmiş %100 kayıpsız ve bağımsız bir sıkıştırma projesidir.\n\n"
+            "Projeyi ücretsiz olarak nasıl destekleyebilirsin?\n"
+            "• GitHub deposuna yıldız (★) vererek daha fazla kişiye ulaşmasını sağla\n"
+            "• Hata bildirimi veya yeni dosya formatı önerisi paylaş\n"
+            "• Kapalı kaynak ticari ürünlere gömmek için Ticari Lisans belgesine göz at"
+        ),
+        "open_github": "★ GitHub'da Yıldız Ver",
+        "open_issues": "💬 Geri Bildirim / Hata Bildir",
+        "close": "Kapat",
+        "batch_done": "Toplu dönüştürme tamamlandı!\nDönüştürülen: {cnt} arşiv\nÖnceki toplam: {before}\nYeni toplam (.ayz): {after}\nNet kazanç: {saved}",
+    },
+    "en": {
+        "title": "Asym Archiver",
+        "menu_file": "File",
+        "menu_cmd": "Commands",
+        "menu_tools": "Tools",
+        "menu_opts": "Options",
+        "menu_help": "Help",
+        "menu_donate": "♥ Donate",
+        "open_arc": "Open Archive...",
+        "new_folder": "New Folder",
+        "exit": "Exit",
+        "add_arc": "Add to Archive (.ayz)...",
+        "extract": "Extract...",
+        "extract_sel": "Extract Selected...",
+        "test": "Verify (SHA-256)",
+        "delete": "Delete",
+        "repair": "Repair Damaged Archive (Alt+R)...",
+        "comment": "Archive Comment Panel (Alt+M)",
+        "edit_comment": "Edit Archive Comment...",
+        "lock_arc": "Permanently Lock Archive (Alt+L)",
+        "batch_conv": "Batch Convert to .ayz...",
+        "lang_menu": "Language / Dil",
+        "about": "About Asym Archiver",
+        "tb_add": "➕ Add",
+        "tb_ext": "📤 Extract",
+        "tb_test": "✔ Verify",
+        "tb_view": "👁 View",
+        "tb_repair": "🔧 Repair",
+        "tb_comment": "💬 Comment",
+        "tb_info": "ℹ Info",
+        "tb_del": "🗑 Delete",
+        "filter": "Filter:",
+        "quick": "Quick Access",
+        "home": "Home",
+        "desktop": "Desktop",
+        "downloads": "Downloads",
+        "docs": "Documents",
+        "root": "Root (/)",
+        "back_folder": "← Back to Folder",
+        "col_name": "Name",
+        "col_size": "Size",
+        "col_type": "Type",
+        "parent_dir": "Parent Folder",
+        "folder": "Folder",
+        "archive": "Archive",
+        "file": "File",
+        "ready": "Ready",
+        "engine_ok": "Engine: Ready",
+        "engine_missing": "Engine: asym-cli not found",
+        "comment_title": "Archive Comment",
+        "save_comment": "Save Comment",
+        "locked_badge": "🔒 LOCKED",
+        "no_comment": "(No comment)",
+        "savings": "saved",
+        "items": "items",
+        "total": "Total",
+        "error": "Error",
+        "pw_title": "Password",
+        "pw_wrong": "Wrong password! Try again:",
+        "pw_prompt": "This archive is encrypted. Enter password:",
+        "test_ok": "Integrity verified! All files 100% intact (SHA-256).\nElapsed: {sec:.2f} s",
+        "del_confirm": "Permanently delete {n} item(s)?",
+        "lock_confirm": "Permanently lock this archive?\nOnce locked, it cannot be modified or commented.",
+        "lock_ok": "Archive permanently locked.",
+        "repair_ok": "Repair complete!\nRepaired sectors: {rep} / Damaged: {dmg}\nSHA-256 verified: {sha}\nOutput: {out}",
+        "pack_title": "Add to Archive — Asym Archiver",
+        "pack_out": "Archive File:",
+        "browse": "Browse...",
+        "pack_fmt": "Format:",
+        "pack_preset": "Compression:",
+        "preset_fast": "Fast (Fastest)",
+        "preset_bal": "Balanced (Recommended — RAR speed, beats 7z)",
+        "preset_max": "Max (Smallest size)",
+        "pack_rec": "Recovery Record (Reed-Solomon):",
+        "rec_none": "None (0%)",
+        "pack_pw": "Password (Optional, AES-256-GCM):",
+        "pack_comment": "Archive Comment (Optional):",
+        "pack_lock": "Permanently lock archive after creation",
+        "start": "Start",
+        "cancel": "Cancel",
+        "donate_title": "Support Asym Archiver",
+        "donate_body": (
+            "Asym Archiver is an independent, 100% lossless compression engine built from scratch.\n\n"
+            "How you can support the project for free:\n"
+            "• Star (★) the GitHub repository so more people can discover it\n"
+            "• Share bug reports, benchmarks, or new file format ideas\n"
+            "• See COMMERCIAL-LICENSE.md for embedding in closed-source products"
+        ),
+        "open_github": "★ Star on GitHub",
+        "open_issues": "💬 Feedback / Report Issue",
+        "close": "Close",
+        "batch_done": "Batch conversion complete!\nConverted: {cnt} archive(s)\nBefore: {before}\nAfter (.ayz): {after}\nTotal saved: {saved}",
+    },
+}
+
+
+def detect_lang() -> str:
+    env_lang = (os.environ.get("LC_ALL") or os.environ.get("LANG") or "").lower()
+    if env_lang.startswith("tr"):
+        return "tr"
+    try:
+        loc = (locale.getlocale()[0] or "").lower()
+        if loc.startswith("tr"):
+            return "tr"
+    except Exception:
+        pass
+    return "en"
 
 
 def fmt_bytes(n: int) -> str:
@@ -39,18 +252,45 @@ def is_archive(path: str) -> bool:
     return any(low.endswith(ext) for ext in ARCHIVE_EXTS)
 
 
+def open_with_os(path: str):
+    sysname = platform.system().lower()
+    if sysname == "darwin":
+        subprocess.Popen(["open", path])
+    elif sysname == "windows":
+        os.startfile(path)  # type: ignore[attr-defined]
+    else:
+        subprocess.Popen(["xdg-open", path])
+
+
 def find_cli() -> str:
     here = os.path.dirname(os.path.abspath(__file__))
-    arch = os.uname().machine.lower() if hasattr(os, "uname") else "x86_64"
+    mach = platform.machine().lower()
+    sysname = platform.system().lower()
+    is_arm = mach in ("aarch64", "arm64")
     cands = [
         os.path.join(here, "asym-cli"),
-        os.path.join(here, "..", "bin", f"asym-cli-linux-{arch}"),
+        os.path.join(here, "asym-cli.exe"),
+    ]
+    if sysname == "darwin":
+        cands += [
+            os.path.join(here, "asym-cli-macos-arm64"),
+            os.path.join(here, "..", "bin", "asym-cli-macos-arm64"),
+        ]
+    else:
+        tag = "arm64" if is_arm else "x64"
+        cands += [
+            os.path.join(here, f"asym-cli-linux-{tag}"),
+            os.path.join(here, "..", "bin", f"asym-cli-linux-{tag}"),
+        ]
+    cands += [
         os.path.join(here, "..", "bin", "asym-cli"),
+        os.path.join(here, "..", "bin", "asym-t10-opt.exe"),
         shutil.which("asym-cli") or "",
         "/usr/local/bin/asym-cli",
+        os.path.expanduser("~/.local/bin/asym-cli"),
     ]
     for c in cands:
-        if c and os.path.isfile(c) and os.access(c, os.X_OK):
+        if c and os.path.isfile(c) and (sysname == "windows" or os.access(c, os.X_OK)):
             return c
     return ""
 
@@ -58,18 +298,20 @@ def find_cli() -> str:
 class AsymLinuxApp(tk.Tk):
     def __init__(self, initial_path: str = ""):
         super().__init__()
-        self.title("Asym Archiver — Linux")
-        self.geometry("1120x690")
-        self.minsize(820, 500)
-
+        self.lang = detect_lang()
         self.cli = find_cli()
         self.cur_dir = os.path.expanduser("~")
-        self.open_archive = None  # dict: path, format, entries, raw_bytes, archive_bytes, password
+        self.open_archive = None
         self.arc_subdir = ""
         self.history_back = []
         self.busy = False
         self.rows_meta = {}
+        self.sort_col = "name"
+        self.sort_asc = True
+        self.comment_visible = False
 
+        self.geometry("1160x710")
+        self.minsize(860, 520)
         self._apply_dark_theme()
         self._build_ui()
 
@@ -79,6 +321,10 @@ class AsymLinuxApp(tk.Tk):
             if initial_path and os.path.isdir(initial_path):
                 self.cur_dir = initial_path
             self.refresh_view()
+
+    def t(self, key: str, **kw) -> str:
+        val = STRINGS.get(self.lang, STRINGS["en"]).get(key, key)
+        return val.format(**kw) if kw else val
 
     def _apply_dark_theme(self):
         self.bg = "#191919"
@@ -105,46 +351,78 @@ class AsymLinuxApp(tk.Tk):
         style.map("Treeview.Heading", background=[("active", "#323232")])
         style.configure("Dark.Horizontal.TProgressbar", troughcolor="#2A2A2A", background=self.accent, borderwidth=0)
 
+    def _set_lang(self, lang: str):
+        if lang == self.lang:
+            return
+        self.lang = lang
+        for w in self.winfo_children():
+            w.destroy()
+        self._build_ui()
+        self.refresh_view()
+
     def _build_ui(self):
+        plat = "macOS" if platform.system().lower() == "darwin" else "Linux"
+        self.title(f"{self.t('title')} — {plat}")
+
         # 1. Menu bar
         mb = tk.Menu(self, bg="#252525", fg=self.fg, activebackground="#353535", activeforeground="#FFFFFF", bd=0)
         m_file = tk.Menu(mb, tearoff=0, bg="#252525", fg=self.fg, activebackground="#353535", activeforeground="#FFFFFF")
-        m_file.add_command(label="Arşiv Aç...", command=self.cmd_pick_archive)
-        m_file.add_command(label="Yeni Klasör", command=self.cmd_new_folder)
+        m_file.add_command(label=self.t("open_arc"), command=self.cmd_pick_archive)
+        m_file.add_command(label=self.t("new_folder"), command=self.cmd_new_folder)
         m_file.add_separator()
-        m_file.add_command(label="Çıkış", command=self.destroy)
-        mb.add_cascade(label="Dosya", menu=m_file)
+        m_file.add_command(label=self.t("exit"), command=self.destroy)
+        mb.add_cascade(label=self.t("menu_file"), menu=m_file)
 
         m_cmd = tk.Menu(mb, tearoff=0, bg="#252525", fg=self.fg, activebackground="#353535", activeforeground="#FFFFFF")
-        m_cmd.add_command(label="Arşive Ekle (.ayz)...", command=self.cmd_add)
-        m_cmd.add_command(label="Çıkart...", command=self.cmd_extract)
-        m_cmd.add_command(label="Seçilileri Çıkart...", command=self.cmd_extract_selected)
-        m_cmd.add_command(label="Doğrula (SHA-256)", command=self.cmd_test)
+        m_cmd.add_command(label=self.t("add_arc"), command=self.cmd_add)
+        m_cmd.add_command(label=self.t("extract"), command=self.cmd_extract)
+        m_cmd.add_command(label=self.t("extract_sel"), command=self.cmd_extract_selected)
+        m_cmd.add_command(label=self.t("test"), command=self.cmd_test)
         m_cmd.add_separator()
-        m_cmd.add_command(label="Sil", command=self.cmd_delete)
-        mb.add_cascade(label="Komutlar", menu=m_cmd)
+        m_cmd.add_command(label=self.t("delete"), command=self.cmd_delete)
+        mb.add_cascade(label=self.t("menu_cmd"), menu=m_cmd)
+
+        m_tools = tk.Menu(mb, tearoff=0, bg="#252525", fg=self.fg, activebackground="#353535", activeforeground="#FFFFFF")
+        m_tools.add_command(label=self.t("repair"), command=self.cmd_repair)
+        m_tools.add_command(label=self.t("comment"), command=self.toggle_comment_panel)
+        m_tools.add_command(label=self.t("edit_comment"), command=self.cmd_edit_comment)
+        m_tools.add_command(label=self.t("lock_arc"), command=self.cmd_lock_archive)
+        m_tools.add_separator()
+        m_tools.add_command(label=self.t("batch_conv"), command=self.cmd_batch_convert)
+        mb.add_cascade(label=self.t("menu_tools"), menu=m_tools)
+
+        m_opts = tk.Menu(mb, tearoff=0, bg="#252525", fg=self.fg, activebackground="#353535", activeforeground="#FFFFFF")
+        m_lang = tk.Menu(m_opts, tearoff=0, bg="#252525", fg=self.fg, activebackground="#353535", activeforeground="#FFFFFF")
+        m_lang.add_command(label="Türkçe", command=lambda: self._set_lang("tr"))
+        m_lang.add_command(label="English", command=lambda: self._set_lang("en"))
+        m_opts.add_cascade(label=self.t("lang_menu"), menu=m_lang)
+        mb.add_cascade(label=self.t("menu_opts"), menu=m_opts)
 
         m_help = tk.Menu(mb, tearoff=0, bg="#252525", fg=self.fg, activebackground="#353535", activeforeground="#FFFFFF")
-        m_help.add_command(label="Asym Hakkında", command=self.cmd_about)
-        mb.add_cascade(label="Yardım", menu=m_help)
+        m_help.add_command(label=self.t("about"), command=self.cmd_about)
+        mb.add_cascade(label=self.t("menu_help"), menu=m_help)
+
+        mb.add_command(label=self.t("menu_donate"), command=self.cmd_donate)
         self.config(menu=mb)
 
         # 2. Classic WinRAR-style Toolbar
         tb = tk.Frame(self, bg=self.bar, pady=6, padx=8, highlightbackground=self.border, highlightthickness=1)
         tb.pack(fill=tk.X)
         buttons = [
-            ("➕ Ekle", self.cmd_add, self.accent),
-            ("📤 Çıkart", self.cmd_extract, "#57D163"),
-            ("✔ Doğrula", self.cmd_test, "#F2B84B"),
-            ("👁 Görüntüle", self.cmd_open_selected, self.fg),
-            ("🗑 Sil", self.cmd_delete, "#F16C6C"),
-            ("ℹ Bilgi", self.cmd_info, self.fg),
+            (self.t("tb_add"), self.cmd_add, self.accent),
+            (self.t("tb_ext"), self.cmd_extract, "#57D163"),
+            (self.t("tb_test"), self.cmd_test, "#F2B84B"),
+            (self.t("tb_view"), self.cmd_open_selected, self.fg),
+            (self.t("tb_repair"), self.cmd_repair, "#E89B48"),
+            (self.t("tb_comment"), self.toggle_comment_panel, "#A78BFA"),
+            (self.t("tb_info"), self.cmd_info, self.fg),
+            (self.t("tb_del"), self.cmd_delete, "#F16C6C"),
         ]
         for lbl, fn, col in buttons:
             b = tk.Button(tb, text=lbl, command=fn, bg=self.bar, fg=col,
                           activebackground=self.hover, activeforeground="#FFFFFF",
-                          relief=tk.FLAT, padx=12, pady=6, font=("DejaVu Sans", 10, "bold"), cursor="hand2")
-            b.pack(side=tk.LEFT, padx=3)
+                          relief=tk.FLAT, padx=10, pady=6, font=("DejaVu Sans", 10, "bold"), cursor="hand2")
+            b.pack(side=tk.LEFT, padx=2)
 
         # 3. Navigation & Address Bar
         nav = tk.Frame(self, bg="#1F1F1F", pady=5, padx=8)
@@ -164,24 +442,24 @@ class AsymLinuxApp(tk.Tk):
         flt = tk.Entry(nav, textvariable=self.filter_var, bg="#141414", fg=self.fg,
                        insertbackground=self.accent, relief=tk.FLAT, width=22, font=("DejaVu Sans", 10))
         flt.pack(side=tk.RIGHT, ipady=4)
-        tk.Label(nav, text="Filtre:", bg="#1F1F1F", fg=self.sub, font=("DejaVu Sans", 9)).pack(side=tk.RIGHT, padx=4)
+        tk.Label(nav, text=self.t("filter"), bg="#1F1F1F", fg=self.sub, font=("DejaVu Sans", 9)).pack(side=tk.RIGHT, padx=4)
 
-        # 4. Main Split: Left Sidebar + Right File/Archive Table
-        paned = tk.PanedWindow(self, orient=tk.HORIZONTAL, bg=self.border, sashwidth=3, bd=0)
-        paned.pack(fill=tk.BOTH, expand=True)
+        # 4. Main Split: Left Sidebar + Center File/Archive Table + Optional Right Comment Panel
+        self.paned = tk.PanedWindow(self, orient=tk.HORIZONTAL, bg=self.border, sashwidth=3, bd=0)
+        self.paned.pack(fill=tk.BOTH, expand=True)
 
-        side = tk.Frame(paned, bg=self.panel, width=200)
-        paned.add(side, minsize=150)
-        tk.Label(side, text="Hızlı Erişim", bg=self.panel, fg=self.sub,
+        side = tk.Frame(self.paned, bg=self.panel, width=195)
+        self.paned.add(side, minsize=150)
+        tk.Label(side, text=self.t("quick"), bg=self.panel, fg=self.sub,
                  font=("DejaVu Sans", 9, "bold"), anchor="w").pack(fill=tk.X, padx=10, pady=(10, 4))
         self.side_btns = {}
         home = os.path.expanduser("~")
         places = [
-            ("Ev Klasörü", home),
-            ("Masaüstü", os.path.join(home, "Desktop")),
-            ("İndirilenler", os.path.join(home, "Downloads")),
-            ("Belgeler", os.path.join(home, "Documents")),
-            ("Kök (/)", "/"),
+            (self.t("home"), home),
+            (self.t("desktop"), os.path.join(home, "Desktop")),
+            (self.t("downloads"), os.path.join(home, "Downloads")),
+            (self.t("docs"), os.path.join(home, "Documents")),
+            (self.t("root"), "/"),
         ]
         for label, path in places:
             if not os.path.isdir(path):
@@ -193,44 +471,121 @@ class AsymLinuxApp(tk.Tk):
             b.pack(fill=tk.X, padx=6, pady=1)
             self.side_btns[os.path.normpath(path)] = b
 
-        right = tk.Frame(paned, bg=self.panel)
-        paned.add(right, minsize=500)
+        right = tk.Frame(self.paned, bg=self.panel)
+        self.paned.add(right, minsize=460)
 
         # Archive banner
         self.banner = tk.Frame(right, bg="#1B3147", padx=10, pady=6)
         self.banner_lbl = tk.Label(self.banner, text="", bg="#1B3147", fg=self.accent, font=("DejaVu Sans", 10, "bold"))
         self.banner_lbl.pack(side=tk.LEFT)
-        tk.Button(self.banner, text="← Klasöre Dön", command=self.close_archive,
+        tk.Button(self.banner, text=self.t("back_folder"), command=self.close_archive,
                   bg="#284664", fg="#FFFFFF", relief=tk.FLAT, padx=10, pady=2, cursor="hand2").pack(side=tk.RIGHT)
 
         cols = ("size", "type")
         self.tree = ttk.Treeview(right, columns=cols, selectmode="extended")
-        self.tree.heading("#0", text="Ad", anchor="w")
-        self.tree.heading("size", text="Boyut", anchor="e")
-        self.tree.heading("type", text="Tür", anchor="w")
-        self.tree.column("#0", width=460, stretch=True)
+        self.tree.heading("#0", text=self.t("col_name"), anchor="w", command=lambda: self._sort_by("name"))
+        self.tree.heading("size", text=self.t("col_size"), anchor="e", command=lambda: self._sort_by("size"))
+        self.tree.heading("type", text=self.t("col_type"), anchor="w", command=lambda: self._sort_by("type"))
+        self.tree.column("#0", width=450, stretch=True)
         self.tree.column("size", width=110, anchor="e", stretch=False)
-        self.tree.column("type", width=140, anchor="w", stretch=False)
+        self.tree.column("type", width=130, anchor="w", stretch=False)
+        self._update_sort_headers()
 
         ysb = ttk.Scrollbar(right, orient=tk.VERTICAL, command=self.tree.yview)
         self.tree.configure(yscrollcommand=ysb.set)
         self.tree.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
         ysb.pack(side=tk.RIGHT, fill=tk.Y)
 
+        # Collapsible Right Comment Side Panel (WinRAR-style)
+        self.comment_frame = tk.Frame(self.paned, bg="#1E1E1E", width=260)
+        hdr_c = tk.Frame(self.comment_frame, bg="#252525", padx=8, pady=6)
+        hdr_c.pack(fill=tk.X)
+        tk.Label(hdr_c, text="💬 " + self.t("comment_title"), bg="#252525", fg=self.accent,
+                 font=("DejaVu Sans", 9, "bold")).pack(side=tk.LEFT)
+        tk.Button(hdr_c, text="✕", command=self.toggle_comment_panel, bg="#252525", fg=self.sub,
+                  relief=tk.FLAT, cursor="hand2").pack(side=tk.RIGHT)
+        self.comment_text = tk.Text(self.comment_frame, bg="#141414", fg=self.fg, insertbackground=self.accent,
+                                    relief=tk.FLAT, wrap=tk.WORD, font=("DejaVu Sans", 9), padx=8, pady=8)
+        self.comment_text.pack(fill=tk.BOTH, expand=True, padx=6, pady=6)
+        self.btn_save_comment = tk.Button(self.comment_frame, text=self.t("save_comment"), command=self._save_comment_from_panel,
+                                          bg="#0078D4", fg="#FFFFFF", relief=tk.FLAT, pady=5, cursor="hand2",
+                                          font=("DejaVu Sans", 9, "bold"))
+        self.btn_save_comment.pack(fill=tk.X, padx=6, pady=(0, 8))
+
         self.tree.bind("<Double-1>", lambda e: self.cmd_open_selected())
         self.tree.bind("<Return>", lambda e: self.cmd_open_selected())
         self.tree.bind("<BackSpace>", lambda e: self.go_up())
         self.tree.bind("<Delete>", lambda e: self.cmd_delete())
         self.tree.bind("<Button-3>", self._show_context_menu)
+        self.bind("<Alt-r>", lambda e: self.cmd_repair())
+        self.bind("<Alt-m>", lambda e: self.toggle_comment_panel())
+        self.bind("<Alt-l>", lambda e: self.cmd_lock_archive())
 
-        # 5. Status bar
+        # 5. Status bar with live progress
         st = tk.Frame(self, bg="#1F1F1F", pady=5, padx=10)
         st.pack(fill=tk.X)
-        self.status_lbl = tk.Label(st, text="Hazır", bg="#1F1F1F", fg=self.sub, font=("DejaVu Sans", 9))
+        self.status_lbl = tk.Label(st, text=self.t("ready"), bg="#1F1F1F", fg=self.sub, font=("DejaVu Sans", 9))
         self.status_lbl.pack(side=tk.LEFT)
-        self.prog = ttk.Progressbar(st, style="Dark.Horizontal.TProgressbar", length=180, mode="indeterminate")
-        cli_txt = "Motor: Hazır" if self.cli else "Motor: asym-cli bulunamadı"
+        self.prog = ttk.Progressbar(st, style="Dark.Horizontal.TProgressbar", length=200, mode="determinate", maximum=100)
+        cli_txt = self.t("engine_ok") if self.cli else self.t("engine_missing")
         tk.Label(st, text=f"Asym v{APP_VERSION} · {cli_txt}", bg="#1F1F1F", fg="#787878", font=("DejaVu Sans", 9)).pack(side=tk.RIGHT)
+
+    def _sort_by(self, col: str):
+        if self.sort_col == col:
+            self.sort_asc = not self.sort_asc
+        else:
+            self.sort_col = col
+            self.sort_asc = True
+        self._update_sort_headers()
+        self.refresh_view()
+
+    def _update_sort_headers(self):
+        arrow = " ▲" if self.sort_asc else " ▼"
+        self.tree.heading("#0", text=self.t("col_name") + (arrow if self.sort_col == "name" else ""))
+        self.tree.heading("size", text=self.t("col_size") + (arrow if self.sort_col == "size" else ""))
+        self.tree.heading("type", text=self.t("col_type") + (arrow if self.sort_col == "type" else ""))
+
+    def toggle_comment_panel(self):
+        if self.comment_visible:
+            self.paned.forget(self.comment_frame)
+            self.comment_visible = False
+        else:
+            self.paned.add(self.comment_frame, minsize=220)
+            self.comment_visible = True
+            self._refresh_comment_panel()
+
+    def _refresh_comment_panel(self):
+        if not self.comment_visible:
+            return
+        self.comment_text.configure(state=tk.NORMAL)
+        self.comment_text.delete("1.0", tk.END)
+        arc = self.open_archive
+        if arc and arc["format"] in ("AYZ", "ASYC"):
+            c = arc.get("comment", "")
+            locked = arc.get("locked", False)
+            self.comment_text.insert("1.0", c if c else self.t("no_comment"))
+            self.btn_save_comment.configure(state=tk.DISABLED if locked else tk.NORMAL)
+            if locked:
+                self.comment_text.configure(state=tk.DISABLED)
+        else:
+            self.comment_text.insert("1.0", self.t("no_comment"))
+            self.btn_save_comment.configure(state=tk.DISABLED)
+
+    def _save_comment_from_panel(self):
+        arc = self.open_archive
+        if not arc or arc["format"] not in ("AYZ", "ASYC") or not self.cli:
+            return
+        txt = self.comment_text.get("1.0", tk.END).strip()
+        if txt == self.t("no_comment"):
+            txt = ""
+
+        def work():
+            p = subprocess.run([self.cli, "meta", arc["path"], "--set-comment", txt], capture_output=True, text=True)
+            if p.returncode != 0:
+                raise RuntimeError(p.stderr.strip() or "Failed to update comment")
+            arc["comment"] = txt
+
+        self._run_bg("Updating comment...", work, lambda _: self._refresh_comment_panel())
 
     def _sync_sidebar(self):
         cur = os.path.normpath(self.cur_dir)
@@ -253,37 +608,38 @@ class AsymLinuxApp(tk.Tk):
 
         if self.open_archive:
             if sel:
-                cm.add_command(label="Önizle / Aç", command=self.cmd_open_selected)
-                cm.add_command(label="Seçilileri Çıkart...", command=self.cmd_extract_selected)
+                cm.add_command(label=self.t("tb_view"), command=self.cmd_open_selected)
+                cm.add_command(label=self.t("extract_sel"), command=self.cmd_extract_selected)
                 cm.add_separator()
-                cm.add_command(label="Tüm Arşivi Çıkart...", command=self.cmd_extract)
-                cm.add_command(label="Doğrula (SHA-256)", command=self.cmd_test)
-                cm.add_command(label="Arşiv Bilgisi", command=self.cmd_info)
-            else:
-                cm.add_command(label="Tüm Arşivi Çıkart...", command=self.cmd_extract)
-                cm.add_command(label="Doğrula (SHA-256)", command=self.cmd_test)
-                cm.add_command(label="Arşivden Çık", command=self.close_archive)
+            cm.add_command(label=self.t("extract"), command=self.cmd_extract)
+            cm.add_command(label=self.t("test"), command=self.cmd_test)
+            cm.add_command(label=self.t("comment"), command=self.toggle_comment_panel)
+            cm.add_command(label=self.t("lock_arc"), command=self.cmd_lock_archive)
+            cm.add_command(label=self.t("tb_info"), command=self.cmd_info)
+            cm.add_separator()
+            cm.add_command(label=self.t("back_folder"), command=self.close_archive)
         elif not sel:
-            cm.add_command(label="Yeni Klasör", command=self.cmd_new_folder)
-            cm.add_command(label="Yenile", command=self.refresh_view)
+            cm.add_command(label=self.t("new_folder"), command=self.cmd_new_folder)
+            cm.add_command(label="↻", command=self.refresh_view)
             cm.add_separator()
-            cm.add_command(label="Bu Klasörü Sıkıştır (.ayz)...", command=lambda: self.pack_paths([self.cur_dir]))
+            cm.add_command(label=self.t("add_arc"), command=lambda: self.pack_paths([self.cur_dir]))
         elif len(sel) == 1 and sel[0]["is_archive"]:
-            cm.add_command(label="Asym ile Aç", command=self.cmd_open_selected)
+            cm.add_command(label=self.t("open_arc"), command=self.cmd_open_selected)
             cm.add_separator()
-            cm.add_command(label="Klasöre Çıkart...", command=self.cmd_extract)
-            cm.add_command(label="Buraya Çıkart", command=lambda: self.extract_archive(sel[0]["path"], self.cur_dir))
-            cm.add_command(label="Doğrula (SHA-256)", command=self.cmd_test)
-            cm.add_command(label="Arşiv Bilgisi", command=self.cmd_info)
+            cm.add_command(label=self.t("extract"), command=self.cmd_extract)
+            cm.add_command(label=self.t("test"), command=self.cmd_test)
+            cm.add_command(label=self.t("repair"), command=self.cmd_repair)
+            cm.add_command(label=self.t("lock_arc"), command=self.cmd_lock_archive)
+            cm.add_command(label=self.t("tb_info"), command=self.cmd_info)
             cm.add_separator()
-            cm.add_command(label="Sil", command=self.cmd_delete)
+            cm.add_command(label=self.t("delete"), command=self.cmd_delete)
         else:
             if len(sel) == 1:
-                cm.add_command(label="Aç", command=self.cmd_open_selected)
+                cm.add_command(label=self.t("tb_view"), command=self.cmd_open_selected)
                 cm.add_separator()
-            cm.add_command(label="Arşive Ekle (.ayz)...", command=self.cmd_add)
+            cm.add_command(label=self.t("add_arc"), command=self.cmd_add)
             cm.add_separator()
-            cm.add_command(label="Sil", command=self.cmd_delete)
+            cm.add_command(label=self.t("delete"), command=self.cmd_delete)
 
         try:
             cm.tk_popup(event.x_root, event.y_root)
@@ -341,6 +697,15 @@ class AsymLinuxApp(tk.Tk):
         self.arc_subdir = ""
         self.refresh_view()
 
+    def _sort_key_tuple(self, is_dir: bool, name: str, size: int, typ: str):
+        if self.sort_col == "size":
+            v = size
+        elif self.sort_col == "type":
+            v = typ.lower()
+        else:
+            v = name.lower()
+        return v
+
     def refresh_view(self):
         self.tree.delete(*self.tree.get_children())
         self.rows_meta.clear()
@@ -350,23 +715,26 @@ class AsymLinuxApp(tk.Tk):
             arc = self.open_archive
             self.banner.pack(fill=tk.X, before=self.tree)
             ratio = (1.0 - arc["archive_bytes"] / max(1, arc["raw_bytes"])) * 100.0 if arc["raw_bytes"] > 0 else 0.0
+            lock_txt = f" · {self.t('locked_badge')}" if arc.get("locked") else ""
             self.banner_lbl.config(
-                text=f"{os.path.basename(arc['path'])} · {arc['format']} · {fmt_bytes(arc['raw_bytes'])} → {fmt_bytes(arc['archive_bytes'])} ({max(0, ratio):.1f}% tasarruf) · {len(arc['entries'])} öğe"
+                text=f"{os.path.basename(arc['path'])} · {arc['format']}{lock_txt} · {fmt_bytes(arc['raw_bytes'])} → {fmt_bytes(arc['archive_bytes'])} ({max(0, ratio):.1f}% {self.t('savings')}) · {len(arc['entries'])} {self.t('items')}"
             )
             self.addr_var.set(arc["path"] + ("/" + self.arc_subdir if self.arc_subdir else ""))
-            iid = self.tree.insert("", tk.END, text="📁 ..", values=("", "Üst Klasör"))
+            iid = self.tree.insert("", tk.END, text="📁 ..", values=("", self.t("parent_dir")))
             self.rows_meta[iid] = {"is_parent": True}
 
             prefix = (self.arc_subdir + "/") if self.arc_subdir else ""
             seen_dirs = set()
+            dirs_list = []
+            files_list = []
             for e in arc["entries"]:
                 full = e["name"].lstrip("/")
                 if flt:
                     if flt not in full.lower():
                         continue
-                    icon = "📁 " if e.get("is_dir") else "📄 "
-                    iid = self.tree.insert("", tk.END, text=icon + full, values=("" if e.get("is_dir") else fmt_bytes(e["size"]), "Klasör" if e.get("is_dir") else "Dosya"))
-                    self.rows_meta[iid] = {"path": full, "is_dir": e.get("is_dir", False), "is_archive": False}
+                    is_d = e.get("is_dir", False)
+                    typ = self.t("folder") if is_d else (os.path.splitext(full)[1].lstrip(".").upper() or self.t("file"))
+                    (dirs_list if is_d else files_list).append((full, full, 0 if is_d else e["size"], typ, is_d))
                     continue
                 if not full.startswith(prefix):
                     continue
@@ -377,49 +745,110 @@ class AsymLinuxApp(tk.Tk):
                     dname = rest.split("/", 1)[0]
                     if dname not in seen_dirs:
                         seen_dirs.add(dname)
-                        iid = self.tree.insert("", tk.END, text="📁 " + dname, values=("", "Klasör"))
-                        self.rows_meta[iid] = {"path": prefix + dname + "/", "is_dir": True, "is_archive": False}
+                        dirs_list.append((dname, prefix + dname + "/", 0, self.t("folder"), True))
                 elif not e.get("is_dir"):
-                    iid = self.tree.insert("", tk.END, text="📄 " + rest, values=(fmt_bytes(e["size"]), os.path.splitext(rest)[1].lstrip(".").upper() or "Dosya"))
-                    self.rows_meta[iid] = {"path": full, "is_dir": False, "is_archive": False}
-            self.status_lbl.config(text=f"Arşiv: {len(arc['entries'])} öğe")
+                    typ = os.path.splitext(rest)[1].lstrip(".").upper() or self.t("file")
+                    files_list.append((rest, full, e["size"], typ, False))
+
+            dirs_list.sort(key=lambda r: self._sort_key_tuple(True, r[0], r[2], r[3]), reverse=not self.sort_asc)
+            files_list.sort(key=lambda r: self._sort_key_tuple(False, r[0], r[2], r[3]), reverse=not self.sort_asc)
+            for disp, full, sz, typ, is_d in dirs_list + files_list:
+                icon = "📁 " if is_d else "📄 "
+                iid = self.tree.insert("", tk.END, text=icon + disp, values=("" if is_d else fmt_bytes(sz), typ))
+                self.rows_meta[iid] = {"path": full, "is_dir": is_d, "is_archive": False}
+            self.status_lbl.config(text=f"{self.t('archive')}: {len(arc['entries'])} {self.t('items')}")
+            if arc.get("comment") and not self.comment_visible:
+                self.toggle_comment_panel()
+            else:
+                self._refresh_comment_panel()
         else:
             self.banner.pack_forget()
             self.addr_var.set(self.cur_dir)
             par = os.path.dirname(self.cur_dir)
             if par and par != self.cur_dir and not flt:
-                iid = self.tree.insert("", tk.END, text="📁 ..", values=("", "Üst Klasör"))
+                iid = self.tree.insert("", tk.END, text="📁 ..", values=("", self.t("parent_dir")))
                 self.rows_meta[iid] = {"is_parent": True}
             try:
-                entries = sorted(os.scandir(self.cur_dir), key=lambda x: (not x.is_dir(), x.name.lower()))
+                dirs_list = []
+                files_list = []
                 total_sz = 0
                 cnt = 0
-                for ent in entries:
+                for ent in os.scandir(self.cur_dir):
                     if ent.name.startswith("."):
                         continue
                     if flt and flt not in ent.name.lower():
                         continue
                     is_d = ent.is_dir()
                     is_a = (not is_d) and is_archive(ent.path)
-                    sz = 0 if is_d else ent.stat().st_size
+                    try:
+                        sz = 0 if is_d else ent.stat().st_size
+                    except OSError:
+                        sz = 0
                     total_sz += sz
                     cnt += 1
+                    typ = self.t("folder") if is_d else (self.t("archive") if is_a else (os.path.splitext(ent.name)[1].lstrip(".").upper() or self.t("file")))
+                    (dirs_list if is_d else files_list).append((ent.name, ent.path, sz, typ, is_d, is_a))
+
+                dirs_list.sort(key=lambda r: self._sort_key_tuple(True, r[0], r[2], r[3]), reverse=not self.sort_asc)
+                files_list.sort(key=lambda r: self._sort_key_tuple(False, r[0], r[2], r[3]), reverse=not self.sort_asc)
+                for nm, fp, sz, typ, is_d, is_a in dirs_list + files_list:
                     icon = "📁 " if is_d else ("🗜 " if is_a else "📄 ")
-                    typ = "Klasör" if is_d else ("Arşiv" if is_a else (os.path.splitext(ent.name)[1].lstrip(".").upper() or "Dosya"))
-                    iid = self.tree.insert("", tk.END, text=icon + ent.name, values=("" if is_d else fmt_bytes(sz), typ))
-                    self.rows_meta[iid] = {"path": ent.path, "is_dir": is_d, "is_archive": is_a}
-                self.status_lbl.config(text=f"Toplam: {cnt} öğe ({fmt_bytes(total_sz)})")
+                    iid = self.tree.insert("", tk.END, text=icon + nm, values=("" if is_d else fmt_bytes(sz), typ))
+                    self.rows_meta[iid] = {"path": fp, "is_dir": is_d, "is_archive": is_a}
+                self.status_lbl.config(text=f"{self.t('total')}: {cnt} {self.t('items')} ({fmt_bytes(total_sz)})")
             except Exception as ex:
-                self.status_lbl.config(text=f"Okuma hatası: {ex}")
+                self.status_lbl.config(text=f"{self.t('error')}: {ex}")
+            self._refresh_comment_panel()
         self._sync_sidebar()
 
-    def _run_bg(self, label: str, fn, on_done=None):
+    def _run_cli_with_progress(self, cmd, env, prefix_label: str):
+        """Runs asym-cli with --progress and updates status bar + determinate progressbar live."""
+        full_cmd = list(cmd) + ["--progress"]
+        t0 = time.time()
+        proc = subprocess.Popen(full_cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env)
+        stdout_lines = []
+        stderr_lines = []
+
+        def read_err():
+            for line in proc.stderr:
+                s = line.strip()
+                if s.startswith("{") and '"stage"' in s:
+                    try:
+                        ev = json.loads(s)
+                        pct = int(ev.get("pct", 0))
+                        item = ev.get("item", "")
+                        elapsed = max(0.05, time.time() - t0)
+                        eta = ""
+                        if 2 <= pct < 100:
+                            rem = elapsed * (100 - pct) / pct
+                            eta = f" · ~{rem:.0f}s"
+                        msg = f"{prefix_label} {pct}%{eta}" + (f" · {os.path.basename(item)}" if item else "")
+                        self.after(0, lambda m=msg, p=pct: self._set_progress(m, p))
+                        continue
+                    except Exception:
+                        pass
+                stderr_lines.append(line)
+
+        th = threading.Thread(target=read_err, daemon=True)
+        th.start()
+        out = proc.stdout.read()
+        th.join()
+        rc = proc.wait()
+        return rc, out, "".join(stderr_lines)
+
+    def _set_progress(self, msg: str, pct: int):
+        self.status_lbl.config(text=msg)
+        self.prog.configure(mode="determinate", value=max(0, min(100, pct)))
+
+    def _run_bg(self, label: str, fn, on_done=None, determinate: bool = False):
         if self.busy:
             return
         self.busy = True
         self.status_lbl.config(text=label)
+        self.prog.configure(mode="determinate" if determinate else "indeterminate", value=0)
         self.prog.pack(side=tk.RIGHT, padx=10)
-        self.prog.start(12)
+        if not determinate:
+            self.prog.start(12)
 
         def worker():
             err = None
@@ -437,8 +866,8 @@ class AsymLinuxApp(tk.Tk):
         self.prog.stop()
         self.prog.pack_forget()
         if err:
-            self.status_lbl.config(text="Hata: " + err)
-            messagebox.showerror("Asym", err)
+            self.status_lbl.config(text=f"{self.t('error')}: {err}")
+            messagebox.showerror(self.t("title"), err)
         else:
             if on_done:
                 on_done(res)
@@ -451,7 +880,7 @@ class AsymLinuxApp(tk.Tk):
         def work():
             if low.endswith((".ayz", ".asyc")):
                 if not self.cli:
-                    raise RuntimeError("asym-cli motoru bulunamadı.")
+                    raise RuntimeError(self.t("engine_missing"))
                 cmd = [self.cli, "list", path, "--json"]
                 env = os.environ.copy()
                 if password:
@@ -461,8 +890,18 @@ class AsymLinuxApp(tk.Tk):
                 if p.returncode != 0:
                     if "ENCRYPTED_ARCHIVE" in p.stderr or "WRONG_PASSWORD" in p.stderr:
                         return {"need_pw": True, "wrong": "WRONG_PASSWORD" in p.stderr}
-                    raise RuntimeError(p.stderr.strip() or "Arşiv açılamadı.")
+                    raise RuntimeError(p.stderr.strip() or "Archive could not be opened.")
                 data = json.loads(p.stdout)
+                comment = ""
+                locked = False
+                try:
+                    mp = subprocess.run([self.cli, "meta", path, "--json"], capture_output=True, text=True)
+                    if mp.returncode == 0 and mp.stdout.strip().startswith("{"):
+                        md = json.loads(mp.stdout)
+                        comment = md.get("comment", "") or ""
+                        locked = bool(md.get("locked", False))
+                except Exception:
+                    pass
                 return {
                     "path": path,
                     "format": "AYZ" if low.endswith(".ayz") else "ASYC",
@@ -470,6 +909,8 @@ class AsymLinuxApp(tk.Tk):
                     "raw_bytes": data.get("raw_bytes", 0),
                     "archive_bytes": arc_bytes,
                     "password": password,
+                    "comment": comment,
+                    "locked": locked,
                 }
             if low.endswith((".zip", ".apk", ".jar")):
                 entries = []
@@ -478,7 +919,7 @@ class AsymLinuxApp(tk.Tk):
                     for info in zf.infolist():
                         raw += info.file_size
                         entries.append({"name": info.filename, "size": info.file_size, "is_dir": info.is_dir()})
-                return {"path": path, "format": "ZIP", "entries": entries, "raw_bytes": raw, "archive_bytes": arc_bytes, "password": ""}
+                return {"path": path, "format": "ZIP", "entries": entries, "raw_bytes": raw, "archive_bytes": arc_bytes, "password": "", "comment": "", "locked": False}
             if low.endswith((".tar", ".tar.gz", ".tgz")):
                 entries = []
                 raw = 0
@@ -486,13 +927,13 @@ class AsymLinuxApp(tk.Tk):
                     for m in tf.getmembers():
                         raw += m.size
                         entries.append({"name": m.name, "size": m.size, "is_dir": m.isdir()})
-                return {"path": path, "format": "TAR", "entries": entries, "raw_bytes": raw, "archive_bytes": arc_bytes, "password": ""}
-            raise RuntimeError("Bu format için harici araç (7z/unrar) gerekli.")
+                return {"path": path, "format": "TAR", "entries": entries, "raw_bytes": raw, "archive_bytes": arc_bytes, "password": "", "comment": "", "locked": False}
+            raise RuntimeError("External tool (7z/unrar) required for this format.")
 
         def done(res):
             if res.get("need_pw"):
-                msg = "Parola hatalı! Tekrar girin:" if res.get("wrong") else "Bu arşiv şifreli. Parolayı girin:"
-                pw = simpledialog.askstring("Parola", msg, show="*", parent=self)
+                msg = self.t("pw_wrong") if res.get("wrong") else self.t("pw_prompt")
+                pw = simpledialog.askstring(self.t("pw_title"), msg, show="*", parent=self)
                 if pw:
                     self.open_archive_file(path, pw)
                 return
@@ -500,10 +941,10 @@ class AsymLinuxApp(tk.Tk):
             self.arc_subdir = ""
             self.cur_dir = os.path.dirname(os.path.abspath(path))
 
-        self._run_bg("Açılıyor: " + os.path.basename(path), work, done)
+        self._run_bg(os.path.basename(path) + "...", work, done)
 
     def cmd_pick_archive(self):
-        p = filedialog.askopenfilename(title="Arşiv Seç", filetypes=[("Arşivler", "*.ayz *.asyc *.zip *.tar *.tar.gz *.tgz"), ("Tümü", "*.*")])
+        p = filedialog.askopenfilename(title=self.t("open_arc"), filetypes=[("Archives", "*.ayz *.asyc *.zip *.tar *.tar.gz *.tgz"), ("All", "*.*")])
         if p:
             self.open_archive_file(p)
 
@@ -531,7 +972,7 @@ class AsymLinuxApp(tk.Tk):
         elif meta["is_archive"]:
             self.open_archive_file(meta["path"])
         else:
-            subprocess.Popen(["xdg-open", meta["path"]])
+            open_with_os(meta["path"])
 
     def _extract_single_and_open(self, member: str, dst: str):
         arc = self.open_archive
@@ -551,41 +992,117 @@ class AsymLinuxApp(tk.Tk):
                     with zf.open(member) as src, open(dst, "wb") as out:
                         shutil.copyfileobj(src, out)
 
-        self._run_bg("Önizleme açılıyor...", work, lambda _: subprocess.Popen(["xdg-open", dst]))
+        self._run_bg(member + "...", work, lambda _: open_with_os(dst))
 
     def cmd_add(self):
         sel = self._selected_items()
         paths = [x["path"] for x in sel] if (self.open_archive is None and sel) else []
         if not paths:
-            chosen = filedialog.askopenfilenames(title="Arşivlenecek Dosyaları Seçin")
+            chosen = filedialog.askopenfilenames(title=self.t("add_arc"))
             if not chosen:
                 return
             paths = list(chosen)
         self.pack_paths(paths)
 
     def pack_paths(self, paths):
-        base = os.path.splitext(os.path.basename(paths[0].rstrip("/")))[0] if len(paths) == 1 else os.path.basename(self.cur_dir.rstrip("/")) or "arsiv"
-        out = filedialog.asksaveasfilename(title="Arşivi Kaydet", initialdir=self.cur_dir, initialfile=base + ".ayz",
-                                           defaultextension=".ayz", filetypes=[("Asym Arşivi (*.ayz)", "*.ayz"), ("ZIP Arşivi (*.zip)", "*.zip")])
+        base = os.path.splitext(os.path.basename(paths[0].rstrip("/")))[0] if len(paths) == 1 else os.path.basename(self.cur_dir.rstrip("/")) or "archive"
+        default_out = os.path.join(self.cur_dir, base + ".ayz")
+
+        dlg = tk.Toplevel(self)
+        dlg.title(self.t("pack_title"))
+        dlg.configure(bg=self.bg)
+        dlg.geometry("540x430")
+        dlg.transient(self)
+        dlg.grab_set()
+
+        out_var = tk.StringVar(value=default_out)
+        preset_var = tk.StringVar(value="balanced")
+        rec_var = tk.StringVar(value="0")
+        pw_var = tk.StringVar()
+        comment_var = tk.StringVar()
+        lock_var = tk.BooleanVar(value=False)
+
+        pad = dict(padx=14, pady=4)
+        tk.Label(dlg, text=self.t("pack_out"), bg=self.bg, fg=self.sub, anchor="w").pack(fill=tk.X, padx=14, pady=(12, 2))
+        row1 = tk.Frame(dlg, bg=self.bg)
+        row1.pack(fill=tk.X, **pad)
+        tk.Entry(row1, textvariable=out_var, bg="#141414", fg=self.fg, insertbackground=self.accent, relief=tk.FLAT).pack(side=tk.LEFT, fill=tk.X, expand=True, ipady=4)
+
+        def pick_out():
+            p = filedialog.asksaveasfilename(parent=dlg, initialdir=self.cur_dir, initialfile=base + ".ayz",
+                                             defaultextension=".ayz", filetypes=[("Asym (*.ayz)", "*.ayz"), ("ZIP (*.zip)", "*.zip")])
+            if p:
+                out_var.set(p)
+
+        tk.Button(row1, text=self.t("browse"), command=pick_out, bg="#2C2C2C", fg=self.fg, relief=tk.FLAT, padx=10).pack(side=tk.RIGHT, padx=(6, 0))
+
+        tk.Label(dlg, text=self.t("pack_preset"), bg=self.bg, fg=self.sub, anchor="w").pack(fill=tk.X, padx=14, pady=(8, 2))
+        pr_frame = tk.Frame(dlg, bg=self.bg)
+        pr_frame.pack(fill=tk.X, **pad)
+        for val, key in (("fast", "preset_fast"), ("balanced", "preset_bal"), ("max", "preset_max")):
+            tk.Radiobutton(pr_frame, text=self.t(key), variable=preset_var, value=val,
+                           bg=self.bg, fg=self.fg, selectcolor="#141414", activebackground=self.bg, activeforeground=self.fg, anchor="w").pack(fill=tk.X)
+
+        tk.Label(dlg, text=self.t("pack_rec"), bg=self.bg, fg=self.sub, anchor="w").pack(fill=tk.X, padx=14, pady=(8, 2))
+        rec_frame = tk.Frame(dlg, bg=self.bg)
+        rec_frame.pack(fill=tk.X, **pad)
+        for val, lbl in (("0", self.t("rec_none")), ("3", "3%"), ("5", "5%"), ("10", "10%")):
+            tk.Radiobutton(rec_frame, text=lbl, variable=rec_var, value=val,
+                           bg=self.bg, fg=self.fg, selectcolor="#141414", activebackground=self.bg, activeforeground=self.fg).pack(side=tk.LEFT, padx=(0, 12))
+
+        tk.Label(dlg, text=self.t("pack_pw"), bg=self.bg, fg=self.sub, anchor="w").pack(fill=tk.X, padx=14, pady=(8, 2))
+        tk.Entry(dlg, textvariable=pw_var, show="*", bg="#141414", fg=self.fg, insertbackground=self.accent, relief=tk.FLAT).pack(fill=tk.X, padx=14, ipady=4)
+
+        tk.Label(dlg, text=self.t("pack_comment"), bg=self.bg, fg=self.sub, anchor="w").pack(fill=tk.X, padx=14, pady=(8, 2))
+        tk.Entry(dlg, textvariable=comment_var, bg="#141414", fg=self.fg, insertbackground=self.accent, relief=tk.FLAT).pack(fill=tk.X, padx=14, ipady=4)
+
+        tk.Checkbutton(dlg, text=self.t("pack_lock"), variable=lock_var, bg=self.bg, fg=self.fg,
+                       selectcolor="#141414", activebackground=self.bg, activeforeground=self.fg, anchor="w").pack(fill=tk.X, padx=14, pady=(8, 4))
+
+        chosen = {"ok": False}
+
+        def on_ok():
+            chosen["ok"] = True
+            dlg.destroy()
+
+        btn_row = tk.Frame(dlg, bg=self.bg)
+        btn_row.pack(fill=tk.X, padx=14, pady=12)
+        tk.Button(btn_row, text=self.t("cancel"), command=dlg.destroy, bg="#2C2C2C", fg=self.fg, relief=tk.FLAT, padx=14, pady=5).pack(side=tk.RIGHT)
+        tk.Button(btn_row, text=self.t("start"), command=on_ok, bg="#0078D4", fg="#FFFFFF", relief=tk.FLAT, padx=18, pady=5, font=("DejaVu Sans", 9, "bold")).pack(side=tk.RIGHT, padx=(0, 8))
+
+        self.wait_window(dlg)
+        if not chosen["ok"]:
+            return
+        out = out_var.get().strip()
         if not out:
             return
-        pw = simpledialog.askstring("Parola (İsteğe Bağlı)", "Şifresiz bırakmak için boş geçin (AES-256-GCM):", show="*", parent=self) or ""
+        preset = preset_var.get()
+        rec_pct = int(rec_var.get())
+        pw = pw_var.get()
+        comment = comment_var.get().strip()
+        lock = lock_var.get()
 
         def work():
             t0 = time.time()
             if out.lower().endswith((".ayz", ".asyc")):
                 if not self.cli:
-                    raise RuntimeError("asym-cli bulunamadı.")
+                    raise RuntimeError(self.t("engine_missing"))
                 if os.path.exists(out):
                     os.remove(out)
-                cmd = [self.cli, "pack", out] + paths + ["--preset", "balanced"]
+                cmd = [self.cli, "pack", out] + paths + ["--preset", preset]
+                if rec_pct in (3, 5, 10):
+                    cmd += ["--recovery", str(rec_pct)]
+                if comment:
+                    cmd += ["--comment", comment]
+                if lock:
+                    cmd.append("--lock")
                 env = os.environ.copy()
                 if pw:
                     cmd += ["--password-env", "ASYM_GUI_PW"]
                     env["ASYM_GUI_PW"] = pw
-                p = subprocess.run(cmd, capture_output=True, text=True, env=env)
-                if p.returncode != 0:
-                    raise RuntimeError(p.stderr.strip() or "Sıkıştırma başarısız.")
+                rc, _, err = self._run_cli_with_progress(cmd, env, os.path.basename(out))
+                if rc != 0:
+                    raise RuntimeError(err.strip() or "Pack failed.")
             else:
                 with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as zf:
                     for src in paths:
@@ -599,8 +1116,9 @@ class AsymLinuxApp(tk.Tk):
                                     zf.write(fp, os.path.join(root_name, os.path.relpath(fp, src)))
             return time.time() - t0
 
-        self._run_bg("Sıkıştırılıyor: " + os.path.basename(out), work,
-                     lambda sec: self.status_lbl.config(text=f"Arşiv oluşturuldu ({fmt_bytes(os.path.getsize(out))} · {sec:.2f} sn)"))
+        self._run_bg(os.path.basename(out) + "...", work,
+                     lambda sec: self.status_lbl.config(text=f"{os.path.basename(out)} ({fmt_bytes(os.path.getsize(out))} · {sec:.2f} s)"),
+                     determinate=out.lower().endswith((".ayz", ".asyc")))
 
     def _active_archive_path(self):
         if self.open_archive:
@@ -613,7 +1131,7 @@ class AsymLinuxApp(tk.Tk):
         if not arc:
             self.cmd_pick_archive()
             return
-        dest = filedialog.askdirectory(title="Hedef Klasör Seçin", initialdir=self.cur_dir)
+        dest = filedialog.askdirectory(title=self.t("extract"), initialdir=self.cur_dir)
         if dest:
             self.extract_archive(arc, dest)
 
@@ -632,9 +1150,9 @@ class AsymLinuxApp(tk.Tk):
                     if pw:
                         cmd += ["--password-env", "ASYM_GUI_PW"]
                         env["ASYM_GUI_PW"] = pw
-                    p = subprocess.run(cmd, capture_output=True, text=True, env=env)
-                    if p.returncode != 0:
-                        raise RuntimeError(p.stderr.strip() or "Çıkartma başarısız.")
+                    rc, _, err = self._run_cli_with_progress(cmd, env, os.path.basename(arc_path))
+                    if rc != 0:
+                        raise RuntimeError(err.strip() or "Extract failed.")
                     shutil.copytree(target, dest_dir, dirs_exist_ok=True)
                 finally:
                     shutil.rmtree(stage, ignore_errors=True)
@@ -646,8 +1164,9 @@ class AsymLinuxApp(tk.Tk):
                     tf.extractall(dest_dir)
             return time.time() - t0
 
-        self._run_bg("Çıkartılıyor: " + os.path.basename(arc_path), work,
-                     lambda sec: self.status_lbl.config(text=f"Çıkartma tamamlandı ({sec:.2f} sn)"))
+        self._run_bg(os.path.basename(arc_path) + "...", work,
+                     lambda sec: self.status_lbl.config(text=f"OK ({sec:.2f} s)"),
+                     determinate=arc_path.lower().endswith((".ayz", ".asyc")))
 
     def cmd_extract_selected(self):
         if not self.open_archive:
@@ -657,7 +1176,7 @@ class AsymLinuxApp(tk.Tk):
         if not sel:
             self.cmd_extract()
             return
-        dest = filedialog.askdirectory(title="Seçilileri Çıkart", initialdir=self.cur_dir)
+        dest = filedialog.askdirectory(title=self.t("extract_sel"), initialdir=self.cur_dir)
         if not dest:
             return
         arc = self.open_archive
@@ -672,9 +1191,9 @@ class AsymLinuxApp(tk.Tk):
                     if arc["password"]:
                         cmd += ["--password-env", "ASYM_GUI_PW"]
                         env["ASYM_GUI_PW"] = arc["password"]
-                    p = subprocess.run(cmd, capture_output=True, text=True, env=env)
-                    if p.returncode != 0:
-                        raise RuntimeError(p.stderr.strip())
+                    rc, _, err = self._run_cli_with_progress(cmd, env, os.path.basename(arc["path"]))
+                    if rc != 0:
+                        raise RuntimeError(err.strip())
                 elif arc["format"] == "ZIP":
                     with zipfile.ZipFile(arc["path"], "r") as zf:
                         zf.extractall(target)
@@ -688,8 +1207,9 @@ class AsymLinuxApp(tk.Tk):
             finally:
                 shutil.rmtree(stage, ignore_errors=True)
 
-        self._run_bg(f"Seçili {len(sel)} öğe çıkartılıyor...", work,
-                     lambda _: self.status_lbl.config(text=f"{len(sel)} öğe çıkartıldı."))
+        self._run_bg(f"{len(sel)} {self.t('items')}...", work,
+                     lambda _: self.status_lbl.config(text=f"OK ({len(sel)} {self.t('items')})"),
+                     determinate=arc["format"] in ("AYZ", "ASYC"))
 
     def cmd_test(self):
         arc = self._active_archive_path()
@@ -705,27 +1225,144 @@ class AsymLinuxApp(tk.Tk):
                 if pw:
                     cmd += ["--password-env", "ASYM_GUI_PW"]
                     env["ASYM_GUI_PW"] = pw
-                p = subprocess.run(cmd, capture_output=True, text=True, env=env)
-                if p.returncode != 0:
-                    raise RuntimeError(p.stderr.strip() or "Doğrulama başarısız!")
+                rc, _, err = self._run_cli_with_progress(cmd, env, "SHA-256")
+                if rc != 0:
+                    raise RuntimeError(err.strip() or "Verification failed!")
             elif arc.lower().endswith(".zip"):
                 with zipfile.ZipFile(arc, "r") as zf:
                     bad = zf.testzip()
                     if bad:
-                        raise RuntimeError(f"Bozuk dosya: {bad}")
+                        raise RuntimeError(f"Corrupt entry: {bad}")
             return time.time() - t0
 
-        self._run_bg("Doğrulanıyor (SHA-256)...", work,
-                     lambda sec: messagebox.showinfo("Asym", f"Bütünlük testi geçti! Tüm dosyalar %100 sağlam.\nSüre: {sec:.2f} sn"))
+        self._run_bg("SHA-256...", work,
+                     lambda sec: messagebox.showinfo(self.t("title"), self.t("test_ok", sec=sec)),
+                     determinate=arc.lower().endswith((".ayz", ".asyc")))
+
+    def cmd_repair(self):
+        arc = self._active_archive_path()
+        if not arc or not arc.lower().endswith((".ayz", ".asyc")):
+            arc = filedialog.askopenfilename(title=self.t("repair"), filetypes=[("Asym (*.ayz *.asyc)", "*.ayz *.asyc")])
+            if not arc:
+                return
+        if not self.cli:
+            messagebox.showerror(self.t("title"), self.t("engine_missing"))
+            return
+        base, ext = os.path.splitext(arc)
+        out_path = filedialog.asksaveasfilename(title=self.t("repair"), initialdir=os.path.dirname(arc),
+                                                initialfile=os.path.basename(base) + "_repaired" + ext, defaultextension=ext)
+        if not out_path:
+            return
+
+        def work():
+            p = subprocess.run([self.cli, "repair", arc, out_path], capture_output=True, text=True)
+            if p.returncode != 0:
+                raise RuntimeError(p.stderr.strip() or p.stdout.strip() or "Repair failed.")
+            info = {}
+            for line in p.stdout.splitlines():
+                if line.strip().startswith("{"):
+                    info = json.loads(line.strip())
+            return (info, out_path)
+
+        self._run_bg("Reed-Solomon...", work, lambda res: messagebox.showinfo(
+            self.t("title"),
+            self.t("repair_ok", rep=res[0].get("repaired_sectors", 0), dmg=res[0].get("damaged_sectors", 0),
+                   sha=res[0].get("sha256_verified", True), out=res[1])
+        ))
+
+    def cmd_edit_comment(self):
+        arc = self._active_archive_path()
+        if not arc or not arc.lower().endswith((".ayz", ".asyc")):
+            return
+        if not self.cli:
+            return
+        cur = self.open_archive.get("comment", "") if (self.open_archive and self.open_archive["path"] == arc) else ""
+        txt = simpledialog.askstring(self.t("comment_title"), self.t("pack_comment"), initialvalue=cur, parent=self)
+        if txt is None:
+            return
+
+        def work():
+            p = subprocess.run([self.cli, "meta", arc, "--set-comment", txt], capture_output=True, text=True)
+            if p.returncode != 0:
+                raise RuntimeError(p.stderr.strip() or "Failed to set comment.")
+            if self.open_archive and self.open_archive["path"] == arc:
+                self.open_archive["comment"] = txt
+
+        self._run_bg("...", work, lambda _: self._refresh_comment_panel())
+
+    def cmd_lock_archive(self):
+        arc = self._active_archive_path()
+        if not arc or not arc.lower().endswith((".ayz", ".asyc")) or not self.cli:
+            return
+        if not messagebox.askyesno(self.t("title"), self.t("lock_confirm")):
+            return
+
+        def work():
+            p = subprocess.run([self.cli, "meta", arc, "--lock"], capture_output=True, text=True)
+            if p.returncode != 0:
+                raise RuntimeError(p.stderr.strip() or "Failed to lock archive.")
+            if self.open_archive and self.open_archive["path"] == arc:
+                self.open_archive["locked"] = True
+
+        self._run_bg("...", work, lambda _: messagebox.showinfo(self.t("title"), self.t("lock_ok")))
+
+    def cmd_batch_convert(self):
+        if not self.cli:
+            messagebox.showerror(self.t("title"), self.t("engine_missing"))
+            return
+        files = filedialog.askopenfilenames(title=self.t("batch_conv"), filetypes=[("Archives", "*.zip *.tar *.tar.gz *.tgz"), ("All", "*.*")])
+        if not files:
+            return
+
+        def work():
+            before_tot = 0
+            after_tot = 0
+            converted = 0
+            for fp in files:
+                low = fp.lower()
+                before_tot += os.path.getsize(fp)
+                stage = tempfile.mkdtemp(prefix="asym-conv-")
+                try:
+                    if low.endswith(".zip"):
+                        with zipfile.ZipFile(fp, "r") as zf:
+                            zf.extractall(stage)
+                    elif low.endswith((".tar", ".tar.gz", ".tgz")):
+                        with tarfile.open(fp, "r:*") as tf:
+                            tf.extractall(stage)
+                    else:
+                        continue
+                    out_ayz = os.path.splitext(fp)[0] + ".ayz"
+                    if os.path.exists(out_ayz):
+                        out_ayz = os.path.splitext(fp)[0] + "_asym.ayz"
+                    items = [os.path.join(stage, x) for x in os.listdir(stage)]
+                    if not items:
+                        continue
+                    p = subprocess.run([self.cli, "pack", out_ayz] + items + ["--preset", "balanced"], capture_output=True, text=True)
+                    if p.returncode != 0:
+                        raise RuntimeError(p.stderr.strip() or f"Convert failed: {fp}")
+                    after_tot += os.path.getsize(out_ayz)
+                    converted += 1
+                finally:
+                    shutil.rmtree(stage, ignore_errors=True)
+            return (converted, before_tot, after_tot)
+
+        def done(res):
+            cnt, bef, aft = res
+            saved = max(0, bef - aft)
+            pct = (saved * 100.0 / bef) if bef > 0 else 0.0
+            messagebox.showinfo(self.t("title"), self.t("batch_done", cnt=cnt, before=fmt_bytes(bef), after=fmt_bytes(aft), saved=f"{fmt_bytes(saved)} ({pct:.1f}%)"))
+
+        self._run_bg(self.t("batch_conv"), work, done)
 
     def cmd_info(self):
         if self.open_archive:
             a = self.open_archive
-            messagebox.showinfo("Arşiv Bilgisi", f"Dosya: {a['path']}\nBiçim: {a['format']}\nÖğe: {len(a['entries'])}\nHam Boyut: {fmt_bytes(a['raw_bytes'])}\nArşiv Boyutu: {fmt_bytes(a['archive_bytes'])}")
+            lock_txt = f"\nStatus: {self.t('locked_badge')}" if a.get("locked") else ""
+            messagebox.showinfo(self.t("tb_info"), f"{a['path']}\n{a['format']}{lock_txt}\n{len(a['entries'])} {self.t('items')}\n{fmt_bytes(a['raw_bytes'])} → {fmt_bytes(a['archive_bytes'])}")
             return
         arc = self._active_archive_path()
         if arc:
-            messagebox.showinfo("Arşiv Bilgisi", f"Dosya: {arc}\nBoyut: {fmt_bytes(os.path.getsize(arc))}")
+            messagebox.showinfo(self.t("tb_info"), f"{arc}\n{fmt_bytes(os.path.getsize(arc))}")
 
     def cmd_delete(self):
         if self.open_archive:
@@ -733,7 +1370,7 @@ class AsymLinuxApp(tk.Tk):
         sel = self._selected_items()
         if not sel:
             return
-        if not messagebox.askyesno("Sil", f"{len(sel)} öğe kalıcı olarak silinsin mi?"):
+        if not messagebox.askyesno(self.t("delete"), self.t("del_confirm", n=len(sel))):
             return
         for it in sel:
             try:
@@ -742,19 +1379,37 @@ class AsymLinuxApp(tk.Tk):
                 elif os.path.isfile(it["path"]):
                     os.remove(it["path"])
             except Exception as ex:
-                messagebox.showerror("Asym", str(ex))
+                messagebox.showerror(self.t("title"), str(ex))
         self.refresh_view()
 
     def cmd_new_folder(self):
         if self.open_archive:
             return
-        name = simpledialog.askstring("Yeni Klasör", "Klasör adı:", initialvalue="Yeni Klasör", parent=self)
+        name = simpledialog.askstring(self.t("new_folder"), self.t("new_folder") + ":", initialvalue=self.t("new_folder"), parent=self)
         if name:
             os.makedirs(os.path.join(self.cur_dir, name), exist_ok=True)
             self.refresh_view()
 
+    def cmd_donate(self):
+        dlg = tk.Toplevel(self)
+        dlg.title(self.t("donate_title"))
+        dlg.configure(bg=self.bg)
+        dlg.geometry("480x260")
+        dlg.transient(self)
+        dlg.grab_set()
+        tk.Label(dlg, text="♥  " + self.t("donate_title"), bg=self.bg, fg=self.accent, font=("DejaVu Sans", 12, "bold"), anchor="w").pack(fill=tk.X, padx=18, pady=(16, 8))
+        tk.Label(dlg, text=self.t("donate_body"), bg=self.bg, fg=self.fg, justify=tk.LEFT, wraplength=440, anchor="w", font=("DejaVu Sans", 9)).pack(fill=tk.X, padx=18, pady=4)
+        row = tk.Frame(dlg, bg=self.bg)
+        row.pack(fill=tk.X, padx=18, pady=18)
+        tk.Button(row, text=self.t("open_github"), command=lambda: webbrowser.open("https://github.com/Beratcyln/Asym"),
+                  bg="#0078D4", fg="#FFFFFF", relief=tk.FLAT, padx=12, pady=6, cursor="hand2").pack(side=tk.LEFT)
+        tk.Button(row, text=self.t("open_issues"), command=lambda: webbrowser.open("https://github.com/Beratcyln/Asym/issues"),
+                  bg="#2C2C2C", fg=self.fg, relief=tk.FLAT, padx=12, pady=6, cursor="hand2").pack(side=tk.LEFT, padx=8)
+        tk.Button(row, text=self.t("close"), command=dlg.destroy, bg="#2C2C2C", fg=self.fg, relief=tk.FLAT, padx=12, pady=6, cursor="hand2").pack(side=tk.RIGHT)
+
     def cmd_about(self):
-        messagebox.showinfo("Asym Archiver Hakkında", f"Asym Archiver v{APP_VERSION} (Linux)\n\nBağımsız, %100 kayıpsız sıkıştırma motoru ve çok formatlı dosya yöneticisi.\nLisans: GNU GPL v3.0 + Ticari Lisans\nGitHub: github.com/Beratcyln/Asym")
+        plat = "macOS" if platform.system().lower() == "darwin" else "Linux"
+        messagebox.showinfo(self.t("about"), f"Asym Archiver v{APP_VERSION} ({plat})\n\nIndependent 100% lossless compression engine (.ayz) & multi-format desktop archiver.\nLicense: GNU GPL v3.0 + Commercial License\nGitHub: github.com/Beratcyln/Asym")
 
 
 if __name__ == "__main__":

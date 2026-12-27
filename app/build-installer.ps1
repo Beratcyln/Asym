@@ -14,7 +14,7 @@ if (Test-Path $payloadZip) { Remove-Item $payloadZip -Force }
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 [System.IO.Compression.ZipFile]::CreateFromDirectory($distDir, $payloadZip, [System.IO.Compression.CompressionLevel]::Optimal, $false)
 
-& $csc /nologo /target:winexe /optimize+ /platform:x64 /utf8output `
+& $csc /nologo /target:winexe /optimize+ /platform:anycpu /utf8output `
     "/win32icon:$ico" `
     "/res:$payloadZip,AsymPayload.zip" `
     "/res:$png,AsymIcon.png" `

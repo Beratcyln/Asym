@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.9.8-beta (2026-12-27) — Full Multi-Platform Parity (Linux, macOS Apple Silicon & Native Windows ARM64)
+- **Linux & macOS Desktop App Full Parity (`linux-app/asym_gui.py`):** Upgraded to match Windows `Asym.exe` feature-for-feature with zero external pip dependencies:
+  - Automatic Turkish / English language detection + live `Options → Language` switcher.
+  - Column header sort indicators (`▲` / `▼`) across Name, Size, and Type (folders always grouped first).
+  - Full Add-to-Archive dialog with `Fast`/`Balanced`/`Max` presets, **Reed-Solomon Recovery Record (`3%`/`5%`/`10%`)**, **AES-256-GCM password**, archive comment, and permanent lock.
+  - Live `--progress` determinate progress bar with active filename and ETA, **Repair Damaged Archive (`Alt+R`)**, collapsible **Archive Comment Side Panel (`Alt+M`)**, **Permanent Lock (`Alt+L`)**, **Batch Convert (`.zip`/`.tar`/`.tar.gz` → `.ayz`)**, and discreet **`♥ Donate` (`♥ Destekle`)** dialog.
+- **Native Windows ARM64 Desktop App (`AnyCPU` / `MSIL`):** Switched `Asym.exe`, `AsymSfxStub.exe`, and `Asym-Setup.exe` to `AnyCPU` so the desktop app runs 100% natively on both **Windows x64** and **Windows 11 ARM64** (paired with native NEON `asym-cli.exe` & `native29.dll`).
+- **Fresh 5-Platform CI Release Bundles:** All downloadable Release assets (`Win64 Setup`, `Win64 Portable`, `Win-ARM64 Portable`, `Linux x64+ARM64`, `macOS Apple Silicon`) are now assembled directly from the verified `v0.9.8-beta` 5/5 Green CI build with `SHA256SUMS.txt`.
+
 ## v0.9.7-beta (2026-12-27) — GPU Textures (`DDS1`), Embedded Zlib Game Packages (`ZLB1`), Instant Media Bypass & Unpack Speedups
 - **Original Lossless GPU Texture Filter (`DDS1`):** Block-aware lossless splitter for `DDS` `BC1`/`BC2`/`BC3`/`BC4`/`BC5`/`BC7` (`DX10`) textures separating smooth spatial endpoints (delta + span encoded) from high-entropy pixel index planes, with automatic hybrid `STR1` selection on smooth/UI mipmaps. On **10 MB realistic noisy GPU textures (BC1/BC3/BC5, 4C)**: Asym **`8.176 MB | 0.14s pack | 0.06s open`** vs 7-Zip Ultra (`9.422 MB | 0.50s | 0.31s`) and RAR Max (`9.532 MB | 0.50s | 0.15s`) — **`-1.25 MB` smaller, `3.6×` faster pack, `5.2×` faster open**.
 - **Embedded Zlib Stream Recompressor (`ZLB1`):** 100% bit-exact parallel Deflate re-tokenizer for Unreal Engine (`.upk`/`.umap`/`.pak`), Unity bundles, Git `.pack`, and Minecraft `.mca` archives (with automatic incompressible extra-bit channel skip). On an **84.16 MB Real Game + GPU + Mixed Corpus** across **1/2/4/8 cores**: Asym Balanced **`39.235 MB`** & Max **`38.627 MB`** beat 7-Zip Ultra (`43.453 MB`) by **`-4.22..-4.83 MB`** and RAR Max (`43.61 MB`) by **`-4.37..-4.98 MB`** while packing faster than RAR at 1C/2C/4C (`3.58s` vs `4.34s` at 4C) and unpacking `2.56×` faster than 7-Zip (`0.43s` vs `1.10s`).

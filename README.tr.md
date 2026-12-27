@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="https://github.com/Beratcyln/Asym/releases/latest">
-    <img src="https://img.shields.io/badge/⬇_Son_Sürümü_İndir-v0.9.7--beta_(Windows_%7C_Linux)-0078D4?style=for-the-badge" alt="Son Sürümü İndir" />
+    <img src="https://img.shields.io/badge/⬇_Son_Sürümü_İndir-v0.9.8--beta_(Win64_%7C_ARM64_%7C_Linux_%7C_macOS)-0078D4?style=for-the-badge" alt="Son Sürümü İndir" />
   </a>
 </p>
 
@@ -32,7 +32,7 @@
 - **RAR Max** hızlıdır ama dosyaları **%10–15 daha büyük** bırakır ve kapalı kaynaktır.
 - **Asym**, dışarıdan tek bir sıkıştırma kütüphanesi kullanmadan sıfırdan geliştirilmiş bağımsız bir motordur: gerçek dünya dosyalarında **7-Zip'ten daha küçük boyut**, **7-Zip'ten 3–4 kat daha hızlı paketleme**, **RAR'a çok yakın açma hızı** ve **otomatik RAM koruması** sunar.
 
-> **Not:** `v0.9.7-beta` — Çekirdek geliştirilmeye açıktır; modüler ve sürümlü mimarisi sayesinde gelecekteki yeni sıkıştırma geliştirmeleri eski `.ayz` ve `.asyc` arşivlerini bozmadan eklenebilir.
+> **Not:** `v0.9.8-beta` — Çekirdek geliştirilmeye açıktır; modüler ve sürümlü mimarisi sayesinde gelecekteki yeni sıkıştırma geliştirmeleri eski `.ayz` ve `.asyc` arşivlerini bozmadan eklenebilir.
 
 ---
 
