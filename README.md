@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-v0.9.6--beta-0078D4?style=flat-square" alt="Version" />
+  <img src="https://img.shields.io/badge/version-v0.9.7--beta-0078D4?style=flat-square" alt="Version" />
   <img src="https://img.shields.io/badge/license-GPL--3.0%20%2B%20Commercial-2ea44f?style=flat-square" alt="License" />
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20ARM64%20%7C%20macOS-555555?style=flat-square" alt="Platforms" />
   <img src="https://img.shields.io/badge/compression%20deps-ZERO-blueviolet?style=flat-square" alt="Zero Dependencies" />
@@ -17,7 +17,7 @@
 
 <p align="center">
   <a href="https://github.com/Beratcyln/Asym/releases/latest">
-    <img src="https://img.shields.io/badge/⬇_Download_Latest_Release-v0.9.6--beta_(Win64_%7C_Linux)-0078D4?style=for-the-badge" alt="Download Latest Release" />
+    <img src="https://img.shields.io/badge/⬇_Download_Latest_Release-v0.9.7--beta_(Win64_%7C_Linux)-0078D4?style=for-the-badge" alt="Download Latest Release" />
   </a>
 </p>
 
@@ -43,7 +43,7 @@
   - **Near-RAR decompression speed** with automatic **low-RAM protection**
   - **Zero third-party compression libraries** (no LZMA SDK, no Zstd, no Zlib bindings in the core)
 
-> **Status (`v0.9.6-beta`):** Active development. The `.ayz` format is modular and versioned so future core upgrades preserve backward compatibility with older `.ayz` and `.asyc` archives.
+> **Status (`v0.9.7-beta`):** Active development. The `.ayz` format is modular and versioned so future core upgrades preserve backward compatibility with older `.ayz` and `.asyc` archives.
 
 ---
 
@@ -77,17 +77,20 @@ All results verified with **100% per-file SHA-256** under identical CPU thread b
 
 | Engine | Archive MB | Pack (s) | Open (s) |
 |---|---:|---:|---:|
-| **Asym Balanced** | **5.440** | **0.47** | **0.15** |
-| **Asym Max** | **5.167** | **1.71** | 0.39 |
-| 7-Zip Ultra | 8.802 | 3.76 | 0.37 |
-| RAR Max | 6.674 | 0.82 | 0.20 |
+| **Asym Balanced** | **5.440** | **0.47** | **0.12** |
+| **Asym Max** | **5.167** | **1.64** | 0.38 |
+| 7-Zip Ultra | 8.802 | 3.20 | 0.34 |
+| RAR Max | 6.674 | 0.82 | 0.19 |
 
-### 4. Specialist Formats (`.dcm`, `.exr`, `.psd`, `.dng`, `.parquet`, `.uasset` — `24.00 MB`, 4C) & 2,500 Tiny Files
+### 4. Game Assets, GPU Textures (`DDS`), Media & 2,500 Tiny Files (4C, 100% SHA-256)
 
 | Workload | Asym Balanced | Asym Max | 7-Zip Ultra | RAR Max |
 |---|---|---|---|---|
+| **Game + GPU + Mixed (`84.16 MB`, 4C)** | **`39.235 MB` · `3.58s` · `0.43s`** | **`38.627 MB` · `10.24s` · `0.66s`** | `43.453 MB` · `8.73s` · `1.10s` | `43.609 MB` · `4.34s` · `0.39s` |
+| **Noisy GPU Textures (`10.00 MB` BC1/3/5)** | **`8.176 MB` · `0.14s` · `0.06s`** | **`8.176 MB` · `0.14s` · `0.07s`** | `9.422 MB` · `0.50s` · `0.31s` | `9.532 MB` · `0.50s` · `0.15s` |
+| **Pre-Compressed Video/Audio (`68.80 MB`)** | **`68.802 MB` · `0.11s` · `0.08s`** | **`68.802 MB` · `0.10s` · `0.06s`** | `68.631 MB` · `3.49s` · `0.75s` | `68.755 MB` · `3.38s` · `0.33s` |
 | **6 Specialist Formats (`24.00 MB`)** | **`1.736 MB` · `0.46s` · `0.13s`** | **`1.633 MB` · `1.16s` · `0.24s`** | `6.622 MB` · `4.54s` · `0.29s` | `1.978 MB` · `0.66s` · `0.18s` |
-| **2,500 Tiny Files (`0.16 MB`)** | **`0.008 MB` (8 KB) · `3.08s` open** | **`0.008 MB` (8 KB) · `1.58s` open** | `0.020 MB` (20 KB) · `5.45s` open | `0.194 MB` (194 KB) · `4.18s` open |
+| **2,500 Tiny Files (`0.16 MB`)** | **`0.008 MB` (8 KB) · `0.80s` open** | **`0.008 MB` (8 KB) · `0.53s` open** | `0.020 MB` (20 KB) · `1.36s` open | `0.194 MB` (194 KB) · `1.06s` open |
 
 ### 5. OS-Enforced Low-RAM Stress Test (Windows Job Object `JobMemoryLimit`)
 

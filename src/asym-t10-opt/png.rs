@@ -81,6 +81,41 @@ fn join(meta:&[u8],z:&[u8],expected:usize)->Option<Vec<u8>>{
  }(p==meta.len()&&zp==z.len()&&out.len()==expected).then_some(out)
 }
 pub(crate) fn raw_deflate_tokens(body:&[u8])->Option<([Vec<u8>;N],usize)>{raw_deflate_tokens_lim(body,CAP,PIX_CAP,RAW_CAP)}
+pub(crate) fn raw_deflate_tokens_prefix(body:&[u8],cap:usize,pix_cap:usize,raw_cap:usize)->Option<([Vec<u8>;N],usize,usize)>{
+ let mut r=Bits::full(body);let mut s:[Vec<u8>;N]=std::array::from_fn(|_|Vec::new());s[1]=vec![0;6];
+ let(mut lex,mut dex)=(Writer::default(),Writer::default());let(mut output,mut blocks)=(0usize,0usize);
+ loop{
+  blocks+=1;if blocks>262144{return None}let start=r.p;
+  let btype_peek={let mut t=Bits{d:r.d,p:r.p,lim:r.lim};let last=t.take(1)?!=0;let kind=t.take(2)?;(last,kind,t.p)};
+  if btype_peek.1==0{
+   r.p=btype_peek.2;let pad_bits=(8-(r.p&7))&7;let pad_val=r.take(pad_bits)?;
+   let len=r.take(16)? as usize;let nlen=r.take(16)? as usize;
+   if (len^nlen)!=0xffff{return None}
+   let byte_off=r.p>>3;let byte_end=byte_off.checked_add(len)?;if byte_end>body.len(){return None}
+   r.p=byte_end<<3;
+   var(&mut s[2],0);s[2].push(u8::from(btype_peek.0));s[2].push(pad_val as u8);var(&mut s[2],len);
+   s[3].extend_from_slice(&body[byte_off..byte_end]);
+   output=output.checked_add(len)?;
+   if output>pix_cap||s[3].len()>cap||s[2].len()>cap{return None}
+   if btype_peek.0{break}
+   continue;
+  }
+  let(last,lit,dist)=header(&mut r,true)?;let end=r.p;var(&mut s[2],end-start);copy_bits(body,start,end,&mut s[2])?;
+  let mut gap=0usize;
+  loop{
+   let v=lit.read(&mut r)?;match v{0..=255=>{s[3].push(v as u8);gap+=1;output+=1},256=>{var(&mut s[4],gap);s[5].push(255);break},257..=285=>{
+    var(&mut s[4],gap);gap=0;let l=v-257;let a=r.take(LE[l])?;let length=LB[l]+a as usize;
+    let di=dist.as_ref()?.read(&mut r)?;if di>=30{return None}let b=r.take(DE[di])?;let distance=DB[di]+b as usize;if distance>output{return None}
+    s[5].push(l as u8);s[6].push(di as u8);lex.add(a,LE[l]);dex.add(b,DE[di]);output=output.checked_add(length)?;
+   },_=>return None}
+   if output>pix_cap||s[3].len()>cap||s[4].len()>cap||s[5].len()>cap{return None}
+  }if last{break}
+ }
+ let pad_n=(8-(r.p&7))&7;let pad=r.take(pad_n)?;let consumed=r.p>>3;
+ s[1].push(pad_n as u8);s[1].push(pad as u8);s[7]=lex.finish();s[8]=dex.finish();
+ if s.iter().any(|v|v.len()>cap)||s.iter().map(Vec::len).sum::<usize>()>raw_cap{return None}
+ Some((s,output,consumed))
+}
 pub(crate) fn raw_deflate_tokens_lim(body:&[u8],cap:usize,pix_cap:usize,raw_cap:usize)->Option<([Vec<u8>;N],usize)>{
  let mut r=Bits::full(body);let mut s:[Vec<u8>;N]=std::array::from_fn(|_|Vec::new());s[1]=vec![0;6];
  let(mut lex,mut dex)=(Writer::default(),Writer::default());let(mut output,mut blocks)=(0usize,0usize);

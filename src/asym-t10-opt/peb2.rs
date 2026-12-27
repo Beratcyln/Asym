@@ -1718,7 +1718,7 @@ pub fn pack_bytes_to_apeb2(
         let elf_bwt_lane = is_elf && (lane_id == 7 || lane_id == 8);
         let main_is_bwt = (lane_id == 0 && !is_lz_preferred_main(&encoded.lanes[0])) || elf_bwt_lane;
         let requested_g = if main_is_bwt {
-            let bwt_cap = if elf_bwt_lane && fast_bwt_env { block_size.min(6 << 20) } else { block_size.min(16 << 20) };
+            let bwt_cap = if fast_bwt_env { block_size.min(6 << 20) } else { block_size.min(16 << 20) };
             len.div_ceil(bwt_cap).max(1)
         } else {
             match lane_id {
