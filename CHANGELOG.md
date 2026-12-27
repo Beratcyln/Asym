@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.9.6-beta (2026-12-27) — Core Engine Breakthroughs (`AMF3`, 2nd-Order Linear Predictor & Fast Unpack)
+- **Group-Level Cryptographic Manifest (`AMF3`):** Eliminates per-file 32-byte hash overhead on solid tiny-file groups (`8+` files) while cryptographically verifying every byte of every group with 256-bit SHA-256 (plus strict head/member structural validation and 1-bit corruption rejection). On **2,500 tiny files**, archive size dropped from `70 KB` → **`8 KB` (`0.008 MB`)** — **2.5× smaller than 7-Zip Ultra (`20 KB`)** and **24× smaller than RAR Max (`194 KB`)**, while unpacking faster than both (`1.58–3.08s` vs `5.45s` / `4.18s`).
+- **2nd-Order Linear Delta Predictor (`STR1 op=3`):** Automatically detects smooth numeric ramps and curves in scientific float/int arrays, medical CT scans, camera RAW, 24-bit audio, and 3D vertex buffers:
+  - **6 Specialist Formats (`24.00 MB`: `.dcm`, `.exr`, `.psd`, `.dng`, `.parquet`, `.uasset`, 4C):** Asym Balanced **`1.736 MB | 0.46s | 0.13s`** & Asym Max **`1.633 MB | 1.16s | 0.24s`** (beating BOTH 7-Zip Ultra `6.622 MB | 4.54s | 0.29s` and RAR Max `1.978 MB | 0.66s | 0.18s` on size, pack speed, AND unpack speed).
+  - **Reproducible Open Mixed Benchmark (`25.01 MB`, 4C):** Asym Balanced shrank `-893 KB` (`6.333 → 5.440 MB | 0.47s | 0.15s`) and Asym Max reached **`5.167 MB`**, beating BOTH 7-Zip Ultra (`8.802 MB | 3.76s | 0.37s`) and RAR Max (`6.674 MB | 0.82s | 0.20s`).
+- **Native SIMD Unpack Speedups (`native29.cpp`):** Pointer-decrement BWT multi-chain decoding, unrolled MTF ranks `1..15` avoiding libc `memmove`, 8-byte `u64` run-fill in `r12_unpack_core`, and MSVC `_M_ARM64` NEON vectorization.
+
 ## v0.9.5-beta (2026-12-27) — Core Engine Upgrades (`AMF2` & New Specialist Formats)
 - **Compressed & Hash-Deduped Manifest (`AMF2`):** Automatically compresses archive manifests and deduplicates SHA-256 digests on 64+ file archives (massive size reduction on 10,000+ small-file collections like `node_modules` and game asset trees, 100% backward-compatible with `AMF1`).
 - **Expanded Specialist Format Support:** Enabled automatic byte-plane/delta/XOR routing (`STR1`, 64 KiB+ threshold) on Apache Parquet (`.parquet`), OpenEXR HDR (`.exr`), DICOM 16-bit medical scans (`.dcm`), Photoshop (`.psd`), and Unreal/Unity game assets (`.uasset`/`.assets`), plus TIFF-based RAW camera support (`.dng`/`.cr2`/`.nef`/`.arw`) and expanded solid small-file grouping.

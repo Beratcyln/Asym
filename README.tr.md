@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="https://github.com/Beratcyln/Asym/releases/latest">
-    <img src="https://img.shields.io/badge/⬇_Son_Sürümü_İndir-v0.9.5--beta_(Windows_%7C_Linux)-0078D4?style=for-the-badge" alt="Son Sürümü İndir" />
+    <img src="https://img.shields.io/badge/⬇_Son_Sürümü_İndir-v0.9.6--beta_(Windows_%7C_Linux)-0078D4?style=for-the-badge" alt="Son Sürümü İndir" />
   </a>
 </p>
 
@@ -32,7 +32,7 @@
 - **RAR Max** hızlıdır ama dosyaları **%10–15 daha büyük** bırakır ve kapalı kaynaktır.
 - **Asym**, dışarıdan tek bir sıkıştırma kütüphanesi kullanmadan sıfırdan geliştirilmiş bağımsız bir motordur: gerçek dünya dosyalarında **7-Zip'ten daha küçük boyut**, **7-Zip'ten 3–4 kat daha hızlı paketleme**, **RAR'a çok yakın açma hızı** ve **otomatik RAM koruması** sunar.
 
-> **Not:** `v0.9-beta` — Çekirdek geliştirilmeye açıktır; modüler ve sürümlü mimarisi sayesinde gelecekteki yeni sıkıştırma geliştirmeleri eski `.asyc` arşivlerini bozmadan eklenebilir.
+> **Not:** `v0.9.6-beta` — Çekirdek geliştirilmeye açıktır; modüler ve sürümlü mimarisi sayesinde gelecekteki yeni sıkıştırma geliştirmeleri eski `.ayz` ve `.asyc` arşivlerini bozmadan eklenebilir.
 
 ---
 
@@ -76,7 +76,7 @@ Tüm sonuçlar her dosya için **%100 SHA-256** doğrulaması ve aynı çekirdek
 
 ## Şifreleme ve Güvenlik
 
-- **AES-256-GCM Parolalı Şifreleme:** Parolalı `.asyc` arşivlerinde yalnızca içerikler değil, **dosya adları ve klasör yapısı da** şifrelenir (200.000 turlu PBKDF2-HMAC-SHA256 anahtar türetme + parça bazlı doğrulama).
+- **AES-256-GCM Parolalı Şifreleme:** Parolalı `.ayz` arşivlerinde yalnızca içerikler değil, **dosya adları ve klasör yapısı da** şifrelenir (200.000 turlu PBKDF2-HMAC-SHA256 anahtar türetme + parça bazlı doğrulama).
 - **Tam Bütünlük ve Güvenlik Doğrulaması:** Her dosya açılırken SHA-256 ile doğrulanır; klasör kaçışı (`../`), yasak Windows aygıt adları, bozuk başlıklar ve rastgele bozulmuş arşivler sıfır çökmeyle reddedilir.
 
 ---

@@ -125,7 +125,8 @@ pub fn compact_smart(rows:&[Row],lean:&crate::codec::Codec)->Result<Vec<u8>,Stri
 
 pub fn parse_compact_smart(b:&[u8],lean:Option<&crate::codec::Codec>)->Result<Vec<Row>,String>{
  if b.starts_with(b"AMF1"){return parse_compact(b);}
- if !b.starts_with(b"AMF2"){return Err("compact manifest magic".into());}
+ let is_amf3=b.starts_with(b"AMF3");
+ if !b.starts_with(b"AMF2")&&!is_amf3{return Err("compact manifest magic".into());}
  if b.len()<16{return Err("truncated AMF2 header".into());}
  let raw_len=u32::from_le_bytes(b[4..8].try_into().unwrap())as usize;
  let packed_len=u32::from_le_bytes(b[8..12].try_into().unwrap())as usize;
@@ -150,17 +151,97 @@ pub fn parse_compact_smart(b:&[u8],lean:Option<&crate::codec::Codec>)->Result<Ve
   prev.truncate(pre as usize);prev.extend_from_slice(tail);
   let name=String::from_utf8(prev.clone()).map_err(|_|"AMF2 name UTF8")?;
   let size=get_var(&raw,&mut p)?;
-  let bits=*raw.get(p).ok_or("AMF2 block truncated")?;p+=1;
-  if !(18..=24).contains(&bits){return Err("AMF2 block size".into());}
-  let hid=get_var(&raw,&mut p)? as usize;
-  if hid>=uniq_cnt{return Err("AMF2 hash index out of range".into());}
-  let q=&hashes[hid*32..hid*32+32];
-  let mut sha256=String::with_capacity(64);
-  for &x in q{sha256.push(HEX[(x>>4)as usize]as char);sha256.push(HEX[(x&15)as usize]as char);}
+  let raw_bits=*raw.get(p).ok_or("AMF2 block truncated")?;p+=1;
+  let mode=if is_amf3{raw_bits>>5}else{0};
+  let bits=if is_amf3{raw_bits&31}else{raw_bits};
+  if !(18..=24).contains(&bits)||mode>2{return Err("AMF2 block size".into());}
+  let sha256=if mode==2{
+   "GRP_MEMBER".to_string()
+  }else{
+   let hid=get_var(&raw,&mut p)? as usize;
+   if hid>=uniq_cnt{return Err("AMF2 hash index out of range".into());}
+   let q=&hashes[hid*32..hid*32+32];
+   let mut s=String::with_capacity(if mode==1{68}else{64});
+   if mode==1{s.push_str("GRP:");}
+   for &x in q{s.push(HEX[(x>>4)as usize]as char);s.push(HEX[(x&15)as usize]as char);}
+   s
+  };
   rows.push(Row{name,size,sha256,block:1usize<<bits});
  }
  if p!=raw.len(){return Err("trailing AMF2 bytes".into());}
  Ok(rows)
+}
+
+
+// AMF3: Ultra-compact manifest with group-level 256-bit SHA-256 for solid tiny-file groups!
+// Eliminates N * 32-byte incompressible per-file hashes for grouped tiny files while maintaining
+// full 256-bit cryptographic SHA-256 verification over every group's exact concatenated bytes.
+pub fn compact_amf3(
+ rows:&[Row],
+ starts:&[usize],
+ group_shas:&[Option<[u8;32]>],
+ lean:&crate::codec::Codec
+)->Result<Vec<u8>,String>{
+ let base=compact_smart(rows,lean)?;
+ if rows.len()<64||starts.len()!=rows.len()||group_shas.len()!=rows.len(){return Ok(base);}
+ // Check if any solid group has group SHA available
+ let mut covered=vec![0u8;rows.len()]; // 0=normal, 1=group head, 2=group member
+ let mut any_grp=false;
+ let mut i=0usize;
+ while i<rows.len(){
+  let gc=starts[i].max(1);
+  if gc>=8&&i+gc<=rows.len()&&group_shas[i].is_some(){
+   covered[i]=1;
+   for k in (i+1)..(i+gc){covered[k]=2;}
+   any_grp=true;
+   i+=gc;
+  }else{i+=1;}
+ }
+ if !any_grp{return Ok(base);}
+ let mut uniq:Vec<[u8;32]>=Vec::new();
+ let mut hmap:std::collections::HashMap<[u8;32],u32>=std::collections::HashMap::new();
+ let mut raw=Vec::with_capacity(rows.len()*16);
+ put_var(rows.len()as u64,&mut raw);
+ let mut prev:&[u8]=&[];
+ for (idx,r) in rows.iter().enumerate(){
+  let name=r.name.as_bytes();
+  let pre=prev.iter().zip(name).take_while(|(a,b)|a==b).count();
+  put_var(pre as u64,&mut raw);
+  put_var((name.len()-pre)as u64,&mut raw);
+  raw.extend_from_slice(&name[pre..]);
+  put_var(r.size,&mut raw);
+  if !r.block.is_power_of_two(){return Err("AMF3 block".into())}
+  let mode=covered[idx];
+  // Pack block bits (low 5 bits: 18..=24) + hash mode (bits 5..6: 0=file, 1=grp_head, 2=grp_member)
+  raw.push((r.block.trailing_zeros()as u8)|(mode<<5));
+  if mode==0||mode==1{
+   let h=if mode==1{
+    group_shas[idx].unwrap()
+   }else{
+    if r.sha256.len()!=64{return Err("AMF3 sha len".into())}
+    let mut b=[0u8;32];
+    for q in 0..32{b[q]=u8::from_str_radix(&r.sha256[q*2..q*2+2],16).map_err(|_|"AMF3 sha hex")?;}
+    b
+   };
+   let hid=match hmap.get(&h){
+    Some(&id)=>id,
+    None=>{let id=uniq.len()as u32;uniq.push(h);hmap.insert(h,id);id}
+   };
+   put_var(hid as u64,&mut raw);
+  }
+  prev=name;
+ }
+ let Ok(packed)=lean.pack_r12(&raw)else{return Ok(base);};
+ let total=16+packed.len()+uniq.len()*32;
+ if total>=base.len(){return Ok(base);}
+ let mut out=Vec::with_capacity(total);
+ out.extend_from_slice(b"AMF3");
+ out.extend_from_slice(&(raw.len()as u32).to_le_bytes());
+ out.extend_from_slice(&(packed.len()as u32).to_le_bytes());
+ out.extend_from_slice(&(uniq.len()as u32).to_le_bytes());
+ out.extend_from_slice(&packed);
+ for h in &uniq{out.extend_from_slice(h);}
+ Ok(out)
 }
 
 #[cfg(test)]mod compact_tests{use super::*;#[test]fn compact_roundtrip(){let rows=vec![Row{name:"a/ışık".into(),size:1234567,sha256:"01".repeat(32),block:1<<20},Row{name:"a/ışıl".into(),size:0,sha256:"ab".repeat(32),block:16<<20}];let encoded=compact(&rows).unwrap();let result=parse_compact(&encoded).unwrap();assert_eq!(serialize(&rows),serialize(&result));for i in 0..encoded.len(){assert!(parse_compact(&encoded[..i]).is_err())}let mut bad=encoded;bad.push(0);assert!(parse_compact(&bad).is_err());}}

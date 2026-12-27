@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-v0.9.5--beta-0078D4?style=flat-square" alt="Version" />
+  <img src="https://img.shields.io/badge/version-v0.9.6--beta-0078D4?style=flat-square" alt="Version" />
   <img src="https://img.shields.io/badge/license-GPL--3.0%20%2B%20Commercial-2ea44f?style=flat-square" alt="License" />
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20ARM64%20%7C%20macOS-555555?style=flat-square" alt="Platforms" />
   <img src="https://img.shields.io/badge/compression%20deps-ZERO-blueviolet?style=flat-square" alt="Zero Dependencies" />
@@ -17,7 +17,7 @@
 
 <p align="center">
   <a href="https://github.com/Beratcyln/Asym/releases/latest">
-    <img src="https://img.shields.io/badge/⬇_Download_Latest_Release-v0.9.5--beta_(Win64_%7C_Linux)-0078D4?style=for-the-badge" alt="Download Latest Release" />
+    <img src="https://img.shields.io/badge/⬇_Download_Latest_Release-v0.9.6--beta_(Win64_%7C_Linux)-0078D4?style=for-the-badge" alt="Download Latest Release" />
   </a>
 </p>
 
@@ -43,7 +43,7 @@
   - **Near-RAR decompression speed** with automatic **low-RAM protection**
   - **Zero third-party compression libraries** (no LZMA SDK, no Zstd, no Zlib bindings in the core)
 
-> **Status (`v0.9.5-beta`):** Active development. The `.ayz` format is modular and versioned so future core upgrades preserve backward compatibility with older `.ayz` and `.asyc` archives.
+> **Status (`v0.9.6-beta`):** Active development. The `.ayz` format is modular and versioned so future core upgrades preserve backward compatibility with older `.ayz` and `.asyc` archives.
 
 ---
 
@@ -73,16 +73,23 @@ All results verified with **100% per-file SHA-256** under identical CPU thread b
 | 7-Zip Ultra | 274.19 | 209.20 | ~10.0 |
 | RAR Max | 322.79 | 88.97 | — |
 
-### 3. Specialist Formats (Float64 `.npy`, 3D Mesh, GPU `.dds`, 24-bit WAV, `.jsonl` — `26.5 MB`, 4C)
+### 3. Reproducible Open Mixed Benchmark (`25.01 MB`: Float64 `.npy`, 3D Mesh, 24-bit WAV, `.jsonl`, `.rs` — 4C)
 
 | Engine | Archive MB | Pack (s) | Open (s) |
 |---|---:|---:|---:|
-| **Asym Balanced** | **7.143** | **0.57** | **0.16** |
-| **Asym Max** | **6.545** | **1.72** | **0.32** |
-| 7-Zip Ultra | 9.153 | 3.86 | 0.37 |
-| RAR Max | 6.618 | 0.91 | 0.19 |
+| **Asym Balanced** | **5.440** | **0.47** | **0.15** |
+| **Asym Max** | **5.167** | **1.71** | 0.39 |
+| 7-Zip Ultra | 8.802 | 3.76 | 0.37 |
+| RAR Max | 6.674 | 0.82 | 0.20 |
 
-### 4. OS-Enforced Low-RAM Stress Test (Windows Job Object `JobMemoryLimit`)
+### 4. Specialist Formats (`.dcm`, `.exr`, `.psd`, `.dng`, `.parquet`, `.uasset` — `24.00 MB`, 4C) & 2,500 Tiny Files
+
+| Workload | Asym Balanced | Asym Max | 7-Zip Ultra | RAR Max |
+|---|---|---|---|---|
+| **6 Specialist Formats (`24.00 MB`)** | **`1.736 MB` · `0.46s` · `0.13s`** | **`1.633 MB` · `1.16s` · `0.24s`** | `6.622 MB` · `4.54s` · `0.29s` | `1.978 MB` · `0.66s` · `0.18s` |
+| **2,500 Tiny Files (`0.16 MB`)** | **`0.008 MB` (8 KB) · `3.08s` open** | **`0.008 MB` (8 KB) · `1.58s` open** | `0.020 MB` (20 KB) · `5.45s` open | `0.194 MB` (194 KB) · `4.18s` open |
+
+### 5. OS-Enforced Low-RAM Stress Test (Windows Job Object `JobMemoryLimit`)
 
 | Workload | OS RAM Cap | Asym Result | 7-Zip Ultra Result |
 |---|---:|---|---|

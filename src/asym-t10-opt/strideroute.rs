@@ -65,6 +65,22 @@ fn transform_chunk(src: &[u8], w: usize, op: u8) -> Vec<u8> {
                 i += w;
             }
         }
+    } else if op == 3 {
+        // 2nd-order linear delta predictor: collapses smooth ramps/curves (16-bit medical/RAW, 24-bit WAV, timestamps, 3D grids)
+        for c in 0..w {
+            let mut p1 = 0u8;
+            let mut p2 = 0u8;
+            let mut i = c;
+            while i < n {
+                let x = src[i];
+                let pred = p1.wrapping_add(p1).wrapping_sub(p2);
+                out[pos] = x.wrapping_sub(pred);
+                p2 = p1;
+                p1 = x;
+                pos += 1;
+                i += w;
+            }
+        }
     } else {
         for c in 0..w {
             let mut i = c;
@@ -102,6 +118,21 @@ fn inverse_chunk(src: &[u8], w: usize, op: u8) -> Vec<u8> {
                 let x = prev ^ src[pos];
                 out[i] = x;
                 prev = x;
+                pos += 1;
+                i += w;
+            }
+        }
+    } else if op == 3 {
+        for c in 0..w {
+            let mut p1 = 0u8;
+            let mut p2 = 0u8;
+            let mut i = c;
+            while i < n {
+                let pred = p1.wrapping_add(p1).wrapping_sub(p2);
+                let x = pred.wrapping_add(src[pos]);
+                out[i] = x;
+                p2 = p1;
+                p1 = x;
                 pos += 1;
                 i += w;
             }
@@ -225,9 +256,9 @@ fn detect_stride(d: &[u8], lean: &Codec) -> Option<(usize, u8)> {
     }
     let raw_sz = lean.pack_r12(&samp).map(|v| v.len()).unwrap_or(samp.len()).min(samp.len());
     let mut best: Option<(usize, usize, u8)> = None;
-    // Test top 3 candidate strides across transpose (0), delta (1), and XOR (2 — huge win for IEEE-754 float arrays!)
+    // Test top 3 candidate strides across transpose (0), 1st-order delta (1), XOR (2), and 2nd-order linear delta (3)
     for &(_, w, pref_op) in ranked.iter().take(3) {
-        let ops = [pref_op, 1 - pref_op, 2u8];
+        let ops = [pref_op, 1 - pref_op, 2u8, 3u8];
         for &op in &ops {
             let tr = transform_chunk(&samp, w, op);
             let sz = lean.pack_r12(&tr).map(|v| v.len()).unwrap_or(samp.len());
@@ -346,7 +377,7 @@ pub fn unpack_str1(b: &[u8], expected: usize, workers: usize, lean: &Codec) -> R
     let w = b[12] as usize;
     let op = b[13];
     let nb = u16::from_le_bytes(b[14..16].try_into().unwrap()) as usize;
-    if !(2..=32).contains(&w) || op > 2 || nb == 0 || nb > 64 {
+    if !(2..=32).contains(&w) || op > 3 || nb == 0 || nb > 64 {
         return Err("STR1 params".into());
     }
     let mut pos = 16usize;

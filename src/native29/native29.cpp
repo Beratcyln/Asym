@@ -669,22 +669,21 @@ static Vec bwt_decode_chains(const Vec&b,const std::vector<u32>&rows,u8*dest=nul
  std::array<u32,256> count{},base{};for(u8 c:b)++count[c];
  for(unsigned i=1;i<256;++i)base[i]=base[i-1]+count[i-1];count=base;
  std::unique_ptr<u32[]>lf(new u32[n]);for(u32 i=0;i<n;++i)lf[i]=(u32(b[i])<<AS5_LF_BITS)|count[b[i]]++;
- std::array<u32,K>r{},end{};Vec out;if(!dest){out.resize(n);dest=out.data();}
- for(unsigned j=0;j<K;++j){req(rows[j]<n,"BWT chain row");r[j]=rows[j];end[j]=n-j*span;}
- // Multiple independent pointer-chasing operations let the CPU overlap
- // cache misses. Fixed K enables compiler unrolling, prefetching and register allocation.
- for(unsigned j=0;j<K;++j){__builtin_prefetch(&lf[r[j]],0,0);}
- for(u32 i=1;i<=span;++i){
+ std::array<u32,K>r{};std::array<u8*,K>wp{};Vec out;if(!dest){out.resize(n);dest=out.data();}
+ for(unsigned j=0;j<K;++j){req(rows[j]<n,"BWT chain row");r[j]=rows[j];wp[j]=dest+(n-j*span);}
+ const u32* lfp=lf.get();
+ for(unsigned j=0;j<K;++j){__builtin_prefetch(lfp+r[j],0,0);}
+ for(u32 i=0;i<span;++i){
    #pragma unroll
    for(unsigned j=0;j<K;++j){
-     u32 x=lf[r[j]];
-     dest[end[j]-i]=u8(x>>AS5_LF_BITS);
+     u32 x=lfp[r[j]];
+     *(--wp[j])=u8(x>>AS5_LF_BITS);
      u32 nxt=x&mask;
      r[j]=nxt;
-     __builtin_prefetch(&lf[nxt],0,0);
+     __builtin_prefetch(lfp+nxt,0,0);
    }
  }
- for(u32 i=span*K;i<n;++i){u32 x=lf[r[K-1]];dest[n-1-i]=u8(x>>AS5_LF_BITS);r[K-1]=x&mask;}
+ for(u32 i=span*K;i<n;++i){u32 x=lfp[r[K-1]];dest[n-1-i]=u8(x>>AS5_LF_BITS);r[K-1]=x&mask;}
  for(unsigned j=0;j<K;++j)req(r[j]==rows[(j+1)%K],"BWT checkpoint links");
  return out;
 }
@@ -707,7 +706,7 @@ static inline void as17_mtf(std::array<u8,256>&a,std::array<u8,256>&pos,unsigned
    }
    std::memmove(a.data()+1,a.data(),rank);a[0]=c;pos[c]=0;return;
  }
- #elif defined(__ARM_NEON) || defined(__aarch64__)
+ #elif defined(__ARM_NEON) || defined(__aarch64__) || defined(_M_ARM64)
  if(rank>=40){
    const uint8x16_t key=vdupq_n_u8(u8(rank));
    for(unsigned j=0;j<256;j+=16){
@@ -1459,17 +1458,22 @@ static Vec r12_unpack_core(const R12Config&cfg,std::array<u8,256>&a,unsigned cou
    if constexpr(REV){
      if(rank==1){a[0]=a[1];a[1]=c;}
      else if(rank==2){a[0]=a[1];a[1]=a[2];a[2]=c;}
+     else if(rank==3){a[0]=a[1];a[1]=a[2];a[2]=a[3];a[3]=c;}
+     else if(rank<=15){for(unsigned k=0;k<rank;++k)a[k]=a[k+1];a[rank]=c;}
      else if(rank){std::memmove(a.data(),a.data()+1,rank);a[rank]=c;}
    }else{
      c=a[rank];
      if(rank==1){a[1]=a[0];a[0]=c;}
      else if(rank==2){a[2]=a[1];a[1]=a[0];a[0]=c;}
+     else if(rank==3){a[3]=a[2];a[2]=a[1];a[1]=a[0];a[0]=c;}
+     else if(rank<=15){for(unsigned k=rank;k>0;--k)a[k]=a[k-1];a[0]=c;}
      else if(rank){std::memmove(a.data()+1,a.data(),rank);a[0]=c;}
    }
    unsigned lt=lb.get(enc,x[(2*i+1)&3],cfg.lc(rank,pl,last[c]));
    unsigned len=r12_get_len(lt,cfg.limit,suffix);
    req(len<=n-written,"r12 run cap");
    if(len==1){dst[written++]=c;}
+   else if(len<=8&&written+8<=n){u64 rep=u64(c)*0x0101010101010101ULL;std::memcpy(dst+written,&rep,8);written+=len;}
    else if(len<=8){for(unsigned k=0;k<len;++k)dst[written+k]=c;written+=len;}
    else{std::memset(dst+written,c,len);written+=len;}
    ppr=pr;pr=rrclass(rank);pl=r12_lclass(len);last[c]=u8(pl);last_rank[c]=u8(pr);
