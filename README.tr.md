@@ -10,7 +10,14 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/Beratcyln/Asym/releases/latest">
+    <img src="https://img.shields.io/badge/⬇_Son_Sürümü_İndir-v0.9.5--beta_(Windows_%7C_Linux)-0078D4?style=for-the-badge" alt="Son Sürümü İndir" />
+  </a>
+</p>
+
+<p align="center">
   <a href="README.md">English README</a> ·
+  <a href="https://github.com/Beratcyln/Asym/releases/latest"><b>İndir (Releases)</b></a> ·
   <a href="#kıyaslama-sonuçları">Kıyaslamalar</a> ·
   <a href="#masaüstü-uygulaması">Masaüstü Uygulaması</a> ·
   <a href="#şifreleme-ve-güvenlik">Güvenlik</a> ·

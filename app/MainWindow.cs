@@ -85,7 +85,7 @@ namespace AsymApp
 
         public bool InitialArchivePreloaded { get; private set; }
 
-        public MainWindow(string initialArchive = null)
+        public MainWindow(string initialArchive = null, string initialDir = null)
         {
             Width = 1160;
             Height = 720;
@@ -97,9 +97,13 @@ namespace AsymApp
             SnapsToDevicePixels = true;
             FontFamily = new FontFamily("Segoe UI");
 
-            _curDir = Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
+            _curDir = !string.IsNullOrEmpty(initialDir) && Directory.Exists(initialDir)
+                ? initialDir
+                : Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
             if (string.IsNullOrEmpty(_curDir) || !Directory.Exists(_curDir)) _curDir = @"C:\";
-            _curDir2 = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            _curDir2 = !string.IsNullOrEmpty(initialDir) && Directory.Exists(initialDir)
+                ? initialDir
+                : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
             if (string.IsNullOrEmpty(_curDir2) || !Directory.Exists(_curDir2)) _curDir2 = @"C:\";
 
             // INSTANT DOUBLE-CLICK OPEN (<1 ms in-process manifest read BEFORE painting Frame 1, skips Desktop scan!)
@@ -255,7 +259,8 @@ namespace AsymApp
             }));
             mHelp.Items.Add(MakeMi(L.T("mi_sponsor"), () =>
             {
-                try { Process.Start(new ProcessStartInfo("https://github.com/sponsors/Beratcyln") { UseShellExecute = true }); } catch { }
+                var dd = new DonateDialog(_pal) { Owner = this };
+                dd.ShowDialog();
             }));
             mHelp.Items.Add(MakeMenuSep());
             mHelp.Items.Add(MakeMi(L.T("mi_about"), () =>

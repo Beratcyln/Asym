@@ -42,6 +42,11 @@ namespace AsymApp
             }
             if (args.Contains("--dual")) AppSettings.DualPane = true;
             if (args.Contains("--single")) AppSettings.DualPane = false;
+            if (args.Contains("--clean-recent")) AppSettings.Recent.Clear();
+            string initialDir = null;
+            int dirIdx = Array.IndexOf(args, "--dir");
+            if (dirIdx >= 0 && dirIdx + 1 < args.Length && Directory.Exists(args[dirIdx + 1]))
+                initialDir = args[dirIdx + 1];
 
             var app = new Application();
             var pal = AppSettings.IsDark ? AppPalette.Dark() : AppPalette.Light();
@@ -87,7 +92,7 @@ namespace AsymApp
             else if (args.Length >= 1 && !args[0].StartsWith("--") && File.Exists(args[0]) && ArchiveBackend.IsSupportedArchive(args[0]))
                 initialArchive = args[0];
 
-            var win = new MainWindow(initialArchive);
+            var win = new MainWindow(initialArchive, initialDir);
             win.Loaded += async (s, e) =>
             {
                 try

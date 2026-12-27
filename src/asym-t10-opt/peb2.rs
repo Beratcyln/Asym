@@ -1600,8 +1600,8 @@ fn is_lz_preferred_main(slice: &[u8]) -> bool {
         return true;
     }
     // Check 16+ byte exact LZ match coverage.
-    // Default (Balanced/Fast): >24 MiB .text with >=44% cov16 (e.g. Godot IstanbulFaresi 45.9%).
-    // Max preset (ASYM_PEB2_MAX): >=8 MiB .text with >=28% cov16 (catches UE3/Epic C++ like RocketLeague/EOSSDK without slowing Office EXCEL/WWLIB).
+    // Default (Balanced/Fast): >24 MiB .text with >=44% cov16 (e.g. large Godot C++ game binary).
+    // Max preset (ASYM_PEB2_MAX): >=8 MiB .text with >=28% cov16 (catches large C++/UE game binaries without slowing Office DLLs).
     let max_mode = std::env::var_os("ASYM_PEB2_MAX").is_some();
     let min_len = if max_mode { 8 << 20 } else { 24 << 20 };
     if slice.len() < min_len {

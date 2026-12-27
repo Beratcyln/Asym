@@ -16,7 +16,14 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/Beratcyln/Asym/releases/latest">
+    <img src="https://img.shields.io/badge/⬇_Download_Latest_Release-v0.9.5--beta_(Win64_%7C_Linux)-0078D4?style=for-the-badge" alt="Download Latest Release" />
+  </a>
+</p>
+
+<p align="center">
   <a href="README.tr.md">Türkçe README</a> ·
+  <a href="https://github.com/Beratcyln/Asym/releases/latest"><b>Download (Releases)</b></a> ·
   <a href="#benchmarks">Benchmarks</a> ·
   <a href="#desktop-app">Desktop App</a> ·
   <a href="#cli-quickstart">CLI Usage</a> ·
@@ -94,15 +101,20 @@ python benchmarks/run_benchmark.py /your/folder # benchmarks your own files
 ## Desktop App
 
 <p align="center">
-  <img src="docs/screenshots/asym-main-dark.png" width="48%" alt="Asym Windows 11 Dark UI" />
-  <img src="docs/screenshots/03_dualpane_light.png" width="48%" alt="Asym Dual-Pane Light UI" />
+  <img src="docs/screenshots/01_desktop_dark.png" width="48%" alt="Asym Archiver Windows 11 Dark UI" />
+  <img src="docs/screenshots/03_dualpane_light.png" width="48%" alt="Asym Archiver Dual-Pane Light UI" />
+</p>
+<p align="center">
+  <img src="docs/screenshots/02_archive_dark.png" width="76%" alt="Asym Archiver Open Archive View" />
 </p>
 
-- **Lightweight Native Windows 11 App (`Asym.exe`, ~350 KB) + Zero-UAC Setup Installer:**
+- **Download Ready-to-Run Binaries:** Grab the 1-click **Windows Setup Wizard (`.exe`, zero-UAC)**, **Windows Portable (`.zip`)**, or **Linux x64/ARM64 (`.tar.gz`)** from the [**Releases page**](https://github.com/Beratcyln/Asym/releases/latest).
+- **Lightweight Native Windows 11 App (`Asym.exe`, ~425 KB) + Zero-UAC Setup Installer:**
   - Automatically matches your **Windows Light/Dark theme** and **System Language (English / Turkish)** on first launch.
-  - Classic WinRAR / 7-Zip file & archive manager layout with **F9 Dual-Pane**, flat dark/light context-aware right-click menus, **rubber-band marquee multi-select**, **drag-out extraction** to Desktop/Explorer, **selective extract**, and **in-place archive editing** (Add/Delete inside `.ayz` & `.zip`).
+  - Classic WinRAR / 7-Zip file & archive manager layout with **F9 Dual-Pane**, column sort arrows (`▲/▼`), flat dark/light context-aware right-click menus, **rubber-band marquee multi-select**, **drag-out extraction** to Desktop/Explorer, **selective extract**, **in-place archive editing** (Add/Delete inside `.ayz` & `.zip`), and compact **WinRAR-style mini progress window** for Explorer right-click actions.
+  - **Pro Archiver Features:** Pure-Rust **Reed-Solomon Recovery Record (`3%/5%/10%`) & Repair (`Alt+R`)**, **Self-Extracting `.exe` SFX**, **Archive Comments Panel (`Alt+M`) & Lock (`Alt+L`)**, **Batch Convert**, and **cancelable PC shutdown** after long tasks.
   - **Multi-Format:** Native `.ayz` (AES-256-GCM + split volumes `.001`), `.asyc`, `.zip`, `.tar`, `.tar.gz`/`.tgz`, `.gz` + seamless `.7z`, `.rar`, `.xz`, `.bz2`, `.cab`, `.iso` open/extract/convert.
-  - **Zero-UAC Windows Shell Integration:** 1-click right-click menu & default file associations in Settings.
+  - **Zero-UAC Windows Shell Integration:** 1-click cascading right-click submenu (`Asym Archiver ▸`) & default file associations in Setup and Settings.
 - **Linux Desktop App (`linux-app/asym_gui.py`):** Zero-dependency dark-mode GUI + `install-linux.sh` with `.desktop` launcher and `.ayz` MIME registration for **Linux x64** and **Linux ARM64**.
 
 ---

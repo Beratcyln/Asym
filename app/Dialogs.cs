@@ -360,15 +360,15 @@ namespace AsymApp
             });
 
             var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
-            var bStar = UiFactory.MakeButton(isEn ? "★ Star on GitHub" : "★ GitHub'da Yıldız Ver", pal, false, 32, 12);
+            var bFeedback = UiFactory.MakeButton(isEn ? "💬 Feedback / Issues" : "💬 Geri Bildirim", pal, false, 32, 12);
+            bFeedback.Click += (s, e) => { try { Process.Start(new ProcessStartInfo("https://github.com/Beratcyln/Asym/issues") { UseShellExecute = true }); } catch { } };
+            var bStar = UiFactory.MakeButton(isEn ? "★ Star on GitHub" : "★ GitHub'da Yıldız Ver", pal, true, 32, 14);
+            bStar.Margin = new Thickness(8, 0, 0, 0);
             bStar.Click += (s, e) => { try { Process.Start(new ProcessStartInfo("https://github.com/Beratcyln/Asym") { UseShellExecute = true }); } catch { } };
-            var bSponsor = UiFactory.MakeButton(isEn ? "♥ GitHub Sponsors" : "♥ GitHub Sponsors", pal, true, 32, 14);
-            bSponsor.Margin = new Thickness(8, 0, 0, 0);
-            bSponsor.Click += (s, e) => { try { Process.Start(new ProcessStartInfo("https://github.com/sponsors/Beratcyln") { UseShellExecute = true }); } catch { } };
             var bClose = UiFactory.MakeButton(L.T("close"), pal, false, 32, 12);
             bClose.Margin = new Thickness(8, 0, 0, 0);
             bClose.Click += (s, e) => Close();
-            row.Children.Add(bStar); row.Children.Add(bSponsor); row.Children.Add(bClose);
+            row.Children.Add(bFeedback); row.Children.Add(bStar); row.Children.Add(bClose);
             sp.Children.Add(row);
             Content = sp;
         }
