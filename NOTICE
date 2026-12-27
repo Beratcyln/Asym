@@ -1,0 +1,8 @@
+Asym Archiver
+Copyright (c) 2026 Sabit Berat Ceylan (Asym Project)
+
+This product is dual-licensed under the GNU General Public License v3.0 (GPL-3.0)
+and a Commercial License (see LICENSE and COMMERCIAL-LICENSE.md).
+
+Asym's compression engine and native SIMD core are implemented independently
+from scratch with zero third-party compression libraries.

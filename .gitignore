@@ -1,0 +1,40 @@
+# Build outputs & compiled binaries (published via GitHub Releases)
+bin/
+dist/
+checkpoints/
+work/
+tmp_*/
+*.exe
+*.dll
+*.so
+*.dylib
+*.pdb
+*.obj
+*.o
+*.a
+*.lib
+*.ayz
+*.asyc
+*.zip
+*.tar.gz
+*.7z
+*.rar
+
+# Internal legacy reference snapshots & local R&D scratch logs (kept local)
+src/asym-t9-bundle/
+src/asym-t9c/
+src/native29/*_patch.py
+bench/
+scripts/cross/
+CODEMAP.md
+LICENSING-OPTIONS.md
+docs/Asym-*.md
+
+# OS & editor artifacts
+.DS_Store
+Thumbs.db
+desktop.ini
+__pycache__/
+*.pyc
+.vscode/
+.idea/

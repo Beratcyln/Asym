@@ -1,0 +1,50 @@
+                    GNU GENERAL PUBLIC LICENSE
+                       Version 3, 29 June 2007
+
+ Copyright (C) 2007 Free Software Foundation, Inc. <https://fsf.org/>
+ Everyone is permitted to copy and distribute verbatim copies
+ of this license document, but changing it is not allowed.
+
+======================================================================
+                     ASYM DUAL-LICENSING NOTICE
+======================================================================
+
+Copyright (c) 2026 Sabit Berat Ceylan (Asym Project)
+
+Asym is dual-licensed:
+
+1. OPEN SOURCE LICENSE (GNU GPL v3.0):
+   You may use, study, modify, and redistribute Asym for free for
+   personal, academic, or open-source projects under the terms of the
+   GNU General Public License version 3 (GPL-3.0), as published by the
+   Free Software Foundation:
+   https://www.gnu.org/licenses/gpl-3.0.txt
+
+   Under GPL-3.0, if you distribute a modified version of Asym or
+   embed/link Asym's engine inside another distributed application,
+   you must make the complete corresponding source code of that
+   combined work available under the GPL-3.0 license.
+
+2. COMMERCIAL LICENSE:
+   If you wish to embed, link, or distribute Asym's compression engine
+   or source code inside proprietary / closed-source commercial software,
+   games, enterprise pipelines, or SaaS products WITHOUT disclosing
+   your proprietary source code under GPL-3.0, you must obtain a
+   Commercial License. See COMMERCIAL-LICENSE.md for details.
+
+----------------------------------------------------------------------
+Full GNU General Public License v3.0 Summary of Key Terms
+----------------------------------------------------------------------
+
+  This program is free software: you can redistribute it and/or modify
+  it under the terms of the GNU General Public License as published by
+  the Free Software Foundation, either version 3 of the License, or
+  (at your option) any later version.
+
+  This program is distributed in the hope that it will be useful,
+  but WITHOUT ANY WARRANTY; without even the implied warranty of
+  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+  GNU General Public License for more details.
+
+  You should have received a copy of the GNU General Public License
+  along with this program. If not, see <https://www.gnu.org/licenses/>.

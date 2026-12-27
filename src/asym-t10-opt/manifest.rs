@@ -1,0 +1,86 @@
+#[derive(Clone,Debug)]
+pub struct Row{pub name:String,pub size:u64,pub sha256:String,pub block:usize}
+pub fn quote(s:&str)->String{
+ let mut q=String::from("\"");
+ for ch in s.encode_utf16(){
+  match ch{34=>q.push_str("\\\""),92=>q.push_str("\\\\"),32..=126=>q.push(char::from_u32(ch as u32).unwrap()),_=>q.push_str(&format!("\\u{ch:04x}"))}
+ }q.push('"');q
+}
+pub fn serialize(rows:&[Row])->String{
+ let items:Vec<String>=rows.iter().map(|r|format!("{{\"name\":{},\"size\":{},\"sha256\":{},\"block\":{}}}",quote(&r.name),r.size,quote(&r.sha256),r.block)).collect();
+ format!("[{}]",items.join(","))
+}
+struct J<'a>{d:&'a[u8],p:usize}
+impl<'a> J<'a>{
+ fn ws(&mut self){while self.p<self.d.len()&&matches!(self.d[self.p],b' '|b'\t'|b'\r'|b'\n'){self.p+=1}}
+ fn eat(&mut self,x:u8)->bool{self.ws();if self.d.get(self.p)==Some(&x){self.p+=1;true}else{false}}
+ fn need(&mut self,x:u8)->Result<(),String>{if self.eat(x){Ok(())}else{Err(format!("manifest syntax at {}",self.p))}}
+ fn string(&mut self)->Result<String,String>{
+  self.need(b'"')?;let mut out=String::new();
+  loop{
+   let b=*self.d.get(self.p).ok_or("truncated JSON string")?;self.p+=1;
+   match b{
+    b'"'=>return Ok(out),
+    0..=31=>return Err("control in JSON string".into()),
+    b'\\'=>{
+     let c=*self.d.get(self.p).ok_or("truncated JSON escape")?;self.p+=1;
+     match c{b'"'=>out.push('"'),b'\\'=>out.push('\\'),b'/'=>out.push('/'),b'b'=>out.push('\x08'),b'f'=>out.push('\x0c'),b'r'=>out.push('\r'),b'n'=>out.push('\n'),b't'=>out.push('\t'),b'u'=>{
+      let a=self.hex()?;let cp=if (0xd800..=0xdbff).contains(&a){
+       if self.d.get(self.p..self.p+2)!=Some(b"\\u"){return Err("missing low surrogate".into())}self.p+=2;
+       let b=self.hex()?;if !(0xdc00..=0xdfff).contains(&b){return Err("invalid surrogate".into())}0x10000+((a-0xd800)<<10)+(b-0xdc00)
+      }else{a};out.push(char::from_u32(cp).ok_or("invalid Unicode scalar")?)
+     },_=>return Err("unknown JSON escape".into())}
+    },
+    32..=127=>out.push(b as char),
+    _=>{let n=if b&0xe0==0xc0{2}else if b&0xf0==0xe0{3}else if b&0xf8==0xf0{4}else{return Err("bad UTF-8".into())};
+     let last=self.p+n-1;let v=self.d.get(self.p-1..last).ok_or("truncated UTF-8")?;out.push_str(std::str::from_utf8(v).map_err(|_|"bad UTF-8")?);self.p=last;
+    }
+   }
+  }
+ }
+ fn hex(&mut self)->Result<u32,String>{let b=self.d.get(self.p..self.p+4).ok_or("truncated Unicode escape")?;self.p+=4;let s=std::str::from_utf8(b).map_err(|_|"invalid Unicode escape")?;u32::from_str_radix(s,16).map_err(|_|"invalid Unicode escape".into())}
+ fn num(&mut self)->Result<u64,String>{self.ws();let p=self.p;while self.d.get(self.p).is_some_and(u8::is_ascii_digit){self.p+=1}let b=&self.d[p..self.p];if b.is_empty()||(b.len()>1&&b[0]==b'0'){return Err("bad integer".into())}
+  std::str::from_utf8(b).unwrap().parse().map_err(|_|"integer overflow".into())}
+ fn row(&mut self)->Result<Row,String>{
+  self.need(b'{')?;let(mut name,mut size,mut sha,mut block)=(None,None,None,None);
+  loop{
+   let k=self.string()?;self.need(b':')?;
+   match k.as_str(){"name" if name.is_none()=>name=Some(self.string()?),"size" if size.is_none()=>size=Some(self.num()?),"sha256" if sha.is_none()=>sha=Some(self.string()?),"block" if block.is_none()=>block=Some(self.num()?),_=>return Err("duplicate or unknown manifest key".into())}
+   if self.eat(b'}'){break}self.need(b',')?;
+  }
+  Ok(Row{name:name.ok_or("missing name")?,size:size.ok_or("missing size")?,sha256:sha.ok_or("missing SHA")?,block:usize::try_from(block.ok_or("missing block")?).map_err(|_|"block overflow")?})
+ }
+}
+pub fn parse(d:&[u8])->Result<Vec<Row>,String>{let mut j=J{d,p:0};j.need(b'[')?;let mut rows=Vec::new();loop{
+ if rows.len()>=500000{return Err("manifest row cap".into())}
+ rows.push(j.row()?);if j.eat(b']'){break}j.need(b',')?;
+ }j.ws();if j.p!=d.len(){return Err("trailing manifest bytes".into())}Ok(rows)}
+
+// Asym26 compact manifest: explicit bounded unsigned LEB128 and 32-byte SHA256.
+// Prefix lengths refer to prior UTF-8 bytes; assembled names must still be valid UTF-8.
+fn put_var(mut v:u64,b:&mut Vec<u8>){while v>=128{b.push((v as u8)|128);v>>=7}b.push(v as u8)}
+fn get_var(b:&[u8],p:&mut usize)->Result<u64,String>{let mut v=0u64;for i in 0..10{let x=*b.get(*p).ok_or("truncated manifest integer")?;*p+=1;if i==9&&x>1{return Err("manifest integer overflow".into())}v|=((x&127)as u64)<<(i*7);if x<128{if i>0&&x==0{return Err("noncanonical manifest integer".into())}return Ok(v)}}Err("manifest integer overflow".into())}
+pub fn compact(rows:&[Row])->Result<Vec<u8>,String>{
+ let mut out=b"AMF1".to_vec();put_var(rows.len()as u64,&mut out);let mut prev:&[u8]=&[];
+ for r in rows{let name=r.name.as_bytes();let pre=prev.iter().zip(name).take_while(|(a,b)|a==b).count();
+  put_var(pre as u64,&mut out);put_var((name.len()-pre)as u64,&mut out);out.extend_from_slice(&name[pre..]);put_var(r.size,&mut out);
+  if !r.block.is_power_of_two()||r.sha256.len()!=64{return Err("compact manifest row".into())}
+  out.push(r.block.trailing_zeros()as u8);for i in 0..32{out.push(u8::from_str_radix(&r.sha256[i*2..i*2+2],16).map_err(|_|"manifest SHA")?)}prev=name;
+ }Ok(out)
+}
+pub fn parse_compact(b:&[u8])->Result<Vec<Row>,String>{
+ if !b.starts_with(b"AMF1"){return Err("compact manifest magic".into())}
+ let mut p=4;let n=get_var(b,&mut p)?;if n==0||n>500000{return Err("manifest row cap".into())}
+ let mut rows=Vec::with_capacity(n as usize);let mut prev=Vec::<u8>::new();
+ for _ in 0..n{
+  let pre=get_var(b,&mut p)?;let suffix=get_var(b,&mut p)?;if pre>prev.len()as u64||suffix>65535||pre+suffix>65535{return Err("compact name geometry".into())}
+  let end=p.checked_add(suffix as usize).ok_or("compact name overflow")?;let tail=b.get(p..end).ok_or("compact name truncated")?;p=end;prev.truncate(pre as usize);prev.extend_from_slice(tail);
+  let name=String::from_utf8(prev.clone()).map_err(|_|"compact name UTF8")?;let size=get_var(b,&mut p)?;
+  let bits=*b.get(p).ok_or("compact block truncated")?;p+=1;if !(18..=24).contains(&bits){return Err("compact block size".into())}
+  let q=b.get(p..p+32).ok_or("compact SHA truncated")?;p+=32;let mut sha256=String::with_capacity(64);
+  const HEX:&[u8]=b"0123456789abcdef";for &x in q{sha256.push(HEX[(x>>4)as usize]as char);sha256.push(HEX[(x&15)as usize]as char)}
+  rows.push(Row{name,size,sha256,block:1usize<<bits});
+ }if p!=b.len(){return Err("trailing compact manifest".into())}Ok(rows)
+}
+#[cfg(test)]mod compact_tests{use super::*;#[test]fn compact_roundtrip(){let rows=vec![Row{name:"a/ışık".into(),size:1234567,sha256:"01".repeat(32),block:1<<20},Row{name:"a/ışıl".into(),size:0,sha256:"ab".repeat(32),block:16<<20}];let encoded=compact(&rows).unwrap();let result=parse_compact(&encoded).unwrap();assert_eq!(serialize(&rows),serialize(&result));for i in 0..encoded.len(){assert!(parse_compact(&encoded[..i]).is_err())}let mut bad=encoded;bad.push(0);assert!(parse_compact(&bad).is_err());}}
+

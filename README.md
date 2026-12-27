@@ -1,0 +1,152 @@
+<p align="center">
+  <img src="app/assets/asym-icon-256.png" width="104" alt="Asym Archiver Logo" />
+</p>
+
+<h1 align="center">Asym Archiver</h1>
+
+<p align="center">
+  <b>Independent, 100% lossless compression engine (<code>.ayz</code>) &amp; modern multi-format desktop archiver — built from scratch with zero third-party compression libraries.</b>
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/version-v0.9.1--beta-0078D4?style=flat-square" alt="Version" />
+  <img src="https://img.shields.io/badge/license-GPL--3.0%20%2B%20Commercial-2ea44f?style=flat-square" alt="License" />
+  <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20ARM64%20%7C%20macOS-555555?style=flat-square" alt="Platforms" />
+  <img src="https://img.shields.io/badge/compression%20deps-ZERO-blueviolet?style=flat-square" alt="Zero Dependencies" />
+</p>
+
+<p align="center">
+  <a href="README.tr.md">Türkçe README</a> ·
+  <a href="#benchmarks">Benchmarks</a> ·
+  <a href="#desktop-app">Desktop App</a> ·
+  <a href="#cli-quickstart">CLI Usage</a> ·
+  <a href="#security--encryption">Security</a> ·
+  <a href="COMMERCIAL-LICENSE.md">Commercial License</a>
+</p>
+
+---
+
+## Why Asym?
+
+- **7-Zip Ultra** achieves strong ratios, but packs slowly and demands **2.5 GB+ RAM** (crashing on low-memory systems).
+- **RAR Max** is fast, but produces **10–15% larger** archives and is closed-source.
+- **Asym** combines an original Rust + C++17 SIMD (`AVX2`/`SSE2` & `ARM64 NEON`) compression engine with a sleek, ultra-lightweight native desktop app:
+  - **Smaller than 7-Zip Ultra** on real-world mixed workloads, executables, scientific/3D data, PDFs, and fonts
+  - **3–4× faster packing** than 7-Zip Ultra (matching RAR Max speed)
+  - **Near-RAR decompression speed** with automatic **low-RAM protection**
+  - **Zero third-party compression libraries** (no LZMA SDK, no Zstd, no Zlib bindings in the core)
+
+> **Status (`v0.9.1-beta`):** Active development. The `.ayz` format is modular and versioned so future core upgrades preserve backward compatibility with older `.ayz` and `.asyc` archives.
+
+---
+
+## Benchmarks
+
+All results verified with **100% per-file SHA-256** under identical CPU thread budgets.
+
+### 1. Real-World 10-Format Mixed Corpus (`243.77 MB`, 515 files)
+
+| Threads | Engine | Archive MB | Pack (s) | Open (s) | vs 7-Zip Ultra |
+|---|---|---:|---:|---:|---|
+| **4C** | **Asym Balanced** | **55.89** | **11.61** | **1.52** | **-4.25 MB · 3.0× faster pack · 1.4× faster open** |
+| **4C** | **Asym Max** | **55.11** | 30.56 | 1.65 | **-5.03 MB** |
+| 4C | 7-Zip Ultra | 60.14 | 35.19 | 2.14 | baseline |
+| 4C | RAR Max | 62.63 | 10.38 | 0.87 | +2.49 MB |
+| **8C** | **Asym Balanced** | **55.92** | **9.08** | **1.19** | **-4.22 MB · 3.8× faster pack · 1.8× faster open** |
+| **8C** | **Asym Max** | **55.11** | 22.65 | 1.28 | **-5.03 MB · 1.5× faster pack** |
+| 8C | 7-Zip Ultra | 60.14 | 34.62 | 2.12 | baseline |
+| 8C | RAR Max | 62.66 | 7.49 | 0.87 | +2.52 MB |
+
+### 2. Combined ~1 GB Multi-Domain Archive (`965.16 MB`, 1,001 files, 12 formats, 4C)
+
+| Engine | Archive MB | Pack (s) | Open (s) |
+|---|---:|---:|---:|
+| **Asym Balanced** | **269.07** | **69.29** | **9.45** |
+| **Asym Max** | **262.61** | **92.11** | 11.29 |
+| 7-Zip Ultra | 274.19 | 209.20 | ~10.0 |
+| RAR Max | 322.79 | 88.97 | — |
+
+### 3. Specialist Formats (Float64 `.npy`, 3D Mesh, GPU `.dds`, 24-bit WAV, `.jsonl` — `26.5 MB`, 4C)
+
+| Engine | Archive MB | Pack (s) | Open (s) |
+|---|---:|---:|---:|
+| **Asym Balanced** | **7.143** | **0.57** | **0.16** |
+| **Asym Max** | **6.545** | **1.72** | **0.32** |
+| 7-Zip Ultra | 9.153 | 3.86 | 0.37 |
+| RAR Max | 6.618 | 0.91 | 0.19 |
+
+### 4. OS-Enforced Low-RAM Stress Test (Windows Job Object `JobMemoryLimit`)
+
+| Workload | OS RAM Cap | Asym Result | 7-Zip Ultra Result |
+|---|---:|---|---|
+| `243.8 MB` mixed corpus | **768 MB** | **PASS** (peak `490.2 MB` pack / `221.6 MB` open, 100% SHA-256) | **OOM CRASH** in `0.05 s` (requested `2,478 MB`) |
+| `383.0 MB` single `msedge.dll` | **1536 MB** | **PASS** (peak `1,404 MB` pack / `865.2 MB` open, 100% SHA-256) | **OOM CRASH** |
+
+### Reproduce on Your Own Machine
+
+```bash
+python benchmarks/run_benchmark.py              # runs on deterministic 25 MB corpus
+python benchmarks/run_benchmark.py /your/folder # benchmarks your own files
+```
+
+---
+
+## Desktop App
+
+<p align="center">
+  <img src="docs/screenshots/asym-main-dark.png" width="48%" alt="Asym Windows 11 Dark UI" />
+  <img src="docs/screenshots/03_dualpane_light.png" width="48%" alt="Asym Dual-Pane Light UI" />
+</p>
+
+- **Lightweight Native Windows 11 App (`Asym.exe`, ~350 KB) + Zero-UAC Setup Installer:**
+  - Automatically matches your **Windows Light/Dark theme** and **System Language (English / Turkish)** on first launch.
+  - Classic WinRAR / 7-Zip file & archive manager layout with **F9 Dual-Pane**, flat dark/light context-aware right-click menus, **rubber-band marquee multi-select**, **drag-out extraction** to Desktop/Explorer, **selective extract**, and **in-place archive editing** (Add/Delete inside `.ayz` & `.zip`).
+  - **Multi-Format:** Native `.ayz` (AES-256-GCM + split volumes `.001`), `.asyc`, `.zip`, `.tar`, `.tar.gz`/`.tgz`, `.gz` + seamless `.7z`, `.rar`, `.xz`, `.bz2`, `.cab`, `.iso` open/extract/convert.
+  - **Zero-UAC Windows Shell Integration:** 1-click right-click menu & default file associations in Settings.
+- **Linux Desktop App (`linux-app/asym_gui.py`):** Zero-dependency dark-mode GUI + `install-linux.sh` with `.desktop` launcher and `.ayz` MIME registration for **Linux x64** and **Linux ARM64**.
+
+---
+
+## CLI Quickstart
+
+```bash
+# Pack files/folders (fast, balanced, or max)
+asym-cli pack archive.ayz MyFolder --preset balanced --threads 4
+
+# Pack with AES-256-GCM password encryption (encrypts filenames & contents)
+asym-cli pack secret.ayz MyFolder --preset balanced --password "MyStrongPassword"
+
+# Unpack with full SHA-256 verification
+asym-cli unpack archive.ayz OutputFolder --threads 4
+
+# List contents (human or JSON) & verify integrity
+asym-cli list archive.ayz --json
+asym-cli test archive.ayz
+
+# Extract a single member cleanly
+asym-cli extract-file archive.ayz "path/inside/file.txt" restored.txt
+
+# Enforce a strict memory budget (MB)
+asym-cli pack archive.ayz HugeFolder --preset balanced --mem-limit 1024
+```
+
+---
+
+## Security & Encryption
+
+- **Authenticated Encryption (`ASYE1`):** Password-protected `.ayz` archives wrap the entire stream (including filenames & directory structure) in **AES-256-GCM** (4 MiB streaming chunks, per-chunk nonces, AAD order/finality binding, 200,000-iteration **PBKDF2-HMAC-SHA256**). Cross-verified bit-for-bit between Windows CNG hardware AES-NI and portable pure-Rust Linux/ARM64 crypto.
+- **Hardened Against Malicious Archives:** Verified against 39/39 edge-case, security, and fuzz tests — including 4.5 GiB files, 407-char Windows paths, empty directories, Zip-Slip traversal, Windows reserved names (`CON`, `NUL`, `COM¹`, `LPT²`), OOM header bombs (rejected in `0.01 s`), and 120+ randomized corruptions with **0 panics and 0 false accepts**.
+
+---
+
+## Building from Source
+
+See [docs/LINUX_PORT_GUIDE.md](docs/LINUX_PORT_GUIDE.md) and [.github/workflows/ci-build.yml](.github/workflows/ci-build.yml) for exact single-command builds on Windows (x64/ARM64), Linux (x64/ARM64), and macOS (Apple Silicon).
+
+---
+
+## License
+
+**Asym** is dual-licensed:
+- **Open Source (`GNU GPL v3.0`)** — Free for personal, academic, and GPL-3.0-compatible open-source use. See [LICENSE](LICENSE).
+- **Commercial License** — Required for embedding Asym's engine inside closed-source commercial software, games, or enterprise products. See [COMMERCIAL-LICENSE.md](COMMERCIAL-LICENSE.md).

@@ -1,0 +1,117 @@
+name: Build & Test Multi-Platform
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-windows-x64:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build native29.dll (x86-64-v3)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path bin -Force | Out-Null
+          g++ -O3 -std=c++17 -march=x86-64-v3 -shared -s src/native29/native29.cpp -o bin/native29.dll -static-libgcc -static-libstdc++
+      - name: Run Rust crypto & ELF unit tests
+        shell: pwsh
+        run: |
+          rustc --edition 2021 --test -C codegen-units=8 src/asym-t10-opt/main.rs -o asym_tests.exe
+          ./asym_tests.exe windows_cng_matches_portable_aes_gcm_and_pbkdf2
+          ./asym_tests.exe elf_route::tests
+      - name: Build asym-cli.exe (Win64 x86-64-v3)
+        shell: pwsh
+        run: |
+          rustc --edition 2021 -C opt-level=3 -C lto=thin -C codegen-units=8 -C strip=symbols -C target-cpu=x86-64-v3 -o bin/asym-cli.exe src/asym-t10-opt/main.rs
+      - name: Build Asym.exe Desktop App & Setup EXE
+        shell: pwsh
+        run: |
+          powershell -ExecutionPolicy Bypass -File app/build-gui.ps1
+          New-Item -ItemType Directory -Path dist/Asym-Win64 -Force | Out-Null
+          Copy-Item app/Asym.exe, bin/asym-cli.exe, bin/native29.dll, LICENSE, COMMERCIAL-LICENSE.md, README.md dist/Asym-Win64/
+      - name: Smoke Test Pack/Test/Unpack
+        shell: pwsh
+        run: |
+          ./bin/asym-cli.exe pack smoke.ayz README.md LICENSE --preset balanced
+          ./bin/asym-cli.exe test smoke.ayz
+          ./bin/asym-cli.exe unpack smoke.ayz smoke_out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Asym-Windows-x64
+          path: dist/Asym-Win64/
+
+  build-windows-arm64:
+    runs-on: windows-11-arm
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build native29-win-arm64.dll (NEON) & asym-cli-win-arm64.exe
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path bin -Force | Out-Null
+          cl /O2 /std:c++17 /LD /EHsc src/native29/native29.cpp /Fe:bin/native29-win-arm64.dll
+          rustc --edition 2021 -C opt-level=3 -C codegen-units=8 -C strip=symbols -o bin/asym-cli-win-arm64.exe src/asym-t10-opt/main.rs
+          ./bin/asym-cli-win-arm64.exe pack smoke.ayz README.md --preset balanced
+          ./bin/asym-cli-win-arm64.exe test smoke.ayz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Asym-Windows-ARM64
+          path: |
+            bin/asym-cli-win-arm64.exe
+            bin/native29-win-arm64.dll
+
+  build-linux:
+    strategy:
+      matrix:
+        include:
+          - runner: ubuntu-latest
+            arch: x64
+            cxx_flags: -march=x86-64-v3
+            rust_flags: -C target-cpu=x86-64-v3
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+            cxx_flags: ""
+            rust_flags: ""
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build libnative29 & asym-cli (Linux ${{ matrix.arch }})
+        run: |
+          mkdir -p bin
+          g++ -O3 -std=c++17 ${{ matrix.cxx_flags }} -fPIC -shared -s src/native29/native29.cpp -o bin/libnative29-linux-${{ matrix.arch }}.so
+          rustc --edition 2021 -C opt-level=3 -C codegen-units=8 -C strip=symbols ${{ matrix.rust_flags }} -o bin/asym-cli-linux-${{ matrix.arch }} src/asym-t10-opt/main.rs
+      - name: Smoke Test (Pack + AES-256 Encrypt + Test + Unpack)
+        run: |
+          ./bin/asym-cli-linux-${{ matrix.arch }} pack smoke.ayz README.md LICENSE --preset balanced
+          ./bin/asym-cli-linux-${{ matrix.arch }} test smoke.ayz
+          ./bin/asym-cli-linux-${{ matrix.arch }} pack enc.ayz README.md --preset fast --password "ci-test-pw"
+          ./bin/asym-cli-linux-${{ matrix.arch }} test enc.ayz --password "ci-test-pw"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Asym-Linux-${{ matrix.arch }}
+          path: |
+            bin/asym-cli-linux-${{ matrix.arch }}
+            bin/libnative29-linux-${{ matrix.arch }}.so
+            linux-app/
+
+  build-macos-arm64:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build libnative29.so & asym-cli (macOS Apple Silicon NEON)
+        run: |
+          mkdir -p bin
+          clang++ -O3 -std=c++17 -fPIC -shared src/native29/native29.cpp -o bin/libnative29.so
+          rustc --edition 2021 -C opt-level=3 -C codegen-units=8 -C strip=symbols -o bin/asym-cli-macos-arm64 src/asym-t10-opt/main.rs
+          ./bin/asym-cli-macos-arm64 pack smoke.ayz README.md --preset balanced
+          ./bin/asym-cli-macos-arm64 test smoke.ayz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Asym-macOS-ARM64
+          path: |
+            bin/asym-cli-macos-arm64
+            bin/libnative29.so
