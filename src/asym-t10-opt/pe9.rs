@@ -146,6 +146,7 @@ fn inplace(data:&[u8],inverse:bool,variant:u8)->Option<Vec<u8>>{
  }
  if count>=16{Some(out)}else{None}
 }
+#[allow(dead_code)]
 pub fn encode_inplace(data:&[u8],variant:u8)->Option<Vec<u8>>{
  if data.len()+12>CAP||variant&!5!=0{return None}
  let b=inplace(data,false,variant)?;let mut out=b"PEI1".to_vec();out.push(variant);out.extend_from_slice(&[0;3]);add32(&mut out,data.len())?;out.extend_from_slice(&b);Some(out)

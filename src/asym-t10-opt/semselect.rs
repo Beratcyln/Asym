@@ -109,6 +109,7 @@ pub fn evidence(d:&[u8])->Option<Evidence>{
 }
 /// Policy2 conservative selection. Structure thresholds, not proof of
 /// compressed-size dominance; ambiguous layouts retain existing comparison.
+#[allow(dead_code)]
 pub fn recommend(d:&[u8])->Choice{
  let Some(e)=evidence(d)else{return Choice::Compare};recommend_evidence(&e)
 }

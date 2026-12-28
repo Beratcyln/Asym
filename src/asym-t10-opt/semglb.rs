@@ -44,11 +44,6 @@ impl G{fn len(self)->Option<usize>{self.count.checked_mul(self.w)?.checked_mul(s
 #[derive(Clone,Copy)]
 enum Seg{Geometry(usize),Texture(usize)}
 fn idx(w:usize,b:usize)->usize{match w{1=>b,2=>1+b,4=>3+b,_=>unreachable!()}}
-const fn crctab()->[[u32;256];8]{
- let mut t=[[0u32;256];8];let mut i=0;while i<256{let mut v=i as u32;let mut k=0;while k<8{v=(v>>1)^if v&1!=0{0xedb88320}else{0};k+=1;}t[0][i]=v;i+=1;}
- let mut k=1;while k<8{i=0;while i<256{let v=t[k-1][i];t[k][i]=(v>>8)^t[0][(v&255)as usize];i+=1;}k+=1;}t
-}
-static CRC:[[u32;256];8]=crctab();
 fn crc(d:&[u8])->u32{crate::match9::crc(d)}
 fn be32(d:&[u8],p:usize)->Option<usize>{Some(u32::from_be_bytes(d.get(p..p.checked_add(4)?)?.try_into().ok()?) as usize)}
 fn image_ok(d:&[u8],kind:u8)->bool{

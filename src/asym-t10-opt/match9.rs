@@ -259,6 +259,7 @@ impl HistoryIndex{
  pub fn new_with_epoch(epoch_bytes:usize)->Self{Self{short:Arc::new(vec![[0;2];DICT_SHORT]),long:Arc::new(vec![[0;2];DICT_LONG]),end:0,tail:Vec::new(),pending:Vec::new(),pending_bytes:0,epoch:epoch_bytes.clamp(1<<20,16<<20),projected:false}}
  pub fn new_projected()->Self{let mut x=Self::new_with_epoch(EPOCH_DEFAULT);x.projected=true;x}
  pub fn snapshot(&self)->HistorySnapshot{HistorySnapshot{short:self.short.clone(),long:self.long.clone(),end:self.end,pending:self.pending.clone(),projected:self.projected}}
+ #[allow(dead_code)]
  pub fn position(&self)->u64{self.end}
  /// Base consolidation only at epoch boundaries. Existing snapshots keep
  /// the old base and logs, immutable; no mutable data shared with workers.
@@ -306,6 +307,7 @@ impl HistoryIndex{
  }
 }
 impl HistorySnapshot{
+ #[allow(dead_code)]
  pub fn position(&self)->u64{self.end}
  /// Pre-seed worker local tables from pending logs, then normal current
  /// inserts overwrite these newest contributions. Base fill supplies older
@@ -343,6 +345,7 @@ impl HistorySnapshot{
 /// Q5 fixed-point bit costs for independent gap/length/distance byte streams.
 /// Adaptive histograms represent emitted controls, not raw input. Smoothing
 /// and floor avoid overcommitting to tiny/early observed distributions.
+#[allow(dead_code)]
 struct BitCost{prefix:Vec<u32>,counts:[[u32;256];3],tot:[u32;3],price:[[u16;256];3],literal:[u16;256],events:usize,mode:u8,refresh_rate:usize}
 impl BitCost{
  fn new(d:&[u8],qbits:usize,mode:u8)->Self{Self::new_priced(d,qbits,mode,None)}
@@ -678,14 +681,14 @@ impl<'a> Finder<'a>{
   }
   if cur_best<128{
    let s=memo.short as usize&self.sm;
-   for &x in &self.short[s]{if x!=0{cur_best=check_cand(x as usize-1,out);}}
+   for &x in &self.short[s]{if x!=0{let _=check_cand(x as usize-1,out);}}
    if p+8<=nlim{
     let l=((memo.long>>8)as usize)&self.lm;
-    for &x in &self.long[l]{if x!=0{cur_best=check_cand(x as usize-1,out);}}
+    for &x in &self.long[l]{if x!=0{let _=check_cand(x as usize-1,out);}}
     if let Some(a)=self.deep.as_ref(){
      if !matches!(self.deep_kind,1|3|4)||p+16<=nlim&&anchor16(self.deep_kind,memo.long){
       let k=(if matches!(self.deep_kind,1|3|4){memo.deep}else{memo.long} as usize)&(a.len()-1);
-      for &x in &a[k]{if x!=0{cur_best=check_cand(x as usize-1,out);}}
+      for &x in &a[k]{if x!=0{let _=check_cand(x as usize-1,out);}}
      }
     }
    }
@@ -935,23 +938,28 @@ fn match_streams_priced(data:&[u8],history:&[u8],stride:usize,index:Option<&Hist
 
 /// Self-contained own LZ + byte rANS encoder, no external codec required.
 /// Returns None if no useful matches or complete frame is not smaller.
+#[allow(dead_code)]
 pub fn encode(data:&[u8],history:&[u8])->Option<Vec<u8>>{encode_with(data,history,|_|None)}
 /// Optional caller-owned residual compression. Callback output is stored only
 /// if actually smaller than both raw and internal rANS. No stock codec used here.
+#[allow(dead_code)]
 pub fn encode_with<F>(data:&[u8],history:&[u8],residual:F)->Option<Vec<u8>>
 where F:FnMut(&[u8])->Option<Vec<u8>>{
  encode_with_stride(data,history,HISTORY_STRIDE,residual)
 }
 /// Optional explicit long-history stride for measured ratio/speed ablations.
 /// Short history <=1MiB and recent short-key table retain dense indexing.
+#[allow(dead_code)]
 pub fn encode_with_stride<F>(data:&[u8],history:&[u8],stride:usize,residual:F)->Option<Vec<u8>>
 where F:FnMut(&[u8])->Option<Vec<u8>>{
  if !matches!(stride,1|2|4|8|16){return None}
  let s=match_streams(data,history,stride)?;frame(data,s,residual)
 }
 /// Full-native residual using immutable producer snapshot. History must be exact raw tail.
+#[allow(dead_code)]
 pub fn encode_with_index<F>(data:&[u8],history:&[u8],index:&HistorySnapshot,residual:F)->Option<Vec<u8>>
 where F:FnMut(&[u8])->Option<Vec<u8>>{let s=match_streams_index(data,history,HISTORY_STRIDE,Some(index))?;frame(data,s,residual)}
+#[allow(dead_code)]
 fn frame<F>(data:&[u8],s:Streams,mut residual:F)->Option<Vec<u8>> where F:FnMut(&[u8])->Option<Vec<u8>>{let mut out=vec![0u8;HEADER];out[..4].copy_from_slice(b"LZM9");out[4]=1;out[6]=if s.near3{3}else{(MIN_MATCH-s.min_match)as u8};
  let mut flags=0u8;
  for (i,raw) in s.data.iter().enumerate(){
@@ -1015,6 +1023,7 @@ where F:FnMut(&[u8])->Option<Vec<u8>>{
  frame_limited(data,s,limit,policy,residual)
 }
 /// Same policy3 residual selection, using immutable history snapshot.
+#[allow(dead_code)]
 pub fn encode_with_index_limit<F>(data:&[u8],history:&[u8],index:&HistorySnapshot,best_len:usize,residual:F)->Option<Vec<u8>>
 where F:FnMut(&[u8])->Option<Vec<u8>>{
  let limit=best_len.min(data.len());if limit<=HEADER{return None}
@@ -1314,6 +1323,7 @@ pub fn finish_prepared(mut prep:PreparedMatch,history:&[u8])->R<Vec<u8>>{
  Ok(out)
 }
 /// Self-contained decode (raw/internal-rANS kinds).
+#[allow(dead_code)]
 pub fn decode(encoded:&[u8],expected:usize,history:&[u8])->R<Vec<u8>>{decode_with(encoded,expected,history,|_,_|Err("LZM9 native residual unavailable".into()))}
 /// Decode an optional native residual stream through the supplied callback.
 /// Returns exact expected bytes or error; no partial output is published.
@@ -1446,6 +1456,7 @@ pub fn encode_pe_patch<F>(data:&[u8],limit:usize,cost_mode:u8,context:u8,min_pre
 /// Persistent-finder chained encoder for an independent PEB2 group (<= 64 MiB).
 /// Reuses short/long/deep/near3/hash-chain tables across chained blocks inside the group
 /// with ZERO cross-block re-hashing, while keeping 100% standard LZM9+RLC1+JAR1 wire format!
+#[allow(dead_code)]
 pub fn encode_group_chain<F>(group:&[u8],block_size:usize,hc_depth:usize,ctx:u8,residual:F)->Vec<(usize,Option<Vec<u8>>)>
 where F:Fn(&[u8])->Option<Vec<u8>>+Sync{
  encode_group_chain_dp(group,block_size,hc_depth,ctx,false,residual)

@@ -617,7 +617,7 @@ pub fn set_archive_meta(archive_path: &Path, new_comment: Option<&str>, set_lock
         return Err("Archive is locked (read-only) and cannot be modified.".into());
     }
     let data = io(fs::read(archive_path))?;
-    let mut end_pos = find_recovery_offset(&data).unwrap_or(data.len());
+    let end_pos = find_recovery_offset(&data).unwrap_or(data.len());
     let (core_len, cur_comment, cur_locked) = match read_meta_end(&data[..end_pos]) {
         Some(v) => v,
         None => (end_pos, String::new(), false),

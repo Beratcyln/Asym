@@ -70,7 +70,7 @@ pub fn inverse(z:&[u8],expected:usize)->Option<Vec<u8>>{
  let mut out=vec![0u8;expected];let mut tail=z.get(HDR..)?;out[..go].copy_from_slice(take(&mut tail,go)?);out[ge..].copy_from_slice(take(&mut tail,expected-ge)?);
  if mode>=4{loca_delta(&mut out,true)?;}let f=parse(&out)?;if f.glyph.unwrap_or((0,0))!=(go,gl)||gl==0&&(mode==1||f.planes.is_empty()){return None}
  let mut lanes:[&[u8];6]=[&[];6];for j in 0..6{lanes[j]=take(&mut tail,u32l(z,16+j*4)?)?;}if !tail.is_empty(){return None}
- let mut header_raw=Vec::new();if mode==5{header_raw=lanes[0].to_vec();if header_raw.len()%2!=0{return None}plane(&mut header_raw,true);lanes[0]=&header_raw;}let mut coord:[[&[u8];3];2]=[[&[];3];2];if mode>=3&&gl!=0{let counts=coord_totals(&f,lanes[0],lanes[2])?;for axis in 0..2{for j in 0..3{coord[axis][j]=take(&mut lanes[3+axis],counts[axis][j])?;}if !lanes[3+axis].is_empty(){return None}}}
+ let mut header_raw;if mode==5{header_raw=lanes[0].to_vec();if header_raw.len()%2!=0{return None}plane(&mut header_raw,true);lanes[0]=&header_raw;}let mut coord:[[&[u8];3];2]=[[&[];3];2];if mode>=3&&gl!=0{let counts=coord_totals(&f,lanes[0],lanes[2])?;for axis in 0..2{for j in 0..3{coord[axis][j]=take(&mut lanes[3+axis],counts[axis][j])?;}if !lanes[3+axis].is_empty(){return None}}}
  if gl!=0{let g=&mut out[go..ge];for w in f.loca.windows(2){let b=&mut g[w[0]..w[1]];if b.is_empty(){continue}let mut pos=0;transfer(&mut lanes[0],b,&mut pos,10)?;let nc=u16b(b,0)?as u16 as i16;
   if nc<0{let n=b.len().checked_sub(pos)?;transfer(&mut lanes[5],b,&mut pos,n)?;continue}
   transfer(&mut lanes[0],b,&mut pos,nc as usize*2+2)?;let il=u16b(b,pos-2)?;let points=if nc==0{0}else{u16b(b,pos-4)?+1};transfer(&mut lanes[1],b,&mut pos,il)?;

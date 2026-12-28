@@ -84,6 +84,7 @@ fn length_index(d:&[u8])->LengthMap{
  map
 }
 #[derive(Clone,Copy,PartialEq,Eq)]struct Span{start:usize,end:usize}
+#[allow(dead_code)]
 fn plan(d:&[u8])->Option<Vec<Span>>{plan_lim(d,CAP,8192)}
 fn plan_lim(d:&[u8],max_file:usize,max_spans:usize)->Option<Vec<Span>>{
  if d.len()<4096||d.len()>max_file||!d.starts_with(b"%PDF-")||!d.iter().rev().skip_while(|&&b|ws(b)).take(5).copied().eq(b"%%EOF".iter().rev().copied()){return None}

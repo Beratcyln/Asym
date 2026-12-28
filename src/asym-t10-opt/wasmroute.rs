@@ -162,7 +162,7 @@ pub fn pack_wasm(
 }
 
 enum ReadyW {
-    Raw(usize),
+    Raw,
     Bytes(Vec<u8>),
     Prepared(match9::PreparedMatch),
 }
@@ -251,7 +251,7 @@ pub fn unpack_wasm(b: &[u8], expected: usize, workers: usize, lean: &Codec) -> R
                     let res: R<ReadyW> = match m {
                         0 => {
                             if comp.len() == rl {
-                                Ok(ReadyW::Raw(idx))
+                                Ok(ReadyW::Raw)
                             } else {
                                 Err("WSM1 raw len".into())
                             }
@@ -291,7 +291,7 @@ pub fn unpack_wasm(b: &[u8], expected: usize, workers: usize, lean: &Codec) -> R
     for (idx, &(lid, _, _, _, comp)) in flat.iter().enumerate() {
         let item = ready[idx].lock().unwrap().take().ok_or("WSM1 missing blk")?;
         match item {
-            ReadyW::Raw(_) => decoded[lid].extend_from_slice(comp),
+            ReadyW::Raw => decoded[lid].extend_from_slice(comp),
             ReadyW::Bytes(v) => decoded[lid].extend_from_slice(&v),
             ReadyW::Prepared(pm) => {
                 let dec = match9::finish_prepared(pm, &decoded[lid])?;

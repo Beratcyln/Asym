@@ -24,42 +24,74 @@ impl<'a> Bits<'a>{
  fn bounded(d:&'a[u8],lim:usize)->Option<Self>{(lim<=d.len()*8).then_some(Self{d,p:0,lim})}
  #[inline(always)]fn peek(&self,n:usize)->u32{debug_assert!(n<=16);let i=self.p/8;let x=if let Some(q)=self.d.get(i..i+3){u32::from_le_bytes([q[0],q[1],q[2],0])}else{(*self.d.get(i).unwrap_or(&0)as u32)|(*self.d.get(i+1).unwrap_or(&0)as u32)<<8};(x>>(self.p%8))&((1<<n)-1)}
  #[inline(always)]fn take(&mut self,n:usize)->Option<u32>{if n==0{return Some(0)}if n>16||self.p.checked_add(n)?>self.lim{return None}let v=self.peek(n);self.p+=n;Some(v)}
- fn tail_ok(&self)->bool{let n=self.lim-self.p;n<8&&self.peek(n)==0}
+}
+// Fast 64-bit buffered bit reader for hot Deflate extra-bit channels.
+struct FastBits<'a>{d:&'a[u8],pos:usize,buf:u64,bits:usize}
+impl<'a> FastBits<'a>{
+ #[inline]fn full(d:&'a[u8])->Self{Self{d,pos:0,buf:0,bits:0}}
+ #[inline(always)]fn take(&mut self,n:usize)->Option<u32>{
+  if n==0{return Some(0)}
+  if self.bits<n{
+   if self.pos+4<=self.d.len(){
+    let v=u32::from_le_bytes([self.d[self.pos],self.d[self.pos+1],self.d[self.pos+2],self.d[self.pos+3]]);
+    self.buf|=(v as u64)<<self.bits;
+    self.pos+=4;
+    self.bits+=32;
+   }else{
+    while self.bits<n&&self.pos<self.d.len(){
+     self.buf|=(self.d[self.pos] as u64)<<self.bits;
+     self.pos+=1;
+     self.bits+=8;
+    }
+    if self.bits<n{return None}
+   }
+  }
+  let v=(self.buf as u32)&((1u32<<n)-1);
+  self.buf>>=n;
+  self.bits-=n;
+  Some(v)
+ }
+ #[inline]fn tail_ok(&self)->bool{
+  let rem_bytes=self.d.len()-self.pos;
+  rem_bytes==0&&self.bits<8&&self.buf==0
+ }
 }
 // Fast exact writer: accumulate at most 47 bits, flush four bytes in one
 // bounds check. Final byte and nonzero padding retain original bit order.
 #[derive(Default)]struct Writer{d:Vec<u8>,acc:u64,n:usize}
 impl Writer{
+ fn with_capacity(cap:usize)->Self{Self{d:Vec::with_capacity(cap.saturating_add(16)),acc:0,n:0}}
  #[inline(always)]fn add(&mut self,v:u32,n:usize){debug_assert!(n<=16&&v<(1<<n));self.acc|=(v as u64)<<self.n;self.n+=n;if self.n>=32{self.d.extend_from_slice(&(self.acc as u32).to_le_bytes());self.acc>>=32;self.n-=32}}
  fn flush_bytes(&mut self){while self.n>=8{self.d.push(self.acc as u8);self.acc>>=8;self.n-=8;}}
  fn finish(mut self)->Vec<u8>{if self.n>0{self.d.extend_from_slice(&self.acc.to_le_bytes()[..self.n.div_ceil(8)])}self.d}
 }
-struct Huff{table:Vec<u16>,code:Vec<u32>,max:usize}
+struct Huff{table:Vec<u16>,code:[u32;288],len:usize,max:usize}
 impl Huff{
  fn from(lens:&[u8],reader:bool)->Option<Self>{
+  if lens.len()>288{return None}
   let max=*lens.iter().max()? as usize;if max==0||max>15{return None}
   let mut cnt=[0u32;16];for &l in lens{if l>15{return None}if l>0{cnt[l as usize]+=1}}
   let mut next=[0u32;16];let mut c=0;for l in 1..=max{c=(c+cnt[l-1])<<1;if c+cnt[l]>1<<l{return None}next[l]=c;}
-  let mut table=if reader{vec![0u16;1<<max]}else{Vec::new()};let mut code=vec![0u32;lens.len()];
+  let mut table=if reader{vec![0u16;1<<max]}else{Vec::new()};let mut code=[0u32;288];
   for (sym,&l) in lens.iter().enumerate(){if l==0{continue}let p=l as usize;let k=next[p]as u16;next[p]+=1;let rev=k.reverse_bits()>>(16-p);code[sym]=(p as u32)<<16|rev as u32;
    if reader{let mut i=rev as usize;while i<table.len(){table[i]=((p as u16)<<10)|sym as u16;i+=1<<p;}}}
-  Some(Self{table,code,max})
+  Some(Self{table,code,len:lens.len(),max})
  }
  fn read(&self,b:&mut Bits<'_>)->Option<usize>{let v=*self.table.get(b.peek(self.max)as usize)?;let l=(v>>10)as usize;if l==0{return None}b.take(l)?;Some((v&1023)as usize)}
- #[inline(always)]fn write(&self,w:&mut Writer,sym:usize)->Option<()>{let c=*self.code.get(sym)?;let n=(c>>16)as usize;if n==0{return None}w.add(c&65535,n);Some(())}
+ #[inline(always)]fn write(&self,w:&mut Writer,sym:usize)->Option<()>{if sym>=self.len{return None}let c=self.code[sym];let n=(c>>16)as usize;if n==0{return None}w.add(c&65535,n);Some(())}
 }
 fn header(b:&mut Bits<'_>,reader:bool)->Option<(bool,Huff,Option<Huff>)>{
  let last=b.take(1)?!=0;let kind=b.take(2)?;
- if kind==1 {let lens:Vec<u8>=(0..288).map(|i|if i<144{8}else if i<256{9}else if i<280{7}else{8}).collect();
+ if kind==1 {let mut lens=[8u8;288];for i in 144..256{lens[i]=9}for i in 256..280{lens[i]=7}
   return Some((last,Huff::from(&lens,reader)?,Huff::from(&[5;32],reader)))}
  if kind!=2{return None} // stored blocks conservatively fall back
- let hlit=b.take(5)? as usize+257;let hdist=b.take(5)? as usize+1;let hclen=b.take(4)? as usize+4;if hlit>286{return None}
+ let hlit=b.take(5)? as usize+257;let hdist=b.take(5)? as usize+1;let hclen=b.take(4)? as usize+4;if hlit>286||hdist>32{return None}
  let mut cl=[0u8;19];let order=[16,17,18,0,8,7,9,6,10,5,11,4,12,3,13,2,14,1,15];
  for i in 0..hclen{cl[order[i]]=b.take(3)? as u8;}
- let h=Huff::from(&cl,true)?;let mut ls=Vec::<u8>::with_capacity(hlit+hdist);
- while ls.len()<hlit+hdist{let x=h.read(b)?;let (v,n)=match x{0..=15=>(x as u8,1),16=>(*ls.last()?,3+b.take(2)? as usize),17=>(0,3+b.take(3)? as usize),18=>(0,11+b.take(7)? as usize),_=>return None};
-  if n>hlit+hdist-ls.len(){return None}ls.resize(ls.len()+n,v);
- }if ls[256]==0{return None}let lit=Huff::from(&ls[..hlit],reader)?;let dist=Huff::from(&ls[hlit..],reader);Some((last,lit,dist))
+ let h=Huff::from(&cl,true)?;let mut ls=[0u8;320];let mut lsn=0usize;let need=hlit+hdist;
+ while lsn<need{let x=h.read(b)?;let (v,n)=match x{0..=15=>(x as u8,1),16=>{if lsn==0{return None}(ls[lsn-1],3+b.take(2)? as usize)},17=>(0,3+b.take(3)? as usize),18=>(0,11+b.take(7)? as usize),_=>return None};
+  if n>need-lsn{return None}ls[lsn..lsn+n].fill(v);lsn+=n;
+ }if ls[256]==0{return None}let lit=Huff::from(&ls[..hlit],reader)?;let dist=Huff::from(&ls[hlit..need],reader);Some((last,lit,dist))
 }
 fn copy_bits(d:&[u8],start:usize,end:usize,out:&mut Vec<u8>)->Option<()>{let mut r=Bits{d,p:start,lim:end};let mut w=Writer::default();while r.p<end{let n=(end-r.p).min(8);w.add(r.take(n)?,n)}out.extend_from_slice(&w.finish());Some(())}
 fn separate(d:&[u8])->Option<(Vec<u8>,Vec<u8>)>{
@@ -160,8 +192,9 @@ fn getbyte(d:&[u8],p:&mut usize)->Option<u8>{let b=*d.get(*p)?;*p+=1;Some(b)}
 pub(crate) fn raw_deflate_untoken(s:&[&[u8];N],expected:usize)->Option<(Vec<u8>,usize)>{raw_deflate_untoken_lim(s,expected,PIX_CAP)}
 pub(crate) fn raw_deflate_untoken_lim(s:&[&[u8];N],expected:usize,pix_cap:usize)->Option<(Vec<u8>,usize)>{
  if s[1].len()!=8{return None}
- let mut w=Writer::default();let mut hp=0;let(mut lp,mut gp,mut cp,mut dp)=(0usize,0usize,0usize,0usize);
- let mut lex=Bits::full(&s[7]);let mut dex=Bits::full(&s[8]);let mut out_raw=0usize;let mut blocks=0;
+ let mut w=Writer::with_capacity(expected);let mut hp=0;let(mut lp,mut gp,mut cp,mut dp)=(0usize,0usize,0usize,0usize);
+ let mut lex=FastBits::full(&s[7]);let mut dex=FastBits::full(&s[8]);let mut out_raw=0usize;let mut blocks=0;
+ let s3=s[3];let s4=s[4];let s5=s[5];let s6=s[6];
  loop{
   blocks+=1;if blocks>262144{return None}let bits=readvar(&s[2],&mut hp)?;
   if bits==0{
@@ -173,7 +206,7 @@ pub(crate) fn raw_deflate_untoken_lim(s:&[&[u8];N],expected:usize,pix_cap:usize)
    w.add(slen as u32 & 255,8);w.add((slen as u32 >> 8) & 255,8);
    let nslen=(!slen as u32)&0xffff;
    w.add(nslen & 255,8);w.add((nslen >> 8) & 255,8);
-   let end=lp.checked_add(slen)?;let raw_blk=s[3].get(lp..end)?;lp=end;
+   let end=lp.checked_add(slen)?;let raw_blk=s3.get(lp..end)?;lp=end;
    w.flush_bytes();
    w.d.extend_from_slice(raw_blk);
    out_raw=out_raw.checked_add(slen)?;if out_raw>pix_cap||w.d.len()>expected{return None}
@@ -183,15 +216,38 @@ pub(crate) fn raw_deflate_untoken_lim(s:&[&[u8];N],expected:usize,pix_cap:usize)
   if bits<3||bits>4096{return None}let len=bits.div_ceil(8);let h=s[2].get(hp..hp.checked_add(len)?)?;hp+=len;
   let mut hr=Bits::bounded(h,bits)?;let(last,lit,dist)=header(&mut hr,false)?;if hr.p!=bits{return None}
   hr.p=0;while hr.p<bits{let n=(bits-hr.p).min(8);w.add(hr.take(n)?,n)}
+  let lit_codes=&lit.code;
+  let dist_h=dist.as_ref();
   loop{
-   let gap=readvar(&s[4],&mut gp)?;let end=lp.checked_add(gap)?;let l=s[3].get(lp..end)?;for &b in l{lit.write(&mut w,b as usize)?}lp=end;out_raw=out_raw.checked_add(gap)?;
-   let token=getbyte(&s[5],&mut cp)? as usize;if token==255{lit.write(&mut w,256)?;break}if token>=29{return None}
-   lit.write(&mut w,257+token)?;let a=lex.take(LE[token])?;w.add(a,LE[token]);let di=getbyte(&s[6],&mut dp)?as usize;if di>=30{return None}
-   dist.as_ref()?.write(&mut w,di)?;let b=dex.take(DE[di])?;w.add(b,DE[di]);if DB[di]+b as usize>out_raw{return None}
-   out_raw=out_raw.checked_add(LB[token]+a as usize)?;if out_raw>pix_cap||w.d.len()>expected{return None}
+   let gap=if let Some(&b0)=s4.get(gp){if b0<128{gp+=1;b0 as usize}else{readvar(s4,&mut gp)?}}else{return None};
+   let end=lp.checked_add(gap)?;let l=s3.get(lp..end)?;
+   if !l.is_empty(){
+    let mut acc=w.acc;let mut wn=w.n;
+    for &b in l{
+     let c=lit_codes[b as usize];
+     let cn=(c>>16)as usize;
+     if cn==0{return None}
+     acc|=((c&65535)as u64)<<wn;
+     wn+=cn;
+     if wn>=32{
+      w.d.extend_from_slice(&(acc as u32).to_le_bytes());
+      acc>>=32;wn-=32;
+     }
+    }
+    w.acc=acc;w.n=wn;
+   }
+   lp=end;out_raw=out_raw.checked_add(gap)?;
+   let token=*s5.get(cp)? as usize;cp+=1;if token==255{lit.write(&mut w,256)?;break}if token>=29{return None}
+   let lc=lit_codes[257+token];let ln=(lc>>16)as usize;if ln==0{return None}w.add(lc&65535,ln);
+   let le_n=LE[token];let a=if le_n!=0{let a=lex.take(le_n)?;w.add(a,le_n);a as usize}else{0};
+   let di=*s6.get(dp)? as usize;dp+=1;if di>=30{return None}
+   let dc=dist_h?.code[di];let dn=(dc>>16)as usize;if dn==0{return None}w.add(dc&65535,dn);
+   let de_n=DE[di];let b=if de_n!=0{let b=dex.take(de_n)?;w.add(b,de_n);b as usize}else{0};
+   if DB[di]+b>out_raw{return None}
+   out_raw=out_raw.checked_add(LB[token]+a)?;if out_raw>pix_cap||w.d.len()>expected{return None}
   }if last{break}
  }
- if hp!=s[2].len()||lp!=s[3].len()||gp!=s[4].len()||cp!=s[5].len()||dp!=s[6].len()||!lex.tail_ok()||!dex.tail_ok(){return None}
+ if hp!=s[2].len()||lp!=s3.len()||gp!=s4.len()||cp!=s5.len()||dp!=s6.len()||!lex.tail_ok()||!dex.tail_ok(){return None}
  let n=s[1][6]as usize;let v=s[1][7]as u32;if n>7||v>=1<<n{return None}w.add(v,n);if w.n%8!=0{return None}
  Some((w.finish(),out_raw))
 }

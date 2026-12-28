@@ -24,6 +24,7 @@ use super::{R,NLANE,CAP,p32,le32};
   _=>4
  }
 }
+#[cfg(test)]
 #[inline]fn lane_index(i:usize,k:usize,n:usize,w:usize)->usize{
  if k<w{i*w+k}else{k*n+i}
 }

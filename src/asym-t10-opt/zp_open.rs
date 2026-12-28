@@ -301,6 +301,7 @@ const NIL:u16=u16::MAX;
  if p+4<=d.len(){u32::from_le_bytes(d[p..p+4].try_into().unwrap())&0x00ff_ffff}
  else{(d[p]as u32)|((d[p+1]as u32)<<8)|((d[p+2]as u32)<<16)}
 }
+#[allow(dead_code)]
 #[inline(always)]fn word4(d:&[u8],p:usize)->u32{u32::from_le_bytes(d[p..p+4].try_into().unwrap())}
 
 struct Cand{a:[(usize,usize);11],n:usize}
@@ -576,7 +577,7 @@ fn zp2_decode_lanes_workers(lanes:[&[u8];8],lens:[usize;8],workers_hint:Option<u
 }
 
 fn pksc_merge_from_checked(mut f:impl std::io::Read+std::io::Seek,size:u64,scene:&[u8],out:&Path,expected_sha:Option<&str>)->Result<(),String>{
- use std::io::{Read,Seek,SeekFrom,BufWriter};use std::collections::HashMap;
+ use std::io::{Read,SeekFrom,BufWriter};use std::collections::HashMap;
  fn u32r(r:&mut impl Read)->Result<u32,String>{let mut b=[0;4];r.read_exact(&mut b).map_err(|e|e.to_string())?;Ok(u32::from_le_bytes(b))}
  fn u64r(r:&mut impl Read)->Result<u64,String>{let mut b=[0;8];r.read_exact(&mut b).map_err(|e|e.to_string())?;Ok(u64::from_le_bytes(b))}
  fn write_and_hash(w:&mut impl Write,h:&mut Option<crate::sha::Sha>,b:&[u8])->Result<(),String>{
@@ -661,6 +662,7 @@ pub(crate) fn decode_pck_captured(data:[Vec<u8>;10],out:&Path)->Result<(),String
  pksc_merge_from_checked(std::io::Cursor::new(base.as_slice()),base.len()as u64,&scene,out,None)
 }
 
+#[allow(dead_code)]
 pub(crate) fn decode_pck_captured_shards(data:[Vec<u8>;10],numeric_shards:Vec<Vec<u8>>,out:&Path)->Result<(),String>{
  decode_pck_captured_shards_checked(data,numeric_shards,out,None,None)
 }

@@ -82,6 +82,7 @@ impl<'a> TexIndex<'a>{
   }None
  }
  /// Test/telemetry: number of bounded signature positions retained.
+ #[allow(dead_code)]
  pub fn candidate_count(&self)->usize{self.entries.len()}
 }
 #[cfg(test)]mod tests{

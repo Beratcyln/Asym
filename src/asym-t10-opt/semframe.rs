@@ -33,11 +33,6 @@ const MAX_CHANNELS:usize=128;
 const HEAD:usize=36;
 const DESC:usize=12;
 const CHUNK:usize=1<<20;
-const fn crc_tables()->[[u32;256];8]{
- let mut t=[[0;256];8];let mut i=0;while i<256{let mut v=i as u32;let mut j=0;while j<8{v=(v>>1)^if v&1!=0{0xedb88320}else{0};j+=1}t[0][i]=v;i+=1}
- let mut k=1;while k<8{i=0;while i<256{let v=t[k-1][i];t[k][i]=(v>>8)^t[0][(v&255)as usize];i+=1}k+=1}t
-}
-static CRC:[[u32;256];8]=crc_tables();
 fn crc(d:&[u8])->u32{crate::match9::crc(d)}
 fn u32at(b:&[u8],p:usize)->R<usize>{Ok(u32::from_le_bytes(b.get(p..p.checked_add(4).ok_or("SGF1 integer overflow")?).ok_or("SGF1 truncated integer")?.try_into().unwrap())as usize)}
 fn put32(b:&mut Vec<u8>,x:usize){b.extend_from_slice(&(x as u32).to_le_bytes())}
@@ -58,7 +53,6 @@ fn finish_plain<F:FnMut(&[u8])->Option<Vec<u8>>>(d:&[u8],kind:u8,base:u8,native:
   if worthwhile{if let Some(v)=native(d){if !v.is_empty()&&v.len()<best.data.len(){best=Stored{mode:2,data:v}}}}
  }best
 }
-fn chunked<F:FnMut(&[u8])->Option<Vec<u8>>>(d:&[u8],base:u8,native:&mut F)->Stored{chunked_prepared(d,base,native,None)}
 fn chunked_prepared<F:FnMut(&[u8])->Option<Vec<u8>>>(d:&[u8],base:u8,native:&mut F,prepared:Option<Vec<Option<Vec<u8>>>>)->Stored{
  let count=d.len().div_ceil(CHUNK);let mut out=Vec::new();put32(&mut out,count);
  let mut prepared=prepared.map(|v|v.into_iter());
@@ -106,6 +100,7 @@ pub fn encode<F:FnMut(&[u8])->Option<Vec<u8>>>(d:&[u8],h:&[u8],policy:u8,native:
  if !(1..=12).contains(&policy)||d.len()<64||d.len()>CAP{return None}
  let prepared=semglb::prepare(d)?;encode_impl(d,h,policy,prepared,None,native)
 }
+#[allow(dead_code)]
 pub fn encode_parallel<F:FnMut(&[u8])->Option<Vec<u8>>>(d:&[u8],h:&[u8],policy:u8,slot:&FilePermit<'_>,native:F)->Option<Vec<u8>>{
  if !(1..=12).contains(&policy)||d.len()<64||d.len()>CAP{return None}
  let prepared=semglb::prepare(d)?;encode_impl(d,h,policy,prepared,Some(slot),native)

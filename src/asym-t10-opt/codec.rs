@@ -68,7 +68,7 @@ impl Codec {
  pub fn pack_bwt(&self,d:&[u8])->Result<Vec<u8>,String>{self.encode(d,2,0)}
  pub fn pack_r12(&self,d:&[u8])->Result<Vec<u8>,String>{
   if let Some(f)=self.r12{
-   let mut out=vec![0;d.len()+24];let n=unsafe{f(d.as_ptr(),d.len(),out.as_mut_ptr(),out.len(),5,1)};
+   let mut out=vec![0;d.len()+24];let n=unsafe{f(d.as_ptr(),d.len(),out.as_mut_ptr(),out.len(),5,0)};
    if n>=24&&n as usize<=out.len(){out.truncate(n as usize);return Ok(out);}
   }
   self.encode(d,2,0)

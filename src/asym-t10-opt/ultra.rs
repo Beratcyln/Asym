@@ -5,12 +5,6 @@
 const MAX_DATA:usize=16<<20;
 const SCALE:u32=12;const TOT:usize=1<<SCALE;const RANS_L:u32=1<<23;
 type R<T>=Result<T,String>;
-const fn crc_tables()->[[u32;256];8]{
- let mut t=[[0;256];8];let mut i=0;
- while i<256{let mut v=i as u32;let mut j=0;while j<8{v=(v>>1)^if v&1!=0{0xedb88320}else{0};j+=1}t[0][i]=v;i+=1}
- let mut k=1;while k<8{i=0;while i<256{let v=t[k-1][i];t[k][i]=(v>>8)^t[0][(v&255)as usize];i+=1}k+=1}t
-}
-static CRC:[[u32;256];8]=crc_tables();
 fn crc(d:&[u8])->u32{crate::match9::crc(d)}
 fn put32(out:&mut Vec<u8>,v:usize){out.extend_from_slice(&(v as u32).to_le_bytes())}
 fn read32(d:&[u8],p:usize)->R<usize>{let b=d.get(p..p+4).ok_or("LZM9 truncated integer")?;Ok(u32::from_le_bytes(b.try_into().unwrap())as usize)}
@@ -401,6 +395,7 @@ pub fn encode_mode(data:&[u8],mode:u8)->Option<Vec<u8>>{
  put32(&mut out,crc(data)as usize);put32(&mut out,0);out.push(flags);out.extend_from_slice(&[predictor,0,0]);debug_assert_eq!(out.len(),HDR);
  out.extend_from_slice(ac);out.extend_from_slice(bc);let check=crc(&out[HDR..]);out[32..36].copy_from_slice(&check.to_le_bytes());Some(out)
 }
+#[allow(dead_code)]
 pub fn encode(data:&[u8])->Option<Vec<u8>>{encode_mode(data,2)}
 fn unpack_chan(d:&[u8],raw:usize,encoded:bool)->R<std::borrow::Cow<'_,[u8]>>{
  if encoded{if raw==0||d.len()>=raw{return Err("ULZ entropy length".into())}if d.first()!=Some(&0){return Err("ULZ entropy mode".into())}rans_decode(d,raw).map(std::borrow::Cow::Owned)}
@@ -432,12 +427,12 @@ pub fn decode(d:&[u8],expected:usize)->R<Vec<u8>>{
   let [a,b,c]=unpack_split(&d[HDR..HDR+cs],count,cr)?;(a,b,c)
  }else{(unpack_chan(&d[HDR..HDR+cs],cr,d[36]&1!=0)?,std::borrow::Cow::Borrowed(&[][..]),std::borrow::Cow::Borrowed(&[][..]))};
  let (mut l,res)=if predictor!=0{unpack_lit(&d[HDR+cs..],lr,&d[..4]==b"ULZ4")?}else{(unpack_literal_source(&d[HDR+cs..],lr,d[36]&2!=0,&d[..4]==b"ULZ4")?,std::borrow::Cow::Borrowed(&[][..]))};
- let mut out=Vec::with_capacity(expected);let(mut cp,mut lp,mut last,mut ep,mut dp,mut rp)=(0usize,0usize,0usize,0usize,0usize,0usize);let mut recent=[0usize;4];
+ let mut out=Vec::with_capacity(expected);let(mut cp,mut last,mut ep,mut dp,mut rp)=(0usize,0usize,0usize,0usize,0usize);let mut recent=[0usize;4];
  for _ in 0..count{
   let token=*c.get(cp).ok_or("ULZ token")?;cp+=1;
   let mut gap=(token>>4)as usize;let mut len=(token&15)as usize;
-  if gap==15{gap=gap.checked_add((if modern{getvar(&extra,&mut ep)?}else{getvar(&c,&mut cp)?})).ok_or("ULZ gap overflow")?}
-  if len==15{len=len.checked_add((if modern{getvar(&extra,&mut ep)?}else{getvar(&c,&mut cp)?})).ok_or("ULZ length overflow")?}
+  if gap==15{gap=gap.checked_add(if modern{getvar(&extra,&mut ep)?}else{getvar(&c,&mut cp)?}).ok_or("ULZ gap overflow")?}
+  if len==15{len=len.checked_add(if modern{getvar(&extra,&mut ep)?}else{getvar(&c,&mut cp)?}).ok_or("ULZ length overflow")?}
   len=len.checked_add(4).ok_or("ULZ length overflow")?;
   let dist=if modern{let code=getvar(&distances,&mut dp)?;let v=if code<4{recent[code]}else{let v=code-3;if recent.contains(&v){return Err("ULZ2 noncanonical distance".into())}v};if v==0{return Err("ULZ2 zero distance".into())}remember4(&mut recent,v);v}
   else{let code=getvar(&c,&mut cp)?;let v=if code==0{last}else{if code==last{return Err("ULZ noncanonical distance".into())}code};last=v;v};

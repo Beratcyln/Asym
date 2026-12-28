@@ -1,3 +1,4 @@
+#![allow(dead_code)]
 use std::{fs,io::Write,time::Instant,sync::OnceLock,collections::HashMap};
 type R<T>=Result<T,&'static str>;
 #[inline]fn word<const W:usize>(d:&[u8],p:usize)->u64{match W{2=>u16::from_le_bytes(d[p..p+2].try_into().unwrap())as u64,4=>u32::from_le_bytes(d[p..p+4].try_into().unwrap())as u64,_=>u64::from_le_bytes(d[p..p+8].try_into().unwrap())}}

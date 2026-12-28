@@ -7,12 +7,6 @@ const CAP:usize=16<<20;
 const RAW_CAP:usize=64<<20;
 const CHANNELS:usize=18;
 const HDR:usize=20+CHANNELS*9;
-const fn crc_tables()->[[u32;256];8]{
- let mut t=[[0;256];8];let mut i=0;
- while i<256{let mut v=i as u32;let mut j=0;while j<8{v=(v>>1)^if v&1!=0{0xedb88320}else{0};j+=1}t[0][i]=v;i+=1}
- let mut k=1;while k<8{i=0;while i<256{let v=t[k-1][i];t[k][i]=(v>>8)^t[0][(v&255)as usize];i+=1}k+=1}t
-}
-static CRC:[[u32;256];8]=crc_tables();
 pub(crate) fn crc(d:&[u8])->u32{crate::match9::crc(d)}
 fn be16(d:&[u8],p:usize)->Option<usize>{Some(u16::from_be_bytes(d.get(p..p.checked_add(2)?)?.try_into().ok()?)as usize)}
 fn le32(d:&[u8],p:usize)->Option<usize>{Some(u32::from_le_bytes(d.get(p..p.checked_add(4)?)?.try_into().ok()?)as usize)}
@@ -24,7 +18,6 @@ const fn reciprocals()->[u64;TOT+1]{let mut a=[0;TOT+1];let mut f=1;while f<=TOT
 static RECIP:[u64;TOT+1]=reciprocals();
 #[inline]fn exact_div(x:u32,f:u32)->u32{let q=((x as u64*RECIP[f as usize])>>32)as u32;q+((x-q*f>=f)as u32)}
 
-fn put32(out:&mut Vec<u8>,v:usize){out.extend_from_slice(&(v as u32).to_le_bytes())}
 fn read32(d:&[u8],p:usize)->R<usize>{let b=d.get(p..p+4).ok_or("LZM9 truncated integer")?;Ok(u32::from_le_bytes(b.try_into().unwrap())as usize)}
 fn var(out:&mut Vec<u8>,mut v:usize){while v>=128{out.push((v as u8)|128);v>>=7}out.push(v as u8)}
 fn varlen(v:usize)->usize{(usize::BITS as usize-v.leading_zeros()as usize).max(1).div_ceil(7)}

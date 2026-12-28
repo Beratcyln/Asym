@@ -1873,7 +1873,7 @@ pub fn pack_bytes_to_apeb2(
 }
 
 enum ReadyBlk {
-    Raw(usize),
+    Raw,
     Bytes(Vec<u8>),
     Prepared(match9::PreparedMatch),
 }
@@ -1913,7 +1913,7 @@ fn decode_groups_parallel(groups: &[ParsedGroup<'_>], workers: usize, lean: &Cod
                     let item = match blk.mode {
                         0 => {
                             if blk.comp.len() != blk.raw_len { return Err("APEB2 raw block len".into()); }
-                            ReadyBlk::Raw(fi)
+                            ReadyBlk::Raw
                         }
                         1 => {
                             if g.blocks.len() == 1 {
@@ -1944,7 +1944,7 @@ fn decode_groups_parallel(groups: &[ParsedGroup<'_>], workers: usize, lean: &Cod
     let mut ready_taken: Vec<Option<ReadyBlk>> = ready.into_iter().map(|m| m.into_inner().unwrap()).collect();
 
     if multi_ids.len() >= 2 && workers > 1 {
-        let mut results: Vec<std::sync::Mutex<Option<Vec<u8>>>> = (0..groups.len()).map(|_| std::sync::Mutex::new(None)).collect();
+        let results: Vec<std::sync::Mutex<Option<Vec<u8>>>> = (0..groups.len()).map(|_| std::sync::Mutex::new(None)).collect();
         let mut group_items: Vec<Vec<ReadyBlk>> = Vec::with_capacity(groups.len());
         for (gi, g) in groups.iter().enumerate() {
             let base = group_offsets[gi];
@@ -1997,7 +1997,7 @@ fn decode_groups_parallel(groups: &[ParsedGroup<'_>], workers: usize, lean: &Cod
 fn assemble_group(g: &ParsedGroup<'_>, mut items: Vec<ReadyBlk>) -> R<Vec<u8>> {
     if g.blocks.len() == 1 {
         let gbuf = match items.pop().ok_or("APEB2 missing blk")? {
-            ReadyBlk::Raw(_) => g.blocks[0].comp.to_vec(),
+            ReadyBlk::Raw => g.blocks[0].comp.to_vec(),
             ReadyBlk::Bytes(b) => b,
             ReadyBlk::Prepared(pm) => match9::finish_prepared(pm, &[])?,
         };
@@ -2007,7 +2007,7 @@ fn assemble_group(g: &ParsedGroup<'_>, mut items: Vec<ReadyBlk>) -> R<Vec<u8>> {
     let mut gbuf = Vec::with_capacity(g.raw_len);
     for (bi, item) in items.into_iter().enumerate() {
         match item {
-            ReadyBlk::Raw(_) => gbuf.extend_from_slice(g.blocks[bi].comp),
+            ReadyBlk::Raw => gbuf.extend_from_slice(g.blocks[bi].comp),
             ReadyBlk::Bytes(b) => gbuf.extend_from_slice(&b),
             ReadyBlk::Prepared(pm) => {
                 let dec = match9::finish_prepared(pm, &gbuf)?;

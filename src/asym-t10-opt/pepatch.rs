@@ -53,12 +53,12 @@ fn extend(d:&[u8],p:usize,dist:usize,exact:usize,gap:usize,recent:&[usize;4],mod
   for k in 1..=max_bridge{if eq8(d,p+end+k,q+end+k){bridge=k;break}}
   if bridge==0&&refined&&end+16<=cap&&sparse16(d,p+end,q+end){bridge=16}
   if bridge==0{break}
-  let old_n=n;let old_cost=patch_bytes;let old_off=last_off;
+  let old_n=n;
   for k in end..end+bridge{let xor=d[p+k]^d[q+k];if xor!=0{
    if n==MAX_PATCH{break}changes[n]=Change{at:k as u16,delta:xor};n+=1;
    patch_bytes+=varlen(last_off.map_or(k+1,|x|k-x))+1;last_off=Some(k);
   }}
-  if n==old_n||n>MAX_PATCH||n-old_n<(0..bridge).filter(|&k|d[p+end+k]!=d[q+end+k]).count(){n=old_n;patch_bytes=old_cost;last_off=old_off;break}
+  if n==old_n||n>MAX_PATCH||n-old_n<(0..bridge).filter(|&k|d[p+end+k]!=d[q+end+k]).count(){break}
   let start=end+bridge;let matched=common(&d[p+start..p+cap],&d[q+start..q+cap]);if matched<8&&!refined{break}end=start+matched;
   // Bound patch density and stop if the candidate no longer looks sparse.
   if n*DENSITY>end{break}

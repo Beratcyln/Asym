@@ -97,6 +97,7 @@ pub fn train_dense(groups:&[&[u8]],cap:usize,density:usize,max_span:usize)->(Vec
 
 // One-pass content sampling: retain the first verified candidate, extend
 // as soon as another group contains it, no Bloom pass or second full scan.
+#[allow(dead_code)]
 pub fn train_onepass(groups:&[&[u8]],cap:usize,density:usize,max_span:usize)->(Vec<u8>,Vec<usize>){train_onepass_fast(groups,cap,density,max_span,1)}
 pub fn train_onepass_fast(groups:&[&[u8]],cap:usize,density:usize,max_span:usize,workers:usize)->(Vec<u8>,Vec<usize>){
  if std::env::var_os("ASYM_T5_SORTED").is_some(){return train_sorted(groups,cap,density,max_span,workers)}

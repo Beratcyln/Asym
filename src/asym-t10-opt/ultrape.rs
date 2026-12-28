@@ -254,10 +254,12 @@ fn inplace_mode(data:&[u8],inverse:bool,variant:u8,select:u8)->Option<Vec<u8>>{
  let pe=Pe::parse(data)?;let mut out=data.to_vec();apply_branches(&mut out,&pe,inverse,variant,select,false)?;Some(out)
 }
 fn inplace(data:&[u8],inverse:bool,variant:u8)->Option<Vec<u8>>{inplace_mode(data,inverse,variant,0)}
+#[allow(dead_code)]
 pub fn encode_inplace(data:&[u8],variant:u8)->Option<Vec<u8>>{
  if data.len()+12>CAP||variant&!5!=0{return None}
  let b=inplace(data,false,variant)?;let mut out=b"PEI1".to_vec();out.push(variant);out.extend_from_slice(&[0;3]);add32(&mut out,data.len())?;out.extend_from_slice(&b);Some(out)
 }
+#[allow(dead_code)]
 pub fn encode(data:&[u8])->Option<Vec<u8>>{
  let pe=Pe::parse(data)?;
  let tables=md_tables(data,&pe)?;encode_preparsed(data,&pe,&tables,15)

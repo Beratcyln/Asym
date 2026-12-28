@@ -203,7 +203,7 @@ pub fn pack_sdb1(
 }
 
 enum ReadyS {
-    Raw(usize),
+    Raw,
     Bytes(Vec<u8>),
     Prepared(match9::PreparedMatch),
 }
@@ -268,7 +268,7 @@ pub fn unpack_sdb1(b: &[u8], expected: usize, workers: usize, lean: &Codec) -> R
                     let res: R<ReadyS> = match m {
                         0 => {
                             if comp.len() == rl {
-                                Ok(ReadyS::Raw(idx))
+                                Ok(ReadyS::Raw)
                             } else {
                                 Err("SDB1 raw len".into())
                             }
@@ -314,7 +314,7 @@ pub fn unpack_sdb1(b: &[u8], expected: usize, workers: usize, lean: &Codec) -> R
             group_start = out.len();
         }
         match item {
-            ReadyS::Raw(_) => out.extend_from_slice(comp),
+            ReadyS::Raw => out.extend_from_slice(comp),
             ReadyS::Bytes(v) => out.extend_from_slice(&v),
             ReadyS::Prepared(pm) => {
                 let dec = match9::finish_prepared(pm, &out[group_start..])?;

@@ -21,6 +21,7 @@ fn rv(d:&[u8],p:&mut usize)->Option<usize>{let mut n=0usize;for i in 0..5{let b=
 struct Member{offset:usize,body:usize,end:usize,raw:usize,method:usize}
 fn flags_ok(flags:usize,method:usize)->bool{match method{0=>flags&!0x800==0,8=>flags&!0x806==0,_=>false}}
 fn zip64_extra(extra:&[u8])->Option<bool>{let mut p=0;while p+4<=extra.len(){let id=u16le(extra,p)?;let n=u16le(extra,p+2)?;let Some(e)=p.checked_add(4+n)else{return Some(false)};if e>extra.len(){return Some(false)}if id==1{return Some(true)}p=e}Some(false)}
+#[allow(dead_code)]
 fn plan(d:&[u8])->Option<(Vec<Member>,usize,usize)>{plan_lim(d,CAP,8192,128<<20)}
 fn plan_lim(d:&[u8],cap:usize,max_n:usize,max_raw:usize)->Option<(Vec<Member>,usize,usize)>{
  if !d.starts_with(LOCAL)||d.len()<22||d.len()>cap{return None}
@@ -449,6 +450,7 @@ pub fn unpack_zip3(b: &[u8], expected: usize, workers: usize, lean: &crate::code
  Ok(out)
 }
 
+#[allow(dead_code)]
 pub fn pack_zip2(
  d: &[u8],
  workers: usize,

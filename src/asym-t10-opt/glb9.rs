@@ -165,6 +165,7 @@ fn choose_with(d:&[u8],s:Span,light:bool)->u8{
  let mut score=|m|match s.w{1=>score_dispatch::<1>(d,s,m,windows,each,&mut cache),2=>score_dispatch::<2>(d,s,m,windows,each,&mut cache),_=>score_dispatch::<4>(d,s,m,windows,each,&mut cache)};
  let mut best=(score(1),1u8);for m in 2..=7{if m>=6&&!(s.index||s.c==1&&s.w>=2){continue;}let v=score(m);if v+0.015<best.0{best=(v,m);}}best.1
 }
+#[allow(dead_code)]
 fn choose(d:&[u8],s:Span)->u8{choose_with(d,s,false)}
 
 fn make_kind(data:&[u8],force:u8,light:bool,static_only:bool)->Option<Vec<u8>>{
@@ -180,10 +181,13 @@ fn make_kind(data:&[u8],force:u8,light:bool,static_only:bool)->Option<Vec<u8>>{
 }
 /// Exact same mode selection/GLT1 bytes as original adaptive implementation.
 pub fn encode(data:&[u8])->Option<Vec<u8>>{make_kind(data,0,false,false)}
+#[allow(dead_code)]
 pub fn encode_variant(data:&[u8],mode:u8)->Option<Vec<u8>>{make_kind(data,mode,false,false)}
 /// Experimental bounded smaller sample for static meshes; fallback full
 /// adaptive on animations/skins/unsupported structures.
+#[allow(dead_code)]
 pub fn encode_light(data:&[u8])->Option<Vec<u8>>{make_kind(data,0,true,true).or_else(||encode(data))}
+#[allow(dead_code)]
 pub fn encode_static(data:&[u8])->Option<Vec<u8>>{make_kind(data,3,false,true).or_else(||encode(data))}
 fn decode_impl(encoded:&[u8],expected:usize)->Option<Vec<u8>>{
  if expected>CAP||encoded.len()>CAP||encoded.get(..4)?!=b"GLT1"||u32at(encoded,4)?!=expected{return None;}let n=u32at(encoded,8)?;if n==0||n>SPAN_CAP{return None;}let start=12usize.checked_add(n.checked_mul(12)?)?;let body=encoded.get(start..)?;if body.len()!=expected{return None;}

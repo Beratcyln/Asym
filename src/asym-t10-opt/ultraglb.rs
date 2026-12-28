@@ -112,7 +112,9 @@ fn apply(d:&[u8],out:&mut[u8],s:Span,m:u8,inv:bool){
   }
  }}
 }
+#[allow(dead_code)]
 fn entropy(h:&[u32;256],n:u32)->f64{if n==0{return 0.;}let n=n as f64;h.iter().filter(|&&x|x>0).map(|&x|{let f=x as f64;f*(n/f).log2()}).sum()}
+#[allow(dead_code)]
 fn score(d:&[u8],s:Span,m:u8)->f64{
  let planes=s.w*s.c;let mut hist=vec![[0u32;256];planes];let mut ch=vec![0u32;planes];let mut prev=vec![0u8;planes];let mut n=0u32;
  let windows=8.min((s.count+511)/512);let each=512.min(s.count);for w in 0..windows{
@@ -123,9 +125,11 @@ fn score(d:&[u8],s:Span,m:u8)->f64{
  // not actual compressed-size proof; wrapper compares native packed length.
  let mut sum=0.;for k in 0..planes{sum+=entropy(&hist[k],n)+0.75*ch[k] as f64;}sum/n as f64
 }
+#[allow(dead_code)]
 fn choose(d:&[u8],s:Span)->u8{
  let mut best=(score(d,s,1),1u8);for m in 2..=7{if m>=6&&!(s.index||s.c==1&&s.w>=2){continue;}let v=score(d,s,m);if v+0.015<best.0{best=(v,m);}}best.1
 }
+#[allow(dead_code)]
 fn make(data:&[u8],force:u8)->Option<Vec<u8>>{
  let spans=spans(data,false)?;if spans.is_empty(){return None;}let mut meta=Vec::new();let mut result=data.to_vec();let mut count=0;
  for s in spans{if s.w==1&&s.c==1{continue;}let end=s.end()?;let d=data.get(s.off..end)?;let m=if force==0{choose(d,s)}else{if (force==6||force==7)&&s.c!=1{choose(d,s)}else{force}};
@@ -133,7 +137,9 @@ fn make(data:&[u8],force:u8)->Option<Vec<u8>>{
  if count==0||data.len().checked_add(12)?.checked_add(meta.len())?>CAP{return None;}
  let mut out=b"GLT1".to_vec();le(&mut out,data.len());le(&mut out,count);out.extend_from_slice(&meta);out.extend_from_slice(&result);Some(out)
 }
+#[allow(dead_code)]
 pub fn encode(data:&[u8])->Option<Vec<u8>>{make(data,0)}
+#[allow(dead_code)]
 pub fn encode_variant(data:&[u8],mode:u8)->Option<Vec<u8>>{make(data,mode)}
 fn decode_impl(encoded:&[u8],expected:usize)->Option<Vec<u8>>{
  if expected>CAP||encoded.len()>CAP||encoded.get(..4)?!=b"GLT1"||u32at(encoded,4)?!=expected{return None;}let n=u32at(encoded,8)?;if n==0||n>SPAN_CAP{return None;}let start=12usize.checked_add(n.checked_mul(12)?)?;let body=encoded.get(start..)?;if body.len()!=expected{return None;}

@@ -28,7 +28,7 @@ import zipfile
 import tkinter as tk
 from tkinter import filedialog, messagebox, simpledialog, ttk
 
-APP_VERSION = "0.9.8-beta"
+APP_VERSION = "1.0-rc1"
 ARCHIVE_EXTS = (".ayz", ".asyc", ".zip", ".tar", ".tar.gz", ".tgz", ".gz", ".7z", ".rar", ".apk", ".jar")
 
 STRINGS = {

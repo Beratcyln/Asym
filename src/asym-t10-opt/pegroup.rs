@@ -151,6 +151,7 @@ fn resource_heavy(d:&[u8])->Option<bool>{
  if len<d.len()/2{return Some(false)}map(res,len)?;Some(true)
 }
 // policy1 single native, 2 native+own local LZM9, 3 resource metadata adaptive. No external history or codec.
+#[allow(dead_code)]
 pub fn encode<F>(d:&[u8],sizes:&[usize],policy:u8,pack:F)->Option<Vec<u8>>
 where F:FnMut(&[u8])->Option<Vec<u8>>{
  encode_with_gate(d,sizes,policy,false,pack).map(|(v,_)|v)

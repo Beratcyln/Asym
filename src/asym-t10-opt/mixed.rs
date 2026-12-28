@@ -18,7 +18,9 @@ fn key(x:&E)->(u8,String){let e=ext(x);let k=if text(x){0}else if (matches!(e.as
 fn plans(starts:&[usize])->R<Vec<Vec<usize>>>{let mut out=Vec::new();let mut i=0;while i<starts.len(){let n=starts[i];if n==0||i+n>starts.len()||starts[i+1..i+n].iter().any(|v|*v!=0){return Err("mixed group geometry".into())}out.push((i..i+n).collect());i+=n}Ok(out)}
 fn output(entries:&mut Vec<E>,p:Vec<Vec<usize>>)->R<Vec<usize>>{let mut out=Vec::with_capacity(entries.len());let mut starts=vec![0;entries.len()];let mut seen=vec![false;entries.len()];for ids in p{if ids.is_empty()||out.len()>=starts.len(){return Err("mixed empty group".into())}starts[out.len()]=ids.len();for i in ids{if i>=seen.len()||seen[i]{return Err("mixed duplicate".into())}seen[i]=true;out.push(entries[i].clone())}}if out.len()!=entries.len(){return Err("mixed plan incomplete".into())}*entries=out;Ok(starts)}
 pub fn order(entries:&mut Vec<E>,starts:&[usize])->R<Vec<usize>>{let mut p=plans(starts)?;p.sort_by_key(|v|key(&entries[v[0]]));output(entries,p)}
+#[allow(dead_code)]
 pub fn group_text(entries:&mut Vec<E>,cap:usize)->R<Vec<usize>>{group_text_limit(entries,cap,cap)}
+#[allow(dead_code)]
 pub fn group_text_limit(entries:&mut Vec<E>,cap:usize,text_cap:usize)->R<Vec<usize>>{group_text_policy(entries,cap,text_cap,4)}
 pub fn group_text_policy(entries:&mut Vec<E>,cap:usize,text_cap:usize,policy:u8)->R<Vec<usize>>{
  let mut texts=Vec::new();let mut other=Vec::new();let ids=entries.iter().enumerate().map(|(i,e)|(e.1.clone(),i)).collect::<BTreeMap<_,_>>();

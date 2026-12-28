@@ -9,15 +9,16 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-v0.9.8--beta-0078D4?style=flat-square" alt="Version" />
+  <img src="https://img.shields.io/badge/version-v1.0--rc1-0078D4?style=flat-square" alt="Version" />
   <img src="https://img.shields.io/badge/license-GPL--3.0%20%2B%20Commercial-2ea44f?style=flat-square" alt="License" />
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20ARM64%20%7C%20macOS-555555?style=flat-square" alt="Platforms" />
   <img src="https://img.shields.io/badge/compression%20deps-ZERO-blueviolet?style=flat-square" alt="Zero Dependencies" />
+  <img src="https://img.shields.io/badge/compiler%20warnings-0-brightgreen?style=flat-square" alt="Zero Warnings" />
 </p>
 
 <p align="center">
   <a href="https://github.com/Beratcyln/Asym/releases/latest">
-    <img src="https://img.shields.io/badge/⬇_Download_Latest_Release-v0.9.8--beta_(Win64_%7C_Win--ARM64_%7C_Linux_%7C_macOS)-0078D4?style=for-the-badge" alt="Download Latest Release" />
+    <img src="https://img.shields.io/badge/⬇_Download_Latest_Release-v1.0--rc1_(Win64_%7C_Win--ARM64_%7C_Linux_%7C_macOS)-0078D4?style=for-the-badge" alt="Download Latest Release" />
   </a>
 </p>
 
@@ -43,7 +44,7 @@
   - **Near-RAR decompression speed** with automatic **low-RAM protection**
   - **Zero third-party compression libraries** (no LZMA SDK, no Zstd, no Zlib bindings in the core)
 
-> **Status (`v0.9.8-beta`):** Active development. The `.ayz` format is modular and versioned so future core upgrades preserve backward compatibility with older `.ayz` and `.asyc` archives.
+> **Status (`v1.0-rc1`):** Release Candidate — zero Rust compiler warnings, 111/111 unit tests passing, full 5-platform CI (Win64, Win-ARM64 NEON, Linux x64/ARM64 NEON, macOS Apple Silicon). The `.ayz` format is modular and versioned so future core upgrades preserve backward compatibility with older `.ayz` and `.asyc` archives.
 
 ---
 
@@ -82,7 +83,24 @@ All results verified with **100% per-file SHA-256** under identical CPU thread b
 | 7-Zip Ultra | 8.802 | 3.20 | 0.34 |
 | RAR Max | 6.674 | 0.82 | 0.19 |
 
-### 4. Game Assets, GPU Textures (`DDS`), Media & 2,500 Tiny Files (4C, 100% SHA-256)
+### 4. Official Public Standard: Full Silesia Corpus (`211.94 MB` / `202.12 MiB`, 12 files — `1C / 4C / 8C`, 3-run median open)
+
+| Threads | Engine | Archive MiB (`MB`) | Pack (s) | Open (s) | Notes |
+|---|---|---:|---:|---:|---|
+| **1C** | **Asym Balanced** | `51.05` (`53.53`) | **`75.20`** | `5.74` | **2.7× faster pack than 7z, 1.3× faster than RAR** |
+| **1C** | **Asym Max** | **`48.24`** (`50.58`) | `282.18` | `5.60` | **-2.53 MB smaller than RAR Max** |
+| 1C | 7-Zip Ultra | `46.43` (`48.69`) | `205.41` | `3.87` | baseline |
+| 1C | RAR Max | `50.65` (`53.11`) | `95.67` | `2.18` | baseline |
+| **4C** | **Asym Balanced** | `51.05` (`53.53`) | **`22.10`** | **`1.79`** | **5.0× faster pack & 2.3× faster open than 7z; faster pack than RAR** |
+| **4C** | **Asym Max** | **`48.24`** (`50.58`) | **`64.42`** | **`3.66`** | **1.7× faster pack & faster open than 7z; -2.54 MB vs RAR** |
+| 4C | 7-Zip Ultra | `46.43` (`48.69`) | `110.72` | `4.17` | baseline |
+| 4C | RAR Max | `50.65` (`53.12`) | `24.60` | `1.70` | baseline |
+| **8C** | **Asym Balanced** | `51.05` (`53.53`) | **`15.48`** | **`1.63`** | **7.3× faster pack & 2.5× faster open than 7z; faster than RAR in BOTH pack & open!** |
+| **8C** | **Asym Max** | **`48.24`** (`50.58`) | **`45.63`** | `4.14` | **2.5× faster pack than 7z; -2.54 MB vs RAR** |
+| 8C | 7-Zip Ultra | `46.43` (`48.69`) | `113.41` | `4.07` | baseline |
+| 8C | RAR Max | `50.66` (`53.12`) | `15.71` | `1.73` | baseline |
+
+### 5. Game Assets, GPU Textures (`DDS`), Media & 2,500 Tiny Files (4C, 100% SHA-256)
 
 | Workload | Asym Balanced | Asym Max | 7-Zip Ultra | RAR Max |
 |---|---|---|---|---|
@@ -92,7 +110,7 @@ All results verified with **100% per-file SHA-256** under identical CPU thread b
 | **6 Specialist Formats (`24.00 MB`)** | **`1.736 MB` · `0.46s` · `0.13s`** | **`1.633 MB` · `1.16s` · `0.24s`** | `6.622 MB` · `4.54s` · `0.29s` | `1.978 MB` · `0.66s` · `0.18s` |
 | **2,500 Tiny Files (`0.16 MB`)** | **`0.008 MB` (8 KB) · `0.80s` open** | **`0.008 MB` (8 KB) · `0.53s` open** | `0.020 MB` (20 KB) · `1.36s` open | `0.194 MB` (194 KB) · `1.06s` open |
 
-### 5. OS-Enforced Low-RAM Stress Test (Windows Job Object `JobMemoryLimit`)
+### 6. OS-Enforced Low-RAM Stress Test (Windows Job Object `JobMemoryLimit`)
 
 | Workload | OS RAM Cap | Asym Result | 7-Zip Ultra Result |
 |---|---:|---|---|

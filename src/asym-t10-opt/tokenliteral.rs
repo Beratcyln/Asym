@@ -3,7 +3,7 @@
    byte, previous literal value, or hidden model state selects the table.
    Optional residual reconstructs with known previous output, not a codec
    dependency. Four interleaved independent ANS states, own arithmetic. */
-use super::{Streams,R,MAX_DATA,MIN_MATCH,SCALE,TOT,RANS_L,model,Model,model_bytes,model_wire_len,cost,read_table,exact_div,put32,read32,var,getvar,remember};
+use super::{Streams,R,MAX_DATA,SCALE,TOT,RANS_L,model,Model,model_bytes,model_wire_len,cost,read_table,exact_div,put32,read32,var,getvar,remember};
 const MIN_LIT:usize=4096;
 const PARENTS:usize=32;
 const MODES:usize=15;
@@ -274,6 +274,7 @@ impl Reader{
 }
 #[cfg(test)]mod rank_roundtrip{
  use super::*;
+ use crate::match9::MIN_MATCH;
  #[test]fn rank_literal_roundtrip(){
   let mut s=Streams{data:[vec![],vec![],vec![],vec![]],count:0,need_history:0,min_match:MIN_MATCH,near3:false};
   let mut data=Vec::new();let mut recent=[0usize;4];let mut rng=123456u32;let mut prev=0u8;

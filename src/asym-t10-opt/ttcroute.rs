@@ -2,7 +2,6 @@
 // + parallel LZM9/DP/native29 compression container for CJK/Unicode .ttc fonts of ANY size (up to 256 MiB).
 use crate::codec::Codec;
 use crate::match9;
-use crate::sha::Sha;
 use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -32,7 +31,7 @@ struct TtcMeta {
     go: usize,
     gl: usize,
     lo: usize,
-    ll: usize,
+    _ll: usize,
     loca_w: usize,
     nglyph: usize,
     loca: Vec<usize>,
@@ -131,7 +130,7 @@ fn parse_ttc(d: &[u8]) -> Option<TtcMeta> {
             prev_end = pe;
         }
     }
-    Some(TtcMeta { go, gl, lo, ll, loca_w: w, nglyph, loca, planes })
+    Some(TtcMeta { go, gl, lo, _ll: ll, loca_w: w, nglyph, loca, planes })
 }
 
 fn flags_len(d: &[u8], points: usize) -> Option<(usize, usize, usize)> {

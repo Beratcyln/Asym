@@ -175,7 +175,6 @@ fn region_ranges(data:&[u8],mode:u8)->Option<Vec<(usize,usize)>>{
  let mut rs=Vec::new();for(i,len)in totals.into_iter().enumerate(){if !matches!(i,1|2){p=p.checked_add(len)?;continue}let f=*data.get(p)?;p+=1;if f==0{if len!=0&&mode==2{rs.push((p,p.checked_add(len)?));}p=p.checked_add(len)?;continue}if f!=1||data.len().checked_sub(p)?<17{return None}let z=(0..4).try_fold(0usize,|a,j|a.checked_add(read32(data,p+1+4*j).ok()?))?.checked_mul(4)?;if z>len{return None}let start=p+17;let end=start.checked_add(len)?;let sk=end.checked_sub(z)?;if end>data.len(){return None}let r=match mode{0|1=>(start,sk),2=>(start,end),3=>(sk,end),_=>return None};if r.0<r.1{rs.push(r)}p=end;}
  if p!=data.len()||rs.is_empty(){return None}if mode==1{let mut inv=Vec::new();let mut pos=0;for(a,b)in rs{if a>pos{inv.push((pos,a))}pos=b}if pos<data.len(){inv.push((pos,data.len()))}rs=inv}Some(rs)
 }
-#[inline(always)]fn selected(r:&[(usize,usize)],p:usize)->bool{r.iter().any(|&(a,b)|a<=p&&p<b)}
 // Two independently adapted sparse models, one for each semantic region.
 // Use the same fast range machinery for both rather than paying LPC cost.
 fn rlc_payload(e:Enc,n:usize,mode:u8)->Option<Vec<u8>>{let body=e.finish();let mut v=b"RLC1".to_vec();put32(&mut v,n);v.push(mode);v.extend(body);(v.len()<n).then_some(v)}

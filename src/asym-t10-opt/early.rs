@@ -10,6 +10,7 @@ fn compressed_magic(d:&[u8])->bool{d.starts_with(&[0xff,0xd8,0xff])||d.starts_wi
 /// Gate uses deterministic dispersed samples and existing approximate matcher.
 /// Policy1 conservative, policy2 experimental larger ratio/speed tradeoff.
 /// Calls existing gate exactly once; features can be reused for post-base gate.
+#[allow(dead_code)]
 pub fn plan(d:&[u8],h:&[u8],structured:bool,allow_match:bool,allow_raw:bool,policy:u8)->Plan{plan_cached(d,h,structured,allow_match,allow_raw,policy,None)}
 pub fn plan_cached(d:&[u8],h:&[u8],structured:bool,allow_match:bool,allow_raw:bool,policy:u8,cached:Option<Features>)->Plan{
  if policy==0||d.len()<MIN{return Plan::base();}

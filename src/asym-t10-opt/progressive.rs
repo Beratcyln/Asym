@@ -2,7 +2,7 @@
 // No pixel/DCT decoding, external encoder, or lossy transformation. The
 // coefficient significance mask only determines where original refinement
 // bits occurred. The original Huffman tables, markers and pad bits survive.
-use super::{Huff,Bits,Writer,be16,put32,read32,var,getvar,crc,rans_encode,rans_decode,CAP,RAW_CAP};
+use super::{Huff,Bits,Writer,be16,read32,var,getvar,crc,rans_encode,rans_decode,CAP,RAW_CAP};
 use crate::ultra;
 type R<T>=Result<T,String>;
 const NSYM:usize=24;const NAMP:usize=8;
@@ -12,6 +12,7 @@ const MASK_CAP:usize=4_000_000;
 struct Part{id:u8,h:usize,v:usize,bw:usize,bh:usize}
 #[derive(Clone,Copy)]
 struct ScanComp{part:usize,dc:usize,ac:usize}
+#[allow(dead_code)]
 struct Scan{comps:Vec<ScanComp>,ss:usize,se:usize,ah:usize,al:usize}
 struct Img{width:usize,height:usize,mx:usize,my:usize,parts:Vec<Part>,mask:Vec<Vec<u64>>,huff:[Option<Huff>;8]}
 impl Img{

@@ -6,6 +6,7 @@ const MIN:usize=32768;
 const PNG:&[u8;8]=b"\x89PNG\r\n\x1a\n";
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]pub enum Kind{Jpeg,Png}
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]pub enum Choice{Fast,Compare}
+#[allow(dead_code)]
 #[derive(Clone,Copy,Debug)]pub struct Features{pub kind:Kind,pub n:usize,pub coded:usize,pub metadata:usize,pub scans:usize,pub entropy:f64,pub fast_ratio:f64}
 #[inline]fn be16(d:&[u8],p:usize)->Option<usize>{Some(u16::from_be_bytes(d.get(p..p.checked_add(2)?)?.try_into().ok()?)as usize)}
 #[inline]fn be32(d:&[u8],p:usize)->Option<usize>{Some(u32::from_be_bytes(d.get(p..p.checked_add(4)?)?.try_into().ok()?)as usize)}

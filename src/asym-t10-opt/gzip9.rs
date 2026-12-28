@@ -8,7 +8,6 @@ const LE:[usize;29]=[0,0,0,0,0,0,0,0,1,1,1,1,2,2,2,2,3,3,3,3,4,4,4,4,5,5,5,5,0];
 const DB:[usize;30]=[1,2,3,4,5,7,9,13,17,25,33,49,65,97,129,193,257,385,513,769,1025,1537,2049,3073,4097,6145,8193,12289,16385,24577];
 const DE:[usize;30]=[0,0,0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7,8,8,9,9,10,10,11,11,12,12,13,13];
 fn u32le(d:&[u8],p:usize)->Option<usize>{Some(u32::from_le_bytes(d.get(p..p.checked_add(4)?)?.try_into().ok()?)as usize)}
-fn u32be(d:&[u8],p:usize)->Option<usize>{Some(u32::from_be_bytes(d.get(p..p.checked_add(4)?)?.try_into().ok()?)as usize)}
 fn put(out:&mut[u8],p:usize,v:usize){out[p..p+4].copy_from_slice(&(v as u32).to_le_bytes())}
 fn var(v:&mut Vec<u8>,mut n:usize){while n>=128{v.push((n as u8)|128);n>>=7;}v.push(n as u8)}
 fn readvar(d:&[u8],p:&mut usize)->Option<usize>{let mut n=0usize;for i in 0..5{let b=*d.get(*p)?;*p+=1;if i==4&&b>15{return None}n|=((b&127)as usize)<<(7*i);if b<128{return Some(n)}}None}
@@ -18,7 +17,6 @@ impl<'a> Bits<'a>{
  fn bounded(d:&'a[u8],lim:usize)->Option<Self>{(lim<=d.len()*8).then_some(Self{d,p:0,lim})}
  #[inline(always)]fn peek(&self,n:usize)->u32{debug_assert!(n<=16);let i=self.p/8;let x=if let Some(q)=self.d.get(i..i+3){u32::from_le_bytes([q[0],q[1],q[2],0])}else{(*self.d.get(i).unwrap_or(&0)as u32)|(*self.d.get(i+1).unwrap_or(&0)as u32)<<8};(x>>(self.p%8))&((1<<n)-1)}
  #[inline(always)]fn take(&mut self,n:usize)->Option<u32>{if n==0{return Some(0)}if n>16||self.p.checked_add(n)?>self.lim{return None}let v=self.peek(n);self.p+=n;Some(v)}
- fn tail_ok(&self)->bool{let n=self.lim-self.p;n<8&&self.peek(n)==0}
 }
 // Fast exact writer: accumulate at most 47 bits, flush four bytes in one
 // bounds check. Final byte and nonzero padding retain original bit order.

@@ -1,6 +1,7 @@
 /* Asym11 match gate: independent deterministic bounded sample; no wire change. */
 const HMAX:usize=64<<20;
 const SLOTS:usize=1<<18;
+#[allow(dead_code)]
 #[derive(Debug,Clone,Copy,Default)]
 pub struct Features{pub byte_entropy:f64,pub residual_entropy:f64,pub coverage:f64,pub far:f64,pub longest:usize,pub control:f64,pub base:f64,pub prediction:f64}
 #[inline] fn hash(mut x:u64)->usize{x^=x>>30;x=x.wrapping_mul(0xbf58476d1ce4e5b9);x^=x>>27;x=x.wrapping_mul(0x94d049bb133111eb);((x^(x>>31))as usize)&(SLOTS-1)}
@@ -84,6 +85,7 @@ pub fn should_try_with_policy(data:&[u8],history:&[u8],best_len:usize,policy:u8)
  if data.len()<65536{return false}
  decision(&features(data,history,best_len),policy)
 }
+#[allow(dead_code)]
 pub fn should_try(data:&[u8],history:&[u8],best_len:usize)->bool{
  should_try_with_policy(data,history,best_len,2)
 }

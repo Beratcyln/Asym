@@ -1,5 +1,5 @@
 /* Multi-source exact literal prediction. Child module of match9. */
-use super::{Streams,getvar,remember,read32,put32,rans_encode,rans_decode,MAX_DATA,MIN_MATCH,R};
+use super::{Streams,getvar,remember,read32,put32,rans_encode,rans_decode,MAX_DATA,R};
 const ESC:u8=8;
 const MIN_LIT:usize=4096;
 const HEADER:usize=22;

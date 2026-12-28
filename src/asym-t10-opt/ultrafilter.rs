@@ -5,6 +5,7 @@ const CAP:usize=16<<20;
 const MAX_MEMBERS:usize=128;
 fn read32(d:&[u8],p:usize)->Option<usize>{Some(u32::from_le_bytes(d.get(p..p.checked_add(4)?)?.try_into().ok()?)as usize)}
 fn put32(o:&mut Vec<u8>,n:usize){o.extend_from_slice(&(n as u32).to_le_bytes());}
+#[allow(dead_code)]
 pub fn transform(d:&[u8],members:&[usize])->Option<Vec<u8>>{transform_policy(d,members,3)}
 pub fn transform_policy(d:&[u8],members:&[usize],policy:u8)->Option<Vec<u8>>{
  if policy==0||policy>15||d.len()>CAP||members.is_empty()||members.len()>MAX_MEMBERS||members.iter().any(|&n|n==0)||members.iter().try_fold(0usize,|a,&b|a.checked_add(b))?!=d.len(){return None;}
@@ -30,6 +31,7 @@ fn inverse_inner(d:&[u8],expected:usize)->Option<Vec<u8>>{
 pub fn inverse(d:&[u8],expected:usize)->Result<Vec<u8>,String>{inverse_inner(d,expected).ok_or_else(||"UFT1 geometry".into())}
 /// Strict size gate against already encoded original Ultra payload (or raw).
 /// This is a bounded competing candidate only on validated static GLB/CLR.
+#[allow(dead_code)]
 pub fn encode(d:&[u8],members:&[usize],mode:u8,limit:usize)->Option<Vec<u8>>{
  encode_policy(d,members,mode,limit,3)}
 pub fn encode_policy(d:&[u8],members:&[usize],mode:u8,limit:usize,policy:u8)->Option<Vec<u8>>{

@@ -1517,6 +1517,101 @@ static Vec r12_unpack_core(const R12Config&cfg,std::array<u8,256>&a,unsigned cou
  if constexpr(REV)for(unsigned i=0;i<256;++i)req(a[i]==i,"r12 reverse alphabet terminal");
  req(written==n&&enc.pos==enc.n,"r12 terminal");for(u32 s:x)req(s==RANS_L,"r12 state terminal");suffix.finish();return b;
 }
+static constexpr std::array<u8,256> make_rr_class(){
+ std::array<u8,256> t{};
+ for(unsigned r=0;r<256;++r)t[r]=u8(r==0?0:r==1?1:r<=3?2:r<=7?3:r<=15?4:5);
+ return t;
+}
+static constexpr auto R12_RR_LUT=make_rr_class();
+static inline unsigned r12_lclass_fast(unsigned n){
+ return n<=16?(n==1?0:n==2?1:n<=4?2:n<=8?3:4):5;
+}
+static Vec r12_unpack_v5(std::array<u8,256>&a,unsigned count,const R12Decoder&rb,const R12Decoder&lb,std::array<u32,4>&x,Reader&enc,RRReadBits&suffix,size_t n,std::array<u32,256>*hist){
+ std::array<u8,256>last{},last_rank{};last.fill(6);last_rank.fill(6);
+ Vec b(n);u8*dst=b.data();size_t written=0;
+ const u8*ep=enc.p+enc.pos;const u8*const eend=enc.p+enc.n;
+ const u8*sp=suffix.p+suffix.pos;const u8*const send=suffix.p+suffix.n;
+ u32 sq=suffix.q;unsigned sb=suffix.b;
+ u32 x0=x[0],x1=x[1],x2=x[2],x3=x[3];
+ const u8*const r_ids=rb.ids.data();
+ const u8*const l_ids=lb.ids.data();
+ const auto*const r_tab=rb.tab.data();
+ const auto*const l_tab=lb.tab.data();
+ auto get_r=[&](u32&st,unsigned ctx)->unsigned{
+   u32 v=r_tab[r_ids[ctx]][st&MASK];
+   st=((v>>20)+1)*(st>>SCALE)+((v>>8)&MASK);
+   if(__builtin_expect(st<RANS_L,0)){
+     if(__builtin_expect(ep+2<=eend,1)){
+       st=(st<<8)|*ep++;
+       if(st<RANS_L)st=(st<<8)|*ep++;
+     }else{
+       while(st<RANS_L){req(ep<eend,"truncated stream");st=(st<<8)|*ep++;}
+     }
+   }
+   return v&255;
+ };
+ auto get_l=[&](u32&st,unsigned ctx)->unsigned{
+   u32 v=l_tab[l_ids[ctx]][st&MASK];
+   st=((v>>20)+1)*(st>>SCALE)+((v>>8)&MASK);
+   if(__builtin_expect(st<RANS_L,0)){
+     if(__builtin_expect(ep+2<=eend,1)){
+       st=(st<<8)|*ep++;
+       if(st<RANS_L)st=(st<<8)|*ep++;
+     }else{
+       while(st<RANS_L){req(ep<eend,"truncated stream");st=(st<<8)|*ep++;}
+     }
+   }
+   return v&255;
+ };
+ auto get_suf=[&](unsigned k)->unsigned{
+   while(sb<k){req(sp<send,"run suffix truncated");sq|=u32(*sp++)<<sb;sb+=8;}
+   u32 v=sq&((1u<<k)-1);sq>>=k;sb-=k;return v;
+ };
+ auto step=[&](size_t idx,u32&rx,u32&lx){
+   const u8 c=a[0];
+   const unsigned lc_prev=last[c];
+   const unsigned rank=get_r(rx,unsigned(last_rank[c])*7u+lc_prev);
+   if(__builtin_expect(rank==0,0)){req(idx+1==count,"r12 rank");}
+   else if(rank==1){a[0]=a[1];a[1]=c;}
+   else if(rank<=7){
+     u64 v;std::memcpy(&v,a.data(),8);
+     u64 low=(1ULL<<(rank*8))-1ULL;
+     u64 out=((v>>8)&low)|(u64(c)<<(rank*8))|(v&((~low)<<8));
+     std::memcpy(a.data(),&out,8);
+   }else if(rank<=15){
+     u64 lo,hi;std::memcpy(&lo,a.data(),8);std::memcpy(&hi,a.data()+8,8);
+     u64 new_lo=(lo>>8)|((hi&0xFFULL)<<56);
+     unsigned r2=rank-8;
+     u64 low=(r2?((1ULL<<(r2*8))-1ULL):0ULL);
+     u64 new_hi=((hi>>8)&low)|(u64(c)<<(r2*8))|(hi&((~low)<<8));
+     std::memcpy(a.data(),&new_lo,8);std::memcpy(a.data()+8,&new_hi,8);
+   }else{std::memmove(a.data(),a.data()+1,rank);a[rank]=c;}
+   const unsigned rcls=R12_RR_LUT[rank];
+   const unsigned lt=get_l(lx,rcls*7u+lc_prev);
+   unsigned len;
+   if(__builtin_expect(lt<16,1)){len=lt+1;}
+   else{unsigned k=lt-12;req(k<=24,"r12 length token");len=(1u<<k)+get_suf(k);req(len>16,"r12 noncanonical length");}
+   req(len<=n-written,"r12 run cap");
+   if(hist)(*hist)[c]+=len;
+   if(len==1){dst[written++]=c;}
+   else if(len<=8&&written+8<=n){u64 rep=u64(c)*0x0101010101010101ULL;std::memcpy(dst+written,&rep,8);written+=len;}
+   else if(len<=8){for(unsigned k=0;k<len;++k)dst[written+k]=c;written+=len;}
+   else{std::memset(dst+written,c,len);written+=len;}
+   last[c]=u8(r12_lclass_fast(len));
+   last_rank[c]=u8(rcls);
+ };
+ size_t i=0;
+ for(;i+2<=count;i+=2){
+   step(i,x0,x1);
+   step(i+1,x2,x3);
+ }
+ if(i<count){step(i,x0,x1);}
+ enc.pos=size_t(ep-enc.p);
+ suffix.pos=size_t(sp-suffix.p);suffix.q=sq;suffix.b=sb;
+ x[0]=x0;x[1]=x1;x[2]=x2;x[3]=x3;
+ for(unsigned k=0;k<256;++k)req(a[k]==k,"r12 reverse alphabet terminal");
+ req(written==n&&enc.pos==enc.n,"r12 terminal");for(u32 s:x)req(s==RANS_L,"r12 state terminal");suffix.finish();return b;
+}
 static Vec r12_unpack(Reader&r,size_t n,std::array<u32,256>*hist=nullptr){
  R12Config cfg(r.byte());std::array<u8,256>a{};
  if(cfg.reverse){unsigned active=r.get16();req(active&&active<=256,"r12 reverse alphabet");std::array<bool,256>seen{};for(unsigned i=0;i<active;++i){unsigned c=r.byte();req(!seen[c],"r12 alphabet duplicate");a[i]=u8(c);seen[c]=true;}unsigned k=active;for(unsigned i=0;i<256;++i)if(!seen[i])a[k++]=u8(i);}
@@ -1525,6 +1620,7 @@ static Vec r12_unpack(Reader&r,size_t n,std::array<u32,256>*hist=nullptr){
  R12Decoder rb(r,cfg.rankctx),lb(r,cfg.lenctx);std::array<u32,4>x{};for(auto& s:x){s=r.get32();req(s>=RANS_L&&s<(RANS_L<<8),"r12 state");}
  unsigned enc_n=r.get32();req(enc_n<=r.n-r.pos&&suf==r.n-r.pos-enc_n,"r12 lengths");
  Reader enc{r.p+r.pos,enc_n};RRReadBits suffix{r.p+r.pos+enc_n,suf};r.pos=r.n;
+ if(cfg.variant==5)return r12_unpack_v5(a,count,rb,lb,x,enc,suffix,n,hist);
  return cfg.reverse?r12_unpack_core<true>(cfg,a,count,rb,lb,x,enc,suffix,n,hist):r12_unpack_core<false>(cfg,a,count,rb,lb,x,enc,suffix,n,hist);
 }
 static Vec r12_frame(const u8*d,size_t n,unsigned variant,bool forced){
@@ -1606,7 +1702,19 @@ struct RangeEnc {
 struct RangeDec {
  static constexpr bool write=false;Reader&r;u32 code=0,range=0xffffffffu;
  RangeDec(Reader&rr):r(rr){req(r.byte()==0,"matched range initial");for(int i=0;i<4;++i)code=(code<<8)|r.byte();}
- unsigned bit(unsigned p,unsigned){u32 split=(range>>12)*p;unsigned v=code>=split;u32 mask=0u-v;code-=split&mask;range=split+((range-split-split)&mask);while(range<(1u<<24)){range<<=8;code=(code<<8)|r.byte();}return v;}
+ inline unsigned bit(unsigned p,unsigned){
+  u32 split=(range>>12)*p;unsigned v=code>=split;u32 mask=0u-v;
+  code-=split&mask;range=split+((range-split-split)&mask);
+  if(__builtin_expect(range<(1u<<24),0)){
+   if(__builtin_expect(r.pos+2<=r.n,1)){
+    range<<=8;code=(code<<8)|r.p[r.pos++];
+    if(__builtin_expect(range<(1u<<24),0)){range<<=8;code=(code<<8)|r.p[r.pos++];}
+   }else{
+    while(range<(1u<<24)){range<<=8;code=(code<<8)|r.byte();}
+   }
+  }
+  return v;
+ }
  void finish(){req(r.pos==r.n,"matched range trailing");}
 };
 struct Event{u8 sym;u8 rank;u32 len;};
@@ -1623,14 +1731,38 @@ template<class IO,unsigned Fixed> static Vec pack_impl(const Vec& b,unsigned cfg
 template<class IO> static Vec pack(const Vec& b,unsigned cfg=0){
  if(cfg==0)return pack_impl<IO,0>(b,cfg);if(cfg==6)return pack_impl<IO,6>(b,cfg);return pack_impl<IO,999>(b,cfg);
 }
-template<class IO,unsigned Fixed> static Vec unpack_impl(Reader&r,size_t n,unsigned cfg){
+template<class IO,unsigned Fixed> static Vec unpack_impl(Reader&r,size_t n,unsigned cfg,std::array<u32,256>*hist=nullptr){
  std::array<u8,256>a{};std::array<bool,256>seen{};for(auto& x:a){x=u8(r.byte());req(!seen[x],"matched alphabet");seen[x]=true;}
- IO io(r);Predict<Fixed> model(cfg);Vec out(n);size_t pos=0;
- while(pos<n){u8 c=a[0];u32 len=0,rank=0;model.event(io,c,len,rank,true,u32(n-pos));std::memset(out.data()+pos,c,len);pos+=len;if(pos<n){std::memmove(a.data(),a.data()+1,rank);a[rank]=c;}}
+ IO io(r);Predict<Fixed> model(cfg);Vec out(n);u8*dst=out.data();size_t pos=0;
+ while(pos<n){
+  u8 c=a[0];u32 len=0,rank=0;
+  model.event(io,c,len,rank,true,u32(n-pos));
+  if(hist)(*hist)[c]+=len;
+  if(len==1){dst[pos++]=c;}
+  else if(len<=8&&pos+8<=n){u64 rep=u64(c)*0x0101010101010101ULL;std::memcpy(dst+pos,&rep,8);pos+=len;}
+  else if(len<=8){for(unsigned k=0;k<len;++k)dst[pos+k]=c;pos+=len;}
+  else{std::memset(dst+pos,c,len);pos+=len;}
+  if(pos<n){
+   if(rank==1){a[0]=a[1];a[1]=c;}
+   else if(rank<=7){
+    u64 v;std::memcpy(&v,a.data(),8);
+    u64 low=(1ULL<<(rank*8))-1ULL;
+    u64 o=((v>>8)&low)|(u64(c)<<(rank*8))|(v&((~low)<<8));
+    std::memcpy(a.data(),&o,8);
+   }else if(rank<=15){
+    u64 lo,hi;std::memcpy(&lo,a.data(),8);std::memcpy(&hi,a.data()+8,8);
+    u64 new_lo=(lo>>8)|((hi&0xFFULL)<<56);
+    unsigned r2=rank-8;
+    u64 low=(r2?((1ULL<<(r2*8))-1ULL):0ULL);
+    u64 new_hi=((hi>>8)&low)|(u64(c)<<(r2*8))|(hi&((~low)<<8));
+    std::memcpy(a.data(),&new_lo,8);std::memcpy(a.data()+8,&new_hi,8);
+   }else{std::memmove(a.data(),a.data()+1,rank);a[rank]=c;}
+  }
+ }
  io.finish();return out;
 }
-template<class IO> static Vec unpack(Reader&r,size_t n,unsigned cfg=0){
- if(cfg==0)return unpack_impl<IO,0>(r,n,cfg);if(cfg==6)return unpack_impl<IO,6>(r,n,cfg);return unpack_impl<IO,999>(r,n,cfg);
+template<class IO> static Vec unpack(Reader&r,size_t n,unsigned cfg=0,std::array<u32,256>*hist=nullptr){
+ if(cfg==0)return unpack_impl<IO,0>(r,n,cfg,hist);if(cfg==6)return unpack_impl<IO,6>(r,n,cfg,hist);return unpack_impl<IO,999>(r,n,cfg,hist);
 }
 static Vec frame(const u8*d,size_t n,unsigned mode,unsigned cfg=0){
  req(n>0&&n<=CAP,"matched n");u32 primary;bool unique=false;std::vector<u32>order,rows;Vec b=bwt_encode(d,u32(n),primary,n>=CHECK_MIN?&order:nullptr,&unique);
@@ -1638,7 +1770,7 @@ static Vec frame(const u8*d,size_t n,unsigned mode,unsigned cfg=0){
  body.insert(body.end(),packed.begin(),packed.end());if(unique&&n>=CHECK_MIN){bwt_checkrows(order,u32(n),primary,AS5_CHAINS,rows);bwt_append_checkrows(body,rows);}
  Vec out={'A','S','B','1',u8(mode),u8(rows.size()),0,0};a32(out,u32(n));a32(out,u32(body.size()));a32(out,crc(d,n));a32(out,crc(body.data(),body.size()));out.insert(out.end(),body.begin(),body.end());return out;
 }
-static Vec tuned_unpack(Reader&r,size_t n){unsigned cfg=r.byte();req(cfg<=8,"mat6 config");return unpack<RangeDec>(r,n,cfg);}
+static Vec tuned_unpack(Reader&r,size_t n,std::array<u32,256>*hist=nullptr){unsigned cfg=r.byte();req(cfg<=8,"mat6 config");return unpack<RangeDec>(r,n,cfg,hist);}
 }
 ASC_EXPORT int64_t mat6_probe(const u8*p,size_t n,u8*out,size_t cap,int mode){
  try{req(p&&out&&(mode==13||mode==14),"match mode");Vec v=mat6::frame(p,n,mode);req(v.size()<=cap,"match output cap");std::memcpy(out,v.data(),v.size());return v.size();}catch(...){return -1;}
@@ -1834,8 +1966,8 @@ static Vec decode_asb(const u8*p,size_t len,u8*dest=nullptr,size_t cap=0){
  else{
    Reader r{p+24,size};u32 primary=r.get32();req(n&&primary<n,"ASB primary");
    std::vector<u32>rows;if(p[5]){req(n>=p[5],"ASB checkpoint geometry");rows.push_back(primary);for(unsigned j=1;j<p[5];++j){u32 q=r.get32();req(q<n,"ASB checkpoint row");rows.push_back(q);}}
-   std::array<u32,256> r12_hist{};bool has_hist=(mode==12);
-  Vec b=mode==16?mat6::tuned_unpack(r,n):mode==15?arans_unpack(r,n):mode==12?r12_unpack(r,n,&r12_hist):mode==11?arunpack(r,n):mode==13?mat6::unpack<mat6::AnsDec>(r,n):mode==14?mat6::unpack<mat6::RangeDec>(r,n):mode==10?rrunpack(r,n):(mode==7||mode==8||mode==9)?context_piece_unpack(r,n):mode==6?shared_piece_unpack(r,n):mode==5?piece_unpack(r,n):stream_unpack(r,mode==4?6ull*n:n);
+   std::array<u32,256> r12_hist{};bool has_hist=(mode==12||mode==14||mode==16);
+  Vec b=mode==16?mat6::tuned_unpack(r,n,&r12_hist):mode==15?arans_unpack(r,n):mode==12?r12_unpack(r,n,&r12_hist):mode==11?arunpack(r,n):mode==13?mat6::unpack<mat6::AnsDec>(r,n):mode==14?mat6::unpack<mat6::RangeDec>(r,n,0,&r12_hist):mode==10?rrunpack(r,n):(mode==7||mode==8||mode==9)?context_piece_unpack(r,n):mode==6?shared_piece_unpack(r,n):mode==5?piece_unpack(r,n):stream_unpack(r,mode==4?6ull*n:n);
    if(mode==9){Vec lens=context_piece_unpack(r,5ull*n);Reader rr{lens.data(),lens.size()};Vec x;x.reserve(n);
      for(u8 c:b){u32 k=getvar32(rr);req(k<n-x.size(),"context run cap");x.insert(x.end(),k+1,c);}
      req(x.size()==n&&rr.pos==rr.n,"context run size");b=std::move(x);

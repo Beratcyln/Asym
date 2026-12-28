@@ -12,13 +12,16 @@ type R<T> = Result<T, String>;
 pub const MAGIC: &[u8; 4] = b"STR1";
 const MIN_STR: usize = 64 << 10;
 const MAX_STR: usize = 256 << 20;
-const CANDIDATE_STRIDES: &[usize] = &[2, 3, 4, 6, 8, 12, 16, 20, 24, 32, 48, 64];
+const CANDIDATE_STRIDES: &[usize] = &[2, 3, 4, 6, 8, 12, 16, 20, 24, 28, 32, 48, 64];
 
 fn u32le(d: &[u8], p: usize) -> Option<usize> {
     Some(u32::from_le_bytes(d.get(p..p.checked_add(4)?)?.try_into().ok()?) as usize)
 }
 
 fn is_known_magic(d: &[u8]) -> bool {
+    if d.len() >= 265 && &d[257..262] == b"ustar" {
+        return true;
+    }
     d.len() >= 16
         && (d.starts_with(b"MZ")
             || d.starts_with(b"\x7fELF")
@@ -95,8 +98,53 @@ fn transform_chunk(src: &[u8], w: usize, op: u8) -> Vec<u8> {
 }
 
 fn inverse_chunk(src: &[u8], w: usize, op: u8) -> Vec<u8> {
+    if w == 1 && op == 0 {
+        return src.to_vec();
+    }
     let n = src.len();
     let mut out = vec![0u8; n];
+    if w == 2 && (op == 1 || op == 3) {
+        let half = (n + 1) / 2;
+        let s0 = &src[..half];
+        let s1 = &src[half..];
+        if op == 1 {
+            let mut p0 = 0u8;
+            let mut p1 = 0u8;
+            let pairs = s1.len();
+            for j in 0..pairs {
+                p0 = p0.wrapping_add(s0[j]);
+                p1 = p1.wrapping_add(s1[j]);
+                out[j * 2] = p0;
+                out[j * 2 + 1] = p1;
+            }
+            if half > pairs {
+                out[pairs * 2] = p0.wrapping_add(s0[pairs]);
+            }
+        } else {
+            let mut a1 = 0u8;
+            let mut a2 = 0u8;
+            let mut b1 = 0u8;
+            let mut b2 = 0u8;
+            let pairs = s1.len();
+            for j in 0..pairs {
+                let pa = a1.wrapping_add(a1).wrapping_sub(a2);
+                let xa = pa.wrapping_add(s0[j]);
+                a2 = a1;
+                a1 = xa;
+                let pb = b1.wrapping_add(b1).wrapping_sub(b2);
+                let xb = pb.wrapping_add(s1[j]);
+                b2 = b1;
+                b1 = xb;
+                out[j * 2] = xa;
+                out[j * 2 + 1] = xb;
+            }
+            if half > pairs {
+                let pa = a1.wrapping_add(a1).wrapping_sub(a2);
+                out[pairs * 2] = pa.wrapping_add(s0[pairs]);
+            }
+        }
+        return out;
+    }
     let mut pos = 0usize;
     if op == 1 {
         for c in 0..w {
@@ -171,7 +219,41 @@ fn stride_score(sample: &[u8], w: usize) -> (u64, u64) {
     (sum_d * 1000 / cnt.max(1), sum_eq * 1000 / cnt.max(1))
 }
 
-pub fn has_stride_signal_file(p: &Path, size: u64) -> bool {
+fn eval_stride_windows(windows: &[&[u8]], w: usize, pref_op: u8, raw_sizes: &[usize], lean: &Codec) -> Option<(usize, u8)> {
+    let total_raw: usize = raw_sizes.iter().sum();
+    let ops = [pref_op, 1 - pref_op, 2u8, 3u8];
+    let mut best: Option<(usize, u8)> = None;
+    for &op in &ops {
+        let mut wins = 0usize;
+        let mut total_sz = 0usize;
+        let mut ok = true;
+        for (wi, &win) in windows.iter().enumerate() {
+            let aligned_len = (win.len() / w) * w;
+            if aligned_len < w * 4 {
+                ok = false;
+                break;
+            }
+            let tr = transform_chunk(&win[..aligned_len], w, op);
+            let sz = lean.pack_r12(&tr).map(|v| v.len()).unwrap_or(aligned_len);
+            let rsz = raw_sizes[wi].saturating_mul(aligned_len) / win.len().max(1);
+            if sz * 100 < rsz * 96 {
+                wins += 1;
+            }
+            total_sz += sz;
+        }
+        // Require uniform improvement across the file (at least 3 of 4 windows, or all windows if <4)
+        // so heterogeneous containers (like .tar archives) NEVER get falsely stride-transformed!
+        let need_wins = if windows.len() >= 4 { 3 } else { windows.len() };
+        if ok && wins >= need_wins && total_sz * 100 < total_raw * 94 {
+            if best.map_or(true, |(bsz, _)| total_sz < bsz) {
+                best = Some((total_sz, op));
+            }
+        }
+    }
+    best
+}
+
+pub fn has_stride_signal_file(p: &Path, size: u64, lean: &Codec) -> bool {
     let sz = size as usize;
     if sz < MIN_STR || sz > MAX_STR {
         return false;
@@ -184,28 +266,54 @@ pub fn has_stride_signal_file(p: &Path, size: u64) -> bool {
     if is_known_magic(&head) || crate::filters::textish(&head) {
         return false;
     }
-    let wlen = 16384usize.min(sz / 2);
-    let a0 = ((sz / 4) / 32) * 32;
-    let a1 = ((sz * 3 / 4) / 32) * 32;
-    let mut s0 = vec![0u8; wlen];
-    let mut s1 = vec![0u8; wlen];
-    if f.seek(SeekFrom::Start(a0 as u64)).is_err() || f.read_exact(&mut s0).is_err() {
+    let wlen = 16384usize.min(sz / 4);
+    if wlen < 1024 {
         return false;
     }
-    if a1 + wlen <= sz {
-        if f.seek(SeekFrom::Start(a1 as u64)).is_err() || f.read_exact(&mut s1).is_err() {
+    let fracs = [(1usize, 8usize), (3, 8), (5, 8), (7, 8)];
+    let mut bufs: Vec<Vec<u8>> = Vec::with_capacity(4);
+    for &(num, den) in &fracs {
+        let off = (sz * num / den).min(sz - wlen);
+        let mut buf = vec![0u8; wlen];
+        if f.seek(SeekFrom::Start(off as u64)).is_err() || f.read_exact(&mut buf).is_err() {
             return false;
         }
-    } else {
-        s1.copy_from_slice(&s0);
+        bufs.push(buf);
     }
-    let (base_d, base_eq) = stride_score(&s0, 1);
+    let mut ranked: Vec<(u64, usize, u8)> = Vec::new();
     for &w in CANDIDATE_STRIDES {
-        let (sd0, se0) = stride_score(&s0, w);
-        let (sd1, se1) = stride_score(&s1, w);
-        let sd = (sd0 + sd1) / 2;
-        let se = (se0 + se1) / 2;
-        if sd * 100 < base_d * 88 || se * 100 < base_eq * 88 {
+        let mut win_hits = 0usize;
+        let mut sum_d = 0u64;
+        let mut sum_e = 0u64;
+        for buf in &bufs {
+            let (bd, be) = stride_score(buf, 1);
+            let (sd, se) = stride_score(buf, w);
+            if sd * 100 < bd * 90 || se * 100 < be * 90 {
+                win_hits += 1;
+            }
+            sum_d += sd;
+            sum_e += se;
+        }
+        if win_hits >= 3 {
+            let avg_d = sum_d / 4;
+            let avg_e = sum_e / 4;
+            ranked.push((avg_d.min(avg_e), w, if avg_d <= avg_e { 1 } else { 0 }));
+        }
+    }
+    if ranked.is_empty() {
+        return false;
+    }
+    if sz <= (16 << 20) {
+        return true;
+    }
+    ranked.sort_unstable();
+    let wins: Vec<&[u8]> = bufs.iter().map(|b| b.as_slice()).collect();
+    let raw_sizes: Vec<usize> = wins
+        .iter()
+        .map(|win| lean.pack_r12(win).map(|v| v.len()).unwrap_or(win.len()).min(win.len()))
+        .collect();
+    for &(_, w, pref_op) in ranked.iter().take(3) {
+        if eval_stride_windows(&wins, w, pref_op, &raw_sizes, lean).is_some() {
             return true;
         }
     }
@@ -221,55 +329,68 @@ fn detect_stride(d: &[u8], lean: &Codec) -> Option<(usize, u8)> {
     if crate::filters::textish(head) {
         return None;
     }
-    // Take 2 aligned 32 KiB windows (1/4 and 3/4) to detect periodic binary records reliably
-    let wlen = 32768usize.min(d.len() / 2);
-    let a0 = (d.len() / 4 / 32) * 32;
-    let a1 = (d.len() * 3 / 4 / 32) * 32;
-    let s0 = &d[a0..a0 + wlen];
-    let s1 = &d[a1..(a1 + wlen).min(d.len())];
+    let wlen = 16384usize.min(d.len() / 4);
+    if wlen < 1024 {
+        return None;
+    }
+    let fracs = [(1usize, 8usize), (3, 8), (5, 8), (7, 8)];
+    let mut wins: Vec<&[u8]> = Vec::with_capacity(4);
+    for &(num, den) in &fracs {
+        let off = (d.len() * num / den).min(d.len() - wlen);
+        wins.push(&d[off..off + wlen]);
+    }
 
-    let (base_d, base_eq) = stride_score(s0, 1);
     let mut ranked: Vec<(u64, usize, u8)> = Vec::new();
     for &w in CANDIDATE_STRIDES {
-        let (sd0, se0) = stride_score(s0, w);
-        let (sd1, se1) = stride_score(s1, w);
-        let sd = (sd0 + sd1) / 2;
-        let se = (se0 + se1) / 2;
-        // Require a genuine correlation drop vs lag-1 (or very high byte-plane equality)
-        if sd * 100 < base_d * 88 || se * 100 < base_eq * 88 {
-            ranked.push((sd.min(se), w, if sd <= se { 1 } else { 0 }));
+        let mut win_hits = 0usize;
+        let mut sum_d = 0u64;
+        let mut sum_e = 0u64;
+        for &win in &wins {
+            let (bd, be) = stride_score(win, 1);
+            let (sd, se) = stride_score(win, w);
+            if sd * 100 < bd * 90 || se * 100 < be * 90 {
+                win_hits += 1;
+            }
+            sum_d += sd;
+            sum_e += se;
+        }
+        if win_hits >= 3 {
+            let avg_d = sum_d / 4;
+            let avg_e = sum_e / 4;
+            ranked.push((avg_d.min(avg_e), w, if avg_d <= avg_e { 1 } else { 0 }));
         }
     }
     if ranked.is_empty() {
         return None;
     }
     ranked.sort_unstable();
-    // Build a 64 KiB sample aligned to 960 bytes (divisible by 2,3,4,6,8,12,16,20,24,32,48,64 -> use 1920)
-    let slen = (65536 / 1920) * 1920;
-    let mut samp = Vec::with_capacity(slen);
-    let half = slen / 2;
-    samp.extend_from_slice(&d[a0..a0 + half]);
-    if a1 + half <= d.len() {
-        samp.extend_from_slice(&d[a1..a1 + half]);
-    } else {
-        samp.extend_from_slice(&d[d.len() - half..]);
-    }
-    let raw_sz = lean.pack_r12(&samp).map(|v| v.len()).unwrap_or(samp.len()).min(samp.len());
+    let raw_sizes: Vec<usize> = wins
+        .iter()
+        .map(|win| lean.pack_r12(win).map(|v| v.len()).unwrap_or(win.len()).min(win.len()))
+        .collect();
     let mut best: Option<(usize, usize, u8)> = None;
-    // Test top 3 candidate strides across transpose (0), 1st-order delta (1), XOR (2), and 2nd-order linear delta (3)
     for &(_, w, pref_op) in ranked.iter().take(3) {
-        let ops = [pref_op, 1 - pref_op, 2u8, 3u8];
-        for &op in &ops {
-            let tr = transform_chunk(&samp, w, op);
-            let sz = lean.pack_r12(&tr).map(|v| v.len()).unwrap_or(samp.len());
-            if sz * 100 < raw_sz * 94 {
-                if best.map_or(true, |(bsz, _, _)| sz < bsz) {
-                    best = Some((sz, w, op));
-                }
+        if let Some((sz, op)) = eval_stride_windows(&wins, w, pref_op, &raw_sizes, lean) {
+            if best.map_or(true, |(bsz, _, _)| sz < bsz) {
+                best = Some((sz, w, op));
             }
         }
     }
     best.map(|(_, w, op)| (w, op))
+}
+
+pub fn pack_plain_chunks(
+    d: &[u8],
+    workers: usize,
+    lean: &Codec,
+    full: &Codec,
+    strong: bool,
+    gate: Option<i32>,
+) -> Option<Vec<u8>> {
+    if d.len() < MIN_STR || d.len() > MAX_STR {
+        return None;
+    }
+    pack_str1_params(d, 1, 0, workers, lean, full, strong, gate)
 }
 
 pub fn pack_str1(
@@ -281,6 +402,19 @@ pub fn pack_str1(
     gate: Option<i32>,
 ) -> Option<Vec<u8>> {
     let (w, op) = detect_stride(d, lean)?;
+    pack_str1_params(d, w, op, workers, lean, full, strong, gate)
+}
+
+fn pack_str1_params(
+    d: &[u8],
+    w: usize,
+    op: u8,
+    workers: usize,
+    lean: &Codec,
+    full: &Codec,
+    strong: bool,
+    gate: Option<i32>,
+) -> Option<Vec<u8>> {
     let fast = std::env::var_os("ASYM_FAST_BWT").is_some() || std::env::var_os("ASYM_PEB2_FAST_BWT").is_some();
     let target_blk = if fast {
         let want = (d.len() / workers.max(4)).clamp(2 << 20, 6 << 20);
@@ -323,21 +457,29 @@ pub fn pack_str1(
                         break;
                     }
                     let (start, len) = rref[idx];
-                    let tr = transform_chunk(&d[start..start + len], w, op);
-                    let mut best_m = 0u8;
-                    let mut best = tr;
-                    let enc = if fast {
-                        lean.pack_r12(&best)
+                    let src_slice = &d[start..start + len];
+                    let tr_owned;
+                    let tr: &[u8] = if w == 1 && op == 0 {
+                        src_slice
                     } else {
-                        lean.pack(full, &best, strong, gate)
+                        tr_owned = transform_chunk(src_slice, w, op);
+                        &tr_owned
+                    };
+                    let mut best_m = 0u8;
+                    let mut best: Option<Vec<u8>> = None;
+                    let enc = if fast {
+                        lean.pack_r12(tr)
+                    } else {
+                        lean.pack(full, tr, strong, gate)
                     };
                     if let Ok(v) = enc {
-                        if v.len() < best.len() {
+                        if v.len() < tr.len() {
                             best_m = 2;
-                            best = v;
+                            best = Some(v);
                         }
                     }
-                    *oref[idx].lock().unwrap() = Some((best_m, best));
+                    let final_bytes = best.unwrap_or_else(|| tr.to_vec());
+                    *oref[idx].lock().unwrap() = Some((best_m, final_bytes));
                 }
             }));
         }
@@ -377,7 +519,7 @@ pub fn unpack_str1(b: &[u8], expected: usize, workers: usize, lean: &Codec) -> R
     let w = b[12] as usize;
     let op = b[13];
     let nb = u16::from_le_bytes(b[14..16].try_into().unwrap()) as usize;
-    if !(2..=32).contains(&w) || op > 3 || nb == 0 || nb > 64 {
+    if !(1..=64).contains(&w) || op > 3 || nb == 0 || nb > 64 {
         return Err("STR1 params".into());
     }
     let mut pos = 16usize;
@@ -436,7 +578,7 @@ pub fn unpack_str1(b: &[u8], expected: usize, workers: usize, lean: &Codec) -> R
                     };
                     match r {
                         Ok(v) if v.len() == rl => {
-                            let inv = inverse_chunk(&v, w, op);
+                            let inv = if w == 1 && op == 0 { v } else { inverse_chunk(&v, w, op) };
                             *dref[idx].lock().unwrap() = Some(inv);
                         }
                         Ok(_) => {
