@@ -375,13 +375,14 @@ pub fn pack_tar1(
             continue;
         }
         if b == 5 && len > (8 << 20) {
-            let max_g = if fast { 24 << 20 } else { 64 << 20 };
+            let max_g = if fast { 12 << 20 } else { 32 << 20 };
             let ng = if fast {
-                len.div_ceil(max_g).max(2).min(workers.max(2).min(4))
+                len.div_ceil(max_g).max(2).min(workers.max(2).min(8))
             } else {
-                len.div_ceil(max_g).max(1)
+                len.div_ceil(max_g).max(1).min(workers.max(1).min(4))
             };
-            let hc = if fast { 8 } else { 12 };
+            let hc = if fast { 12 } else { 12 };
+            let use_dp = !fast;
             let mut off = 0usize;
             for gi in 0..ng {
                 let rem = len - off;
@@ -392,7 +393,7 @@ pub fn pack_tar1(
                     off,
                     len: ch,
                     hc,
-                    use_dp: true,
+                    use_dp,
                 });
                 off += ch;
             }
