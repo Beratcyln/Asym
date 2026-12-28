@@ -1777,7 +1777,10 @@ ASC_EXPORT int64_t mat6_probe(const u8*p,size_t n,u8*out,size_t cap,int mode){
 }
 
 #ifndef AS6_POLICY
-#define AS6_POLICY 0
+#define AS6_POLICY 4
+#endif
+#ifndef AS6_TUNE
+#define AS6_TUNE 6
 #endif
 
 ASC_EXPORT int64_t tune6_probe(const u8*p,size_t n,u8*out,size_t cap,int cfg){
@@ -1810,10 +1813,10 @@ static Vec encode_asb_base(const u8*d,size_t n,unsigned effort){
    Single full cyclic sort; compare coders on dispersed BWT slices.
    No path/extension/content labels; existing wire modes 12/14/16 only. */
 #ifndef AS7_PROFILE
-#define AS7_PROFILE AS6_POLICY
+#define AS7_PROFILE 20
 #endif
 #ifndef AS7_SAMPLE
-#define AS7_SAMPLE (64u<<10)
+#define AS7_SAMPLE (16u<<10)
 #endif
 #ifndef AS7_MIN
 #define AS7_MIN (256u<<10)
@@ -2375,7 +2378,7 @@ static bool near_uniform(const u8*d,size_t n){
 /* Conservative pre-sort bypass. Every test must pass. This is a heuristic,
    not an information-theoretic proof. Keep all wire modes unchanged. */
 #ifndef AS8_RAW
-#define AS8_RAW 1
+#define AS8_RAW 0
 #endif
 struct AS8RawInfo {u32 n=0,stage=0,anchors=0,duplicates=0,sample_bytes=0,sample_static=0,sample_asc=0,pair_ratio_ppm=0;};
 static thread_local AS8RawInfo as8_raw_info;

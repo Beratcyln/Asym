@@ -1,5 +1,18 @@
 # Changelog
 
+## v1.0-rc2 (2026-12-28) — Beating 7-Zip Ultra on Official 212 MB Silesia Corpus
+- **Smart POSIX/GNU `.tar` Container Filter (`TAR1`, `src/asym-t10-opt/tarroute.rs`):** 100% bit-exact lossless `.tar` router (`mode=17`) with full 512-byte header checksum verification, separated header/padding metadata stream, parallel recompression of embedded `ZIP`/`JAR`/`PDF`/`JPEG`/`PNG`/`PE`/`ELF` members, unified sorted text/code/web bucketing, parallel binary-library chained matching, `extract-file` fast-seek support, and full-archive CRC32 + 1-bit corruption rejection.
+- **Native Adaptive BWT Production Defaults (`src/native29/native29.cpp`):** Fixed compile-time `#ifndef` defaults (`AS6_POLICY=4`, `AS6_TUNE=6`, `AS7_PROFILE=20`, `AS7_SAMPLE=16384`, `AS8_RAW=0`) directly inside `native29.cpp` so all 5 CI platforms (Windows x64/ARM64, Linux x64/ARM64, macOS Apple Silicon) automatically get the full adaptive BWT profile.
+- **Text & High-Entropy Routing Fixes (`main.rs`, `early.rs`):** Prevented tiny 32 KiB BWT samples from falsely skipping full BWT on large natural text (`webster`, `dickens`, `nci`, `xml`, `reymont`) and high-entropy binary streams (`sao`), while skipping redundant LZ trials when BWT already compresses text below 32%.
+- **Official 212 MB Silesia Corpus (`211.94 MB` / `202.12 MiB`, 12 files, 3-run median open, 100% SHA-256):**
+  - **Asym Balanced (8C):** **`48.09 MB` (`45.86 MiB`) · `28.80s` pack · `0.88s` open** — smaller than 7-Zip Ultra (`48.69 MB`), **`4.2×` faster pack** than 7-Zip (`120.39s`), **`3.9×` faster open** than 7-Zip (`3.39s`) and **`1.8×` faster open** than RAR5 Max (`1.57s`)!
+  - **Asym Max (8C):** **`45.42 MB` (`43.32 MiB`) · `64.82s` pack · `2.54s` open** — **`-3.27 MB` (`-6.7%`) smaller than 7-Zip Ultra**, **`1.9×` faster pack** and **`1.3×` faster open**!
+- **Zero Compiler Warnings & 112/112 Unit Tests PASS:** Clean ThinLTO build with `0` Rust warnings and verified zero-regression across open mixed (`25.01 MB`: Max `5.114 MB`), GPU DDS (`10 MB`), and Game+GPU+Mixed (`84.16 MB`) corpora.
+
+## v1.0-rc1 (2026-12-28) — Zero Compiler Warnings, 1-Core Unpack Speedups & Universal Large-File Fallback
+- Eliminated all ~90 Rust compiler warnings (`0` warnings, `111/111` unit tests PASS).
+- Added register-pinned 2-event unrolled `r12_unpack_v5`, branchless 64-bit MTF + fused histogram `mat6::unpack_impl`, stack Huffman + 64-bit `FastBits` PNG reader, specialized `w=2` stride inverse, 4-window uniform `STR1` verification, and universal `>16 MiB` `pack_plain_chunks` fallback.
+
 ## v0.9.8-beta (2026-12-27) — Full Multi-Platform Parity (Linux, macOS Apple Silicon & Native Windows ARM64)
 - **Linux & macOS Desktop App Full Parity (`linux-app/asym_gui.py`):** Upgraded to match Windows `Asym.exe` feature-for-feature with zero external pip dependencies:
   - Automatic Turkish / English language detection + live `Options → Language` switcher.

@@ -41,7 +41,7 @@ pub fn confident(route:Route,actual:usize,n:usize,sample_size:usize,sample_len:u
  match route{
  Route::Raw=>sr>=if policy==1{0.998}else{0.994},
  Route::Structure=>ar<=if policy==1{0.72}else{0.85} && sr-ar>=if policy==1{0.14}else{0.085},
- Route::Match=>ar<=if policy==1{0.48}else if policy==5{0.75}else{0.65} && sr-ar>=if policy==1{0.18}else if policy==5{0.07}else{0.12},
+ Route::Match=>ar<=if policy==1{0.48}else if policy==5{0.75}else{0.65} && sr-ar>=if policy==1{0.18}else if policy==5{0.16}else{0.12},
  Route::Base=>false}
 }
 pub fn post_try(plan:&Plan,d:&[u8],h:&[u8],best:usize,policy:u8)->bool{
