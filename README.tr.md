@@ -32,7 +32,7 @@
 - **RAR Max** hızlıdır ama dosyaları **%10–15 daha büyük** bırakır ve kapalı kaynaktır.
 - **Asym**, dışarıdan tek bir sıkıştırma kütüphanesi kullanmadan sıfırdan geliştirilmiş bağımsız bir motordur: gerçek dünya dosyalarında **7-Zip'ten daha küçük boyut**, **7-Zip'ten 3–4 kat daha hızlı paketleme**, **RAR'a çok yakın açma hızı** ve **otomatik RAM koruması** sunar.
 
-> **Not:** `v1.0-rc2` — Sıfır derleyici uyarısı, 112/112 birim testi. Resmi 212 MB Silesia korpusunda (yan yana `8C`): **Asym Dengeli (`48,23 MB · 6,71 sn paket · 0,68 sn açma`)** 7-Zip Ultra'dan (`48,69 MB`) küçük, **`8,2×` hızlı paket / `2,4×` hızlı açma**, RAR5 Max'tan (`8,47 sn`) hızlı paket ve neredeyse eşit açma (`0,68` vs `0,61 sn`)! **Asym Maksimum (`45,51 MB`)** 7-Zip'ten `-3,17 MB` (`-%6,5`) küçük. 5-platform tam CI; tüm eski `.ayz`/`.asyc` arşivleriyle %100 geriye dönük uyumlu.
+> **Not:** `v1.0-rc2` — Sıfır derleyici uyarısı, 112/112 birim testi. **Asym Dengeli**, **Silesia (`212 MB`: `48,04 MB · 7,17 sn · 0,78 sn`)**, **`enwik8` (`100 MB` Wikipedia XML: `24,64 MB · 3,92 sn · 0,61 sn`)** ve **Modern 10 Türlü Karma (`125,5 MB`: `37,35 MB · 7,45 sn · 0,47 sn`)** testlerinin üçünde de boyut + paketleme + açma hızında 7-Zip Ultra'yı geçti! 5-platform tam CI; tüm eski `.ayz`/`.asyc` arşivleriyle %100 geriye dönük uyumlu.
 
 ---
 
@@ -60,14 +60,21 @@ Tüm sonuçlar her dosya için **%100 SHA-256** doğrulaması ve aynı çekirdek
 | **1 Çekirdek** | **Asym Dengeli** | **`48,12`** | **`29,74`** | `3,62` | **7-Zip'ten küçük (`-0,57 MB`) · RAR5'ten `1,53×` hızlı paket ve `-5,00 MB` küçük!** |
 | **1 Çekirdek** | **Asym Maksimum** | **`45,42`** | `55,42` | `5,15` | **7-Zip'ten `-3,27 MB` (`-%6,7`), RAR5'ten `-7,69 MB` küçük!** |
 | 1 Çekirdek | RAR Max | `53,11` | `45,49` | `0,84` | referans |
-| **4 Çekirdek** | **Asym Dengeli** | **`48,23`** | **`7,01`** | **`0,88`** | **7z'den küçük (`-0,46 MB`) · `7,9×` hızlı paket · `1,85×` hızlı açma · RAR5'ten `1,85×` hızlı paket!** |
+| **4 Çekirdek** | **Asym Dengeli** | **`48,04`** | **`8,06`** | **`0,99`** | **7z'den `-0,65 MB` küçük · `6,9×` hızlı paket · `1,65×` hızlı açma · RAR5'ten `1,61×` hızlı paket!** |
 | **4 Çekirdek** | **Asym Maksimum** | **`45,51`** | **`17,01`** | **`1,45`** | **7z'den `-3,17 MB` küçük · `3,25×` hızlı paket · daha hızlı açma!** |
 | 4 Çekirdek | 7-Zip Ultra | `48,69` | `55,26` | `1,63` | referans |
 | 4 Çekirdek | RAR Max | `53,12` | `13,00` | `0,66` | referans |
-| **8 Çekirdek** | **Asym Dengeli** | **`48,23`** | **`6,71`** | **`0,68`** | **7z'den küçük (`-0,46 MB`) · `8,2×` hızlı paket · `2,4×` hızlı açma · RAR5'ten hızlı paket & neredeyse eşit açma (`0,68` vs `0,61 sn`)!** |
+| **8 Çekirdek** | **Asym Dengeli** | **`48,04`** | **`7,17`** | **`0,78`** | **7z'den `-0,65 MB` küçük · `7,6×` hızlı paket · `2,1×` hızlı açma · RAR5'ten hızlı paket!** |
 | **8 Çekirdek** | **Asym Maksimum** | **`45,51`** | **`17,05`** | **`1,03`** | **7z'den `-3,17 MB` küçük · `3,2×` hızlı paket · `1,6×` hızlı açma!** |
 | 8 Çekirdek | 7-Zip Ultra | `48,69` | `54,75` | `1,64` | referans |
 | 8 Çekirdek | RAR Max | `53,12` | `8,47` | `0,61` | referans |
+
+### Ek Dünya Standardı & Modern Karma Testleri (`8 Çekirdek`, 3-tekrar medyan açma, %100 SHA-256)
+
+| Veri Seti | Asym Dengeli | Asym Maksimum | 7-Zip Ultra | RAR5 Max |
+|---|---|---|---|---|
+| **Hutter Prize `enwik8` (`100 MB` Wikipedia XML)** | **`24,64 MB` · `3,92 sn` · `0,61 sn`** | **`23,56 MB` · `4,51 sn` · `0,90 sn`** | `24,80 MB` · `61,96 sn` · `0,85 sn` | `27,35 MB` · `6,04 sn` · `0,38 sn` |
+| **Modern 10 Türlü Karma (`125,54 MB`, 14 dosya)** | **`37,35 MB` · `7,45 sn` · `0,47 sn`** | **`34,80 MB` · `9,46 sn` · `0,81 sn`** | `43,72 MB` · `19,61 sn` · `1,42 sn` | `41,05 MB` · `4,72 sn` · `0,48 sn` |
 
 ### Düşük RAM Stres Testi (Gerçek Windows Bellek Sınırı)
 - **`768 MB` OS bellek sınırında** (`243,8 MB` karma): **Asym %100 başarıyla geçti** (en fazla `490 MB` RAM kullandı) — **7-Zip Ultra 0,05 saniyede bellek yetmezliğinden çöktü!**

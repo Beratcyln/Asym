@@ -44,7 +44,7 @@
   - **Near-RAR decompression speed** with automatic **low-RAM protection**
   - **Zero third-party compression libraries** (no LZMA SDK, no Zstd, no Zlib bindings in the core)
 
-> **Status (`v1.0-rc2`):** Release Candidate — zero Rust compiler warnings, 112/112 unit tests passing. On the official 212 MB Silesia Corpus (side-by-side 8C), **Asym Balanced (`48.23 MB · 6.71s pack · 0.68s open`)** is smaller than 7-Zip Ultra (`48.69 MB`), **`8.2×` faster pack / `2.4×` faster open** than 7-Zip, faster pack than RAR5 Max (`8.47s`), and within `0.07s` of RAR5 open (`0.61s`); **Asym Max (`45.51 MB`)** beats 7-Zip by **`-3.17 MB` (`-6.5%`)**. Full 5-platform CI (Win64, Win-ARM64 NEON, Linux x64/ARM64 NEON, macOS Apple Silicon). The `.ayz` format is modular and versioned so future core upgrades preserve 100% backward compatibility with older `.ayz` and `.asyc` archives.
+> **Status (`v1.0-rc2`):** Release Candidate — zero Rust compiler warnings, 112/112 unit tests passing. **Asym Balanced** beats 7-Zip Ultra on size, pack speed, AND open speed across **Silesia (`212 MB`: `48.04 MB · 7.17s · 0.78s` on 8C)**, **Enwik8 (`100 MB` Wikipedia XML: `24.64 MB · 3.92s · 0.61s` on 8C)**, and **Modern 10-Domain Mix (`125.5 MB`: `37.35 MB · 7.45s · 0.47s` on 8C)** — while **Asym Max** goes even smaller (`45.51 MB` on Silesia, `23.56 MB` on Enwik8, `34.80 MB` on Modern Mix). Full 5-platform CI (Win64, Win-ARM64 NEON, Linux x64/ARM64 NEON, macOS Apple Silicon). 100% backward compatible with older `.ayz` and `.asyc` archives.
 
 ---
 
@@ -90,14 +90,21 @@ All results verified with **100% per-file SHA-256** under identical CPU thread b
 | **1C** | **Asym Balanced** | **`45.89`** (**`48.12`**) | **`29.74`** | `3.62` | **Smaller than 7z (`-0.57 MB`) · `1.53×` faster pack & `-5.00 MB` vs RAR5!** |
 | **1C** | **Asym Max** | **`43.32`** (**`45.42`**) | `55.42` | `5.15` | **`-3.27 MB` (`-6.7%`) smaller than 7z & `-7.69 MB` vs RAR5!** |
 | 1C | RAR Max | `50.65` (`53.11`) | `45.49` | `0.84` | baseline |
-| **4C** | **Asym Balanced** | **`46.00`** (**`48.23`**) | **`7.01`** | **`0.88`** | **Smaller than 7z (`-0.46 MB`) · `7.9×` faster pack & `1.85×` faster open vs 7z · `1.85×` faster pack vs RAR5!** |
+| **4C** | **Asym Balanced** | **`45.81`** (**`48.04`**) | **`8.06`** | **`0.99`** | **Smaller than 7z (`-0.65 MB`) · `6.9×` faster pack & `1.65×` faster open vs 7z · `1.61×` faster pack vs RAR5!** |
 | **4C** | **Asym Max** | **`43.41`** (**`45.51`**) | **`17.01`** | **`1.45`** | **`-3.17 MB` (`-6.5%`) smaller than 7z · `3.25×` faster pack & faster open vs 7z!** |
 | 4C | 7-Zip Ultra | `46.43` (`48.69`) | `55.26` | `1.63` | baseline |
 | 4C | RAR Max | `50.65` (`53.12`) | `13.00` | `0.66` | baseline |
-| **8C** | **Asym Balanced** | **`45.99`** (**`48.23`**) | **`6.71`** | **`0.68`** | **Smaller than 7z (`-0.46 MB`) · `8.2×` faster pack & `2.4×` faster open vs 7z · `1.26×` faster pack & near-identical open vs RAR5!** |
+| **8C** | **Asym Balanced** | **`45.81`** (**`48.04`**) | **`7.17`** | **`0.78`** | **Smaller than 7z (`-0.65 MB`) · `7.6×` faster pack & `2.1×` faster open vs 7z · faster pack than RAR5!** |
 | **8C** | **Asym Max** | **`43.41`** (**`45.51`**) | **`17.05`** | **`1.03`** | **`-3.17 MB` (`-6.5%`) smaller than 7z · `3.2×` faster pack & `1.6×` faster open vs 7z!** |
 | 8C | 7-Zip Ultra | `46.43` (`48.69`) | `54.75` | `1.64` | baseline |
 | 8C | RAR Max | `50.66` (`53.12`) | `8.47` | `0.61` | baseline |
+
+### 4b. Additional Public & Modern Corpora (`enwik8` 100 MB Wikipedia XML + Modern 10-Domain Mix `125.54 MB` — 8C, 3-run median open)
+
+| Corpus | Asym Balanced | Asym Max | 7-Zip Ultra | RAR5 Max |
+|---|---|---|---|---|
+| **Hutter Prize `enwik8` (`100.00 MB` XML, 8C)** | **`24.64 MB` · `3.92s` · `0.61s`** | **`23.56 MB` · `4.51s` · `0.90s`** | `24.80 MB` · `61.96s` · `0.85s` | `27.35 MB` · `6.04s` · `0.38s` |
+| **Modern 10-Domain Mix (`125.54 MB`, 14 files, 8C)** | **`37.35 MB` · `7.45s` · `0.47s`** | **`34.80 MB` · `9.46s` · `0.81s`** | `43.72 MB` · `19.61s` · `1.42s` | `41.05 MB` · `4.72s` · `0.48s` |
 
 ### 5. Game Assets, GPU Textures (`DDS`), Media & 2,500 Tiny Files (4C, 100% SHA-256)
 
