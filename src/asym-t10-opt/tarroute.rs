@@ -398,9 +398,10 @@ pub fn pack_tar1(
                 off += ch;
             }
         } else {
+            let bwt_blk = if fast { 8 << 20 } else { 16 << 20 };
             let mut off = 0usize;
             while off < len {
-                let ch = (len - off).min(16 << 20);
+                let ch = (len - off).min(bwt_blk);
                 tasks.push(PlanTask::BwtChunk {
                     bucket: b as u8,
                     off,

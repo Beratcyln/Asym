@@ -44,7 +44,7 @@
   - **Near-RAR decompression speed** with automatic **low-RAM protection**
   - **Zero third-party compression libraries** (no LZMA SDK, no Zstd, no Zlib bindings in the core)
 
-> **Status (`v1.0-rc2`):** Release Candidate — zero Rust compiler warnings, 112/112 unit tests passing, beats 7-Zip Ultra on size AND beats RAR5 Max on packing speed across **1C, 4C, and 8C** on the official 212 MB Silesia Corpus (`47.79 MB` Balanced / `13.80s` pack on 8C; `45.51 MB` Max / `17.33s` pack / `1.20s` open on 8C), with full 5-platform CI (Win64, Win-ARM64 NEON, Linux x64/ARM64 NEON, macOS Apple Silicon). The `.ayz` format is modular and versioned so future core upgrades preserve backward compatibility with older `.ayz` and `.asyc` archives.
+> **Status (`v1.0-rc2`):** Release Candidate — zero Rust compiler warnings, 112/112 unit tests passing. On the official 212 MB Silesia Corpus (side-by-side 8C), **Asym Balanced (`48.23 MB · 6.71s pack · 0.68s open`)** is smaller than 7-Zip Ultra (`48.69 MB`), **`8.2×` faster pack / `2.4×` faster open** than 7-Zip, faster pack than RAR5 Max (`8.47s`), and within `0.07s` of RAR5 open (`0.61s`); **Asym Max (`45.51 MB`)** beats 7-Zip by **`-3.17 MB` (`-6.5%`)**. Full 5-platform CI (Win64, Win-ARM64 NEON, Linux x64/ARM64 NEON, macOS Apple Silicon). The `.ayz` format is modular and versioned so future core upgrades preserve 100% backward compatibility with older `.ayz` and `.asyc` archives.
 
 ---
 
@@ -83,22 +83,21 @@ All results verified with **100% per-file SHA-256** under identical CPU thread b
 | 7-Zip Ultra | 8.802 | 3.20 | 0.34 |
 | RAR Max | 6.674 | 0.82 | 0.19 |
 
-### 4. Official Public Standard: Full Silesia Corpus (`211.94 MB` / `202.12 MiB`, 12 files — `1C / 4C / 8C`, 3-run median open)
+### 4. Official Public Standard: Full Silesia Corpus (`211.94 MB` / `202.12 MiB`, 12 files — side-by-side `1C / 4C / 8C`, 3-run median open)
 
 | Threads | Engine | Archive MiB (`MB`) | Pack (s) | Open (s) | Notes |
 |---|---|---:|---:|---:|---|
-| **1C** | **Asym Balanced** | **`45.47`** (**`47.68`**) | **`63.44`** | `9.56` | **Smaller than 7z (`-1.01 MB`) · 3.2× faster than 7z & 34% faster pack than RAR5!** |
-| **1C** | **Asym Max** | **`43.32`** (**`45.42`**) | **`137.30`** | `14.41` | **`-3.27 MB` (`-6.7%`) smaller than 7z & 1.5× faster pack!** |
-| 1C | 7-Zip Ultra | `46.43` (`48.69`) | `205.41` | `3.87` | baseline |
-| 1C | RAR Max | `50.65` (`53.11`) | `95.67` | `2.18` | baseline |
-| **4C** | **Asym Balanced** | **`45.58`** (**`47.79`**) | **`16.23`** | **`1.87`** | **Smaller than 7z (`-0.89 MB`) · 6.7× faster than 7z · faster pack than RAR5!** |
-| **4C** | **Asym Max** | **`43.41`** (**`45.51`**) | **`31.63`** | **`3.13`** | **`-3.17 MB` (`-6.5%`) smaller than 7z · 3.4× faster pack & faster open!** |
-| 4C | 7-Zip Ultra | `46.43` (`48.69`) | `107.99` | `3.53` | baseline |
-| 4C | RAR Max | `50.65` (`53.12`) | `17.45` | `1.50` | baseline |
-| **8C** | **Asym Balanced** | **`45.58`** (**`47.79`**) | **`13.80`** | **`1.65`** | **Smaller than 7z (`-0.89 MB`) · 8.7× faster than 7z · faster pack than RAR5!** |
-| **8C** | **Asym Max** | **`43.41`** (**`45.51`**) | **`17.33`** | **`1.20`** | **`-3.17 MB` smaller than 7z · 6.9× faster pack · 2.8× faster open than 7z & faster open than RAR5!** |
-| 8C | 7-Zip Ultra | `46.43` (`48.69`) | `120.39` | `3.39` | baseline |
-| 8C | RAR Max | `50.66` (`53.12`) | `14.17` | `1.57` | baseline |
+| **1C** | **Asym Balanced** | **`45.89`** (**`48.12`**) | **`29.74`** | `3.62` | **Smaller than 7z (`-0.57 MB`) · `1.53×` faster pack & `-5.00 MB` vs RAR5!** |
+| **1C** | **Asym Max** | **`43.32`** (**`45.42`**) | `55.42` | `5.15` | **`-3.27 MB` (`-6.7%`) smaller than 7z & `-7.69 MB` vs RAR5!** |
+| 1C | RAR Max | `50.65` (`53.11`) | `45.49` | `0.84` | baseline |
+| **4C** | **Asym Balanced** | **`46.00`** (**`48.23`**) | **`7.01`** | **`0.88`** | **Smaller than 7z (`-0.46 MB`) · `7.9×` faster pack & `1.85×` faster open vs 7z · `1.85×` faster pack vs RAR5!** |
+| **4C** | **Asym Max** | **`43.41`** (**`45.51`**) | **`17.01`** | **`1.45`** | **`-3.17 MB` (`-6.5%`) smaller than 7z · `3.25×` faster pack & faster open vs 7z!** |
+| 4C | 7-Zip Ultra | `46.43` (`48.69`) | `55.26` | `1.63` | baseline |
+| 4C | RAR Max | `50.65` (`53.12`) | `13.00` | `0.66` | baseline |
+| **8C** | **Asym Balanced** | **`45.99`** (**`48.23`**) | **`6.71`** | **`0.68`** | **Smaller than 7z (`-0.46 MB`) · `8.2×` faster pack & `2.4×` faster open vs 7z · `1.26×` faster pack & near-identical open vs RAR5!** |
+| **8C** | **Asym Max** | **`43.41`** (**`45.51`**) | **`17.05`** | **`1.03`** | **`-3.17 MB` (`-6.5%`) smaller than 7z · `3.2×` faster pack & `1.6×` faster open vs 7z!** |
+| 8C | 7-Zip Ultra | `46.43` (`48.69`) | `54.75` | `1.64` | baseline |
+| 8C | RAR Max | `50.66` (`53.12`) | `8.47` | `0.61` | baseline |
 
 ### 5. Game Assets, GPU Textures (`DDS`), Media & 2,500 Tiny Files (4C, 100% SHA-256)
 

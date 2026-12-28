@@ -621,11 +621,16 @@ static Vec bwt_encode(const u8*d,u32 n,u32&primary,std::vector<u32>* context_ord
  return out;
 }
 
+static u32* bwt_lf_scratch(u32 n){
+ thread_local std::vector<u32> tl_lf;
+ if(tl_lf.size()<n)tl_lf.resize(n);
+ return tl_lf.data();
+}
 static Vec bwt_decode(const Vec&b,u32 primary,u8*dest=nullptr){
  u32 n=u32(b.size());req(n&&n<=CAP&&primary<n,"BWT primary");
  std::array<u32,256> count{},base{};for(u8 c:b)++count[c];
  for(unsigned i=1;i<256;++i)base[i]=base[i-1]+count[i-1];count=base;
- std::unique_ptr<u32[]> lf(new u32[n]);for(u32 i=0;i<n;++i)lf[i]=(u32(b[i])<<24)|count[b[i]]++;
+ u32* lf=bwt_lf_scratch(n);for(u32 i=0;i<n;++i)lf[i]=(u32(b[i])<<24)|count[b[i]]++;
  Vec out;if(!dest){out.resize(n);dest=out.data();}u32 row=primary;
  for(u32 i=n;i>0;){--i;u32 x=lf[row];dest[i]=u8(x>>24);row=x&((1u<<24)-1);}
  return out;
@@ -674,9 +679,9 @@ static Vec bwt_decode_chains(const Vec&b,const std::vector<u32>&rows,u8*dest=nul
    for(;i<n;++i)++count[bp[i]];
  }
  for(unsigned i=1;i<256;++i)base[i]=base[i-1]+count[i-1];count=base;
- std::unique_ptr<u32[]>lf(new u32[n]);
+ u32* lfw=bwt_lf_scratch(n);
  {
-   const u8* bp=b.data();u32* lfw=lf.get();u32 i=0;
+   const u8* bp=b.data();u32 i=0;
    for(;i+4<=n;i+=4){
      u8 c0=bp[i],c1=bp[i+1],c2=bp[i+2],c3=bp[i+3];
      lfw[i]=(u32(c0)<<AS5_LF_BITS)|count[c0]++;
@@ -688,8 +693,8 @@ static Vec bwt_decode_chains(const Vec&b,const std::vector<u32>&rows,u8*dest=nul
  }
  std::array<u32,K>r{};std::array<u8*,K>wp{};Vec out;if(!dest){out.resize(n);dest=out.data();}
  for(unsigned j=0;j<K;++j){req(rows[j]<n,"BWT chain row");r[j]=rows[j];wp[j]=dest+(n-j*span);}
- const u32* lfp=lf.get();
- for(unsigned j=0;j<K;++j){__builtin_prefetch(lfp+r[j],0,0);}
+ const u32* lfp=lfw;
+ for(unsigned j=0;j<K;++j){__builtin_prefetch(lfp+r[j],0,1);}
  for(u32 i=0;i<span;++i){
    #pragma unroll
    for(unsigned j=0;j<K;++j){
@@ -697,7 +702,7 @@ static Vec bwt_decode_chains(const Vec&b,const std::vector<u32>&rows,u8*dest=nul
      *(--wp[j])=u8(x>>AS5_LF_BITS);
      u32 nxt=x&mask;
      r[j]=nxt;
-     __builtin_prefetch(lfp+nxt,0,0);
+     __builtin_prefetch(lfp+nxt,0,1);
    }
  }
  for(u32 i=span*K;i<n;++i){u32 x=lfp[r[K-1]];dest[n-1-i]=u8(x>>AS5_LF_BITS);r[K-1]=x&mask;}
@@ -1851,7 +1856,7 @@ static Vec as7_make_asb(const u8*d,size_t n,u32 primary,bool unique,const std::v
  Vec body;std::vector<u32>rows;
  if(packed.size()+4<n){
    a32(body,primary);body.insert(body.end(),packed.begin(),packed.end());
-   unsigned chains=AS7_PROFILE==20&&mode==16&&n>=4u*1024*1024?16:AS5_CHAINS;
+   unsigned chains=n>=(256u<<10)?16u:AS5_CHAINS;
    if(unique&&n>=CHECK_MIN&&body.size()+4*(chains-1)<n){bwt_checkrows(order,u32(n),primary,chains,rows);bwt_append_checkrows(body,rows);}
  }else{mode=0;body.assign(d,d+n);}
  Vec out={'A','S','B','1',u8(mode),u8(rows.size()),0,0};a32(out,u32(n));a32(out,u32(body.size()));a32(out,crc(d,n));a32(out,crc(body.data(),body.size()));out.insert(out.end(),body.begin(),body.end());return out;
