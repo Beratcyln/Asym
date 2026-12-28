@@ -19,6 +19,7 @@ namespace AsymApp
         public long Size { get; set; }
         public bool IsDir { get; set; }
         public string TypeLabel { get; set; }
+        public DateTime? Modified { get; set; }
     }
 
     public class ArchiveListing
@@ -173,6 +174,25 @@ namespace AsymApp
             return v >= 100 ? v.ToString("0.0") + " " + units[u] : v.ToString("0.00") + " " + units[u];
         }
 
+        public static string GenerateNumberedName(string name, HashSet<string> existingLower, bool isDir)
+        {
+            if (existingLower == null || !existingLower.Contains(name.ToLowerInvariant()))
+                return name;
+            string stem = isDir ? name : Path.GetFileNameWithoutExtension(name);
+            string ext = isDir ? "" : Path.GetExtension(name);
+            if (!isDir && name.EndsWith(".tar.gz", StringComparison.OrdinalIgnoreCase))
+            {
+                stem = name.Substring(0, name.Length - 7);
+                ext = ".tar.gz";
+            }
+            for (int i = 1; i < 10000; i++)
+            {
+                string cand = string.Format("{0} ({1}){2}", stem, i, ext);
+                if (!existingLower.Contains(cand.ToLowerInvariant())) return cand;
+            }
+            return stem + "_" + DateTime.Now.Ticks + ext;
+        }
+
         public static string MakeUniquePath(string path, bool isDir)
         {
             if ((!isDir && !File.Exists(path)) || (isDir && !Directory.Exists(path) && !File.Exists(path)))
@@ -185,7 +205,7 @@ namespace AsymApp
                 baseName = Path.GetFileName(path).Substring(0, Path.GetFileName(path).Length - 7);
                 ext = ".tar.gz";
             }
-            for (int i = 2; i < 10000; i++)
+            for (int i = 1; i < 10000; i++)
             {
                 string cand = Path.Combine(dir, string.Format("{0} ({1}){2}", baseName, i, ext));
                 if (!File.Exists(cand) && !Directory.Exists(cand)) return cand;
@@ -355,7 +375,8 @@ namespace AsymApp
                                 Name = Path.GetFileName(clean.TrimEnd('/')),
                                 Size = e.Length,
                                 IsDir = isDir,
-                                TypeLabel = ClassifyType(clean, isDir)
+                                TypeLabel = ClassifyType(clean, isDir),
+                                Modified = e.LastWriteTime.Year > 1980 ? (DateTime?)e.LastWriteTime.LocalDateTime : null
                             });
                         }
                     }
@@ -769,7 +790,8 @@ namespace AsymApp
 
         public static async Task AddEntriesToArchiveAsync(
             string archivePath, List<string> localPaths, string targetSubDir, string password,
-            Action<ProgressInfo> onProgress, CancellationToken ct)
+            Action<ProgressInfo> onProgress, CancellationToken ct,
+            Dictionary<string, string> renameMap = null)
         {
             if (localPaths == null || localPaths.Count == 0) return;
             string fmt = DetectFormat(archivePath);
@@ -779,18 +801,33 @@ namespace AsymApp
             {
                 await Task.Run(() =>
                 {
-                    var items = CollectFiles(localPaths);
                     using (var za = ZipFile.Open(archivePath, ZipArchiveMode.Update))
                     {
-                        foreach (var f in items)
+                        foreach (var src in localPaths)
                         {
                             ct.ThrowIfCancellationRequested();
-                            string entryName = string.IsNullOrEmpty(sub) ? f.Item2 : (sub + "/" + f.Item2);
-                            entryName = entryName.Replace('\\', '/').TrimStart('/');
-                            var old = za.Entries.FirstOrDefault(e => string.Equals(e.FullName.Replace('\\', '/'), entryName, StringComparison.OrdinalIgnoreCase));
-                            if (old != null) old.Delete();
-                            if (f.Item4) za.CreateEntry(entryName.TrimEnd('/') + "/");
-                            else za.CreateEntryFromFile(f.Item1, entryName, CompressionLevel.Optimal);
+                            string mapped = null;
+                            if (renameMap != null && renameMap.TryGetValue(src, out mapped))
+                            {
+                                if (string.IsNullOrEmpty(mapped)) continue; // Skip
+                            }
+                            string topName = !string.IsNullOrEmpty(mapped) ? mapped : Path.GetFileName(src.TrimEnd('\\', '/'));
+                            var subItems = new List<Tuple<string, string, long, bool>>();
+                            if (File.Exists(src))
+                                subItems.Add(Tuple.Create(src, topName, new FileInfo(src).Length, false));
+                            else if (Directory.Exists(src))
+                                WalkDir(src, topName, subItems);
+
+                            foreach (var f in subItems)
+                            {
+                                ct.ThrowIfCancellationRequested();
+                                string entryName = string.IsNullOrEmpty(sub) ? f.Item2 : (sub + "/" + f.Item2);
+                                entryName = entryName.Replace('\\', '/').TrimStart('/');
+                                var old = za.Entries.FirstOrDefault(e => string.Equals(e.FullName.Replace('\\', '/'), entryName, StringComparison.OrdinalIgnoreCase));
+                                if (old != null) old.Delete();
+                                if (f.Item4) za.CreateEntry(entryName.TrimEnd('/') + "/");
+                                else za.CreateEntryFromFile(f.Item1, entryName, CompressionLevel.Optimal);
+                            }
                         }
                     }
                 }, ct);
@@ -815,10 +852,16 @@ namespace AsymApp
                     foreach (var src in localPaths)
                     {
                         ct.ThrowIfCancellationRequested();
+                        string mapped = null;
+                        if (renameMap != null && renameMap.TryGetValue(src, out mapped))
+                        {
+                            if (string.IsNullOrEmpty(mapped)) continue; // Skip
+                        }
+                        string targetName = !string.IsNullOrEmpty(mapped) ? mapped : Path.GetFileName(src.TrimEnd('\\', '/'));
                         if (File.Exists(src))
-                            File.Copy(src, Path.Combine(destSub, Path.GetFileName(src)), true);
+                            File.Copy(src, Path.Combine(destSub, targetName), true);
                         else if (Directory.Exists(src))
-                            CopyDirectoryRecursive(src, Path.Combine(destSub, Path.GetFileName(src.TrimEnd('\\', '/'))));
+                            CopyDirectoryRecursive(src, Path.Combine(destSub, targetName));
                     }
 
                     var roots = Directory.GetFileSystemEntries(tmp).ToList();
@@ -828,7 +871,7 @@ namespace AsymApp
                     await PackArchiveAsync(tmpArc, roots, "AYZ", "balanced", password, 0, 0, p =>
                     {
                         if (onProgress != null) onProgress(new ProgressInfo { Stage = "pack", DoneBytes = p.DoneBytes, TotalBytes = p.TotalBytes, Percent = 35.0 + p.Percent * 0.55, SpeedMBps = p.SpeedMBps, ElapsedSec = p.ElapsedSec });
-                    }, ct);
+                    }, ct, meta.HasRecovery ? meta.RecoveryPct : 0, meta.Comment, false);
 
                     await TestArchiveAsync(tmpArc, password, 0, null, ct);
                     ReplaceFileAtomic(tmpArc, archivePath);
@@ -1138,6 +1181,10 @@ namespace AsymApp
                     if (typeFlag == 0 || typeFlag == (byte)'0' || typeFlag == (byte)'5')
                     {
                         string clean = name.Replace('\\', '/').TrimStart('/');
+                        long mt = ReadTarOctal(hdr, 136, 12);
+                        DateTime? mdt = null;
+                        if (mt > 0 && mt < 4102444800L)
+                            try { mdt = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddSeconds(mt).ToLocalTime(); } catch { }
                         listing.RawBytes += size;
                         listing.Entries.Add(new ArchiveEntry
                         {
@@ -1145,7 +1192,8 @@ namespace AsymApp
                             Name = Path.GetFileName(clean.TrimEnd('/')),
                             Size = size,
                             IsDir = isDir,
-                            TypeLabel = ClassifyType(clean, isDir)
+                            TypeLabel = ClassifyType(clean, isDir),
+                            Modified = mdt
                         });
                     }
                     SkipStream(st, size);
@@ -1362,10 +1410,14 @@ namespace AsymApp
                         got += n;
                     }
 
-                    // Compact AMF1 manifest (fast binary path!)
+                    // Compact AMF1 / AMF4(raw flags=0) manifest (instant <0.5ms binary path!)
                     if (meta.Length >= 5 && meta[0] == (byte)'A' && meta[1] == (byte)'M' && meta[2] == (byte)'F' && meta[3] == (byte)'1')
                     {
                         return ParseAmf1Compact(archivePath, fmtLabel, arcBytes, meta);
+                    }
+                    if (meta.Length >= 6 && meta[0] == (byte)'A' && meta[1] == (byte)'M' && meta[2] == (byte)'F' && meta[3] == (byte)'4' && meta[4] == 0)
+                    {
+                        return ParseAmf4RawCompact(archivePath, fmtLabel, arcBytes, meta);
                     }
                     // Legacy JSON manifest
                     if (meta.Length >= 2 && meta[0] == (byte)'[')
@@ -1430,6 +1482,65 @@ namespace AsymApp
             return res;
         }
 
+        private static bool ReadSignedVarI64(byte[] b, ref int p, out long val)
+        {
+            ulong zz;
+            val = 0;
+            if (!ReadVarU64(b, ref p, out zz)) return false;
+            val = (long)(zz >> 1) ^ -((long)(zz & 1));
+            return true;
+        }
+
+        private static DateTime? UnixToLocal(long sec)
+        {
+            if (sec <= 0 || sec > 4102444800L) return null;
+            try { return new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddSeconds(sec).ToLocalTime(); }
+            catch { return null; }
+        }
+
+        private static ArchiveListing ParseAmf4RawCompact(string archivePath, string fmtLabel, long arcBytes, byte[] b)
+        {
+            int p = 5;
+            ulong count;
+            if (!ReadVarU64(b, ref p, out count) || count == 0 || count > 500000) return null;
+            var res = new ArchiveListing { ArchivePath = archivePath, Format = fmtLabel, ArchiveBytes = arcBytes };
+            var prev = new List<byte>(256);
+            long totalRaw = 0;
+            for (ulong i = 0; i < count; i++)
+            {
+                ulong pre, suf, sz;
+                if (!ReadVarU64(b, ref p, out pre) || !ReadVarU64(b, ref p, out suf)) return null;
+                if ((int)pre > prev.Count || suf > 65535 || p + (int)suf > b.Length) return null;
+                if ((int)pre < prev.Count) prev.RemoveRange((int)pre, prev.Count - (int)pre);
+                for (int k = 0; k < (int)suf; k++) prev.Add(b[p++]);
+                string name = Encoding.UTF8.GetString(prev.ToArray());
+                if (!ReadVarU64(b, ref p, out sz)) return null;
+                if (p + 33 > b.Length) return null;
+                p += 33;
+                bool isDir = name.EndsWith("/");
+                long lsz = (long)sz;
+                totalRaw += lsz;
+                res.Entries.Add(new ArchiveEntry
+                {
+                    FullPath = name,
+                    Name = Path.GetFileName(name.TrimEnd('/')),
+                    Size = lsz,
+                    IsDir = isDir,
+                    TypeLabel = ClassifyType(name, isDir)
+                });
+            }
+            long prevMt = 0;
+            for (int i = 0; i < res.Entries.Count; i++)
+            {
+                long delta;
+                if (!ReadSignedVarI64(b, ref p, out delta)) return null;
+                prevMt += delta;
+                res.Entries[i].Modified = UnixToLocal(prevMt);
+            }
+            res.RawBytes = totalRaw;
+            return res;
+        }
+
         // ==================== MINIMAL ZERO-DEP JSON PARSER FOR ASYM LIST ====================
         private static ArchiveListing ParseAsymJsonList(string archivePath, long arcBytes, string json)
         {
@@ -1447,24 +1558,29 @@ namespace AsymApp
             {
                 int objStart = json.IndexOf('{', p);
                 if (objStart < 0) break;
+                int objEnd = json.IndexOf('}', objStart);
+                if (objEnd < 0) break;
                 int nameKey = json.IndexOf("\"name\":", objStart, StringComparison.Ordinal);
-                if (nameKey < 0) break;
+                if (nameKey < 0 || nameKey > objEnd) break;
                 int np = nameKey + 7;
                 string name = ParseJsonString(json, ref np);
                 int sizeKey = json.IndexOf("\"size\":", np, StringComparison.Ordinal);
-                if (sizeKey < 0) break;
+                if (sizeKey < 0 || sizeKey > objEnd) break;
                 int sp = sizeKey + 7;
                 long sz = ParseJsonInt(json, ref sp);
+                long mt = 0;
+                int mtKey = json.IndexOf("\"mtime\":", objStart, objEnd - objStart, StringComparison.Ordinal);
+                if (mtKey >= 0) { int mp = mtKey + 8; mt = ParseJsonInt(json, ref mp); }
                 int dirKey = json.IndexOf("\"is_dir\":", sp, StringComparison.Ordinal);
-                int objEnd = json.IndexOf('}', sp);
-                bool isDir = dirKey > 0 && dirKey < objEnd && json.Substring(dirKey + 9, 4) == "true";
+                bool isDir = dirKey > 0 && dirKey < objEnd && dirKey + 13 <= json.Length && json.Substring(dirKey + 9, 4) == "true";
                 res.Entries.Add(new ArchiveEntry
                 {
                     FullPath = name,
                     Name = Path.GetFileName(name.TrimEnd('/')),
                     Size = sz,
                     IsDir = isDir,
-                    TypeLabel = ClassifyType(name, isDir)
+                    TypeLabel = ClassifyType(name, isDir),
+                    Modified = UnixToLocal(mt)
                 });
                 p = objEnd + 1;
             }
@@ -1520,7 +1636,7 @@ namespace AsymApp
         {
             var res = new ArchiveListing { ArchivePath = archivePath, Format = "7Z", ArchiveBytes = arcBytes };
             bool inBody = false;
-            string curPath = null; long curSize = 0; bool curDir = false;
+            string curPath = null; long curSize = 0; bool curDir = false; DateTime? curMod = null;
             foreach (var line in text.Split(new[] { '\r', '\n' }))
             {
                 if (line.StartsWith("----------")) { inBody = true; continue; }
@@ -1531,20 +1647,25 @@ namespace AsymApp
                     {
                         string clean = curPath.Replace('\\', '/');
                         res.RawBytes += curSize;
-                        res.Entries.Add(new ArchiveEntry { FullPath = clean, Name = Path.GetFileName(clean.TrimEnd('/')), Size = curSize, IsDir = curDir, TypeLabel = ClassifyType(clean, curDir) });
+                        res.Entries.Add(new ArchiveEntry { FullPath = clean, Name = Path.GetFileName(clean.TrimEnd('/')), Size = curSize, IsDir = curDir, TypeLabel = ClassifyType(clean, curDir), Modified = curMod });
                     }
-                    curPath = null; curSize = 0; curDir = false;
+                    curPath = null; curSize = 0; curDir = false; curMod = null;
                     continue;
                 }
                 if (line.StartsWith("Path = ")) curPath = line.Substring(7).Trim();
                 else if (line.StartsWith("Size = ")) long.TryParse(line.Substring(7).Trim(), out curSize);
                 else if (line.StartsWith("Folder = ")) curDir = line.Substring(9).Trim() == "+";
+                else if (line.StartsWith("Modified = "))
+                {
+                    DateTime dt;
+                    if (DateTime.TryParse(line.Substring(11).Trim(), out dt)) curMod = dt;
+                }
             }
             if (!string.IsNullOrEmpty(curPath))
             {
                 string clean = curPath.Replace('\\', '/');
                 res.RawBytes += curSize;
-                res.Entries.Add(new ArchiveEntry { FullPath = clean, Name = Path.GetFileName(clean.TrimEnd('/')), Size = curSize, IsDir = curDir, TypeLabel = ClassifyType(clean, curDir) });
+                res.Entries.Add(new ArchiveEntry { FullPath = clean, Name = Path.GetFileName(clean.TrimEnd('/')), Size = curSize, IsDir = curDir, TypeLabel = ClassifyType(clean, curDir), Modified = curMod });
             }
             return res;
         }

@@ -72,7 +72,7 @@ fn wide_class(x:&E,policy:u8)->R<Option<(String,[f32;64],[u64;K])>>{
   }
  }
  else{if !crate::filters::textish(&b)||b.starts_with(b"MZ"){return Ok(None)}
- if wide_on&&n<=256*1024&&!matches!(ext.as_str(),"py"|"h"|"c"|"cpp"|"hpp"|"js"|"ts"|"rs"|"cs"|"java"|"qml"|"sip"|"html"|"css"|"xml"|"json"|"csv"|"tsv"){"small-text".to_owned()}
+ if wide_on{"small-text".to_owned()}
  else if policy>=4{match ext.as_str(){"js"|"ts"|"jsx"|"tsx"=>"webscript","c"|"cpp"|"h"|"hpp"=>"c-family","java"|"kt"=>"jvm","html"|"svg"|"xml"|"xsd"=>"markup","css"|"glsl"|"shader"=>"style","md"|"txt"|"rst"=>"prose","tex"|"sty"|"cls"|"bib"=>"tex","kicad_mod"|"kicad_pcb"|"kicad_sch"|"kicad_sym"=>"cad-sexpr","step"|"stp"=>"step","py"|"pyi"|"pxd"|"pyx"=>"py-family",_=>ext.as_str()}.to_owned()}else{ext.clone()}};
  let mut h=[0f32;64];let mut total=0usize;let mut sk=[u64::MAX;K];
  fn add_sketch(b:&[u8],sk:&mut[u64;K]){
@@ -93,12 +93,30 @@ pub fn arrange_wide(entries:&mut Vec<E>,cap:usize,policy:u8)->R<Vec<usize>>{
  for (key,mut cand) in families{
   let is_small_pool=key=="small-text"||key=="small-bin";
   if is_small_pool{
-   // Sort by extension first, then size descending so same-extension files stay contiguous inside unified 16 MiB solid pools!
+   // Sort by (extension, parent_dir, filename) so same-extension & sibling-folder files stay contiguous inside 16 MiB solid BWT pools!
    cand.sort_by(|a,b|{
-    let ea=entries[a.0].1.rsplit('/').next().unwrap_or("").rsplit_once('.').map(|(_,e)|e.to_ascii_lowercase()).unwrap_or_default();
-    let eb=entries[b.0].1.rsplit('/').next().unwrap_or("").rsplit_once('.').map(|(_,e)|e.to_ascii_lowercase()).unwrap_or_default();
-    ea.cmp(&eb).then(entries[b.0].2.cmp(&entries[a.0].2)).then(entries[a.0].1.cmp(&entries[b.0].1))
+    let na=entries[a.0].1.as_str();
+    let nb=entries[b.0].1.as_str();
+    let (da,fa)=na.rsplit_once('/').unwrap_or(("",na));
+    let (db,fb)=nb.rsplit_once('/').unwrap_or(("",nb));
+    let ea=fa.rsplit_once('.').map(|(_,e)|e.to_ascii_lowercase()).unwrap_or_default();
+    let eb=fb.rsplit_once('.').map(|(_,e)|e.to_ascii_lowercase()).unwrap_or_default();
+    ea.cmp(&eb).then(da.cmp(db)).then(fa.cmp(fb))
    });
+   // Sequential solid packing in sorted (ext, dir, file) order to preserve locality without bin scrambling!
+   let mut cur_ids:Vec<usize>=Vec::new();
+   let mut cur_sz=0usize;
+   for (id,_,_) in cand{
+    let n=entries[id].2 as usize;
+    if !cur_ids.is_empty()&&(cur_sz+n>cap||cur_ids.len()>=16384){
+     plans.push(std::mem::take(&mut cur_ids));
+     cur_sz=0;
+    }
+    cur_ids.push(id);
+    cur_sz+=n;
+   }
+   if !cur_ids.is_empty(){plans.push(cur_ids);}
+   continue;
   }else{
    // Sort largest first to fill bounded bins; stable tie order by archive name.
    cand.sort_by(|a,b|entries[b.0].2.cmp(&entries[a.0].2).then(entries[a.0].1.cmp(&entries[b.0].1)));

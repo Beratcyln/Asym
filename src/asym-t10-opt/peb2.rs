@@ -1801,7 +1801,11 @@ pub fn pack_bytes_to_apeb2(
                         let mut best_mode = 0u8;
                         let mut best_bytes = slice.to_vec();
                         let fast_bwt = std::env::var_os("ASYM_PEB2_FAST_BWT").is_some();
-                        let nv_res = if fast_bwt { lean.pack_r12(slice) } else { lean.pack(full, slice, strong, gate) };
+                        let nv_res = if fast_bwt {
+                            if job.lane_id >= 2 { lean.pack_bwt(slice) } else { lean.pack_r12(slice) }
+                        } else {
+                            lean.pack(full, slice, strong, gate)
+                        };
                         if let Ok(nv) = nv_res {
                             if nv.len() < best_bytes.len() {
                                 best_mode = 2;
@@ -2159,7 +2163,7 @@ pub fn pack_file(
         } else {
             match lane_id {
                 0 => {
-                    let div = if std::env::var_os("ASYM_PEB2_FAST_BWT").is_some() { 7 << 20 } else { 10 << 20 };
+                    let div = if std::env::var_os("ASYM_PEB2_FAST_BWT").is_some() { 9 << 20 } else { 10 << 20 };
                     main_groups.max(1).min((len / div).max(1))
                 }
                 1 => {
@@ -2235,7 +2239,11 @@ pub fn pack_file(
                         let mut best_mode = 0u8;
                         let mut best_bytes = slice.to_vec();
                         let fast_bwt = std::env::var_os("ASYM_PEB2_FAST_BWT").is_some();
-                        let nv_res = if fast_bwt { lean.pack_r12(slice) } else { lean.pack(full, slice, strong, gate) };
+                        let nv_res = if fast_bwt {
+                            if job.lane_id >= 2 { lean.pack_bwt(slice) } else { lean.pack_r12(slice) }
+                        } else {
+                            lean.pack(full, slice, strong, gate)
+                        };
                         if let Ok(nv) = nv_res {
                             if nv.len() < best_bytes.len() {
                                 best_mode = 2;
@@ -2342,19 +2350,13 @@ pub fn pack_file(
         return Err(e);
     }
     let out_sz = fs::metadata(archive).map(|m| m.len()).unwrap_or(0);
-    eprintln!(
-        "APEB2 pack {} ({} B -> {} B) pre={:.3}s total={:.3}s groups={}/{} b={}K hc={}/{}",
-        orig_name,
-        orig_len,
-        out_sz,
-        t_pre,
-        t0.elapsed().as_secs_f64(),
-        main_groups,
-        data_groups,
-        block_kib,
-        hc_main,
-        hc_side
-    );
+    if std::env::var_os("ASYM_DETAIL_PROFILE").is_some() {
+        eprintln!(
+            "APEB2 pack {} ({} B -> {} B) pre={:.3}s total={:.3}s groups={}/{} b={}K hc={}/{}",
+            orig_name, orig_len, out_sz, t_pre, t0.elapsed().as_secs_f64(),
+            main_groups, data_groups, block_kib, hc_main, hc_side
+        );
+    }
     Ok(())
 }
 
@@ -2526,14 +2528,11 @@ pub fn unpack_file(archive: &Path, dest: &Path, workers: usize, lean: &Codec) ->
         Ok(())
     })?;
     let t_io = t_io_s.elapsed().as_secs_f64();
-    eprintln!(
-        "APEB2 unpack {} ({} B) lanes={:.3}s peb2={:.3}s io+sha={:.3}s total={:.3}s",
-        name,
-        orig_len,
-        t_dec_lanes,
-        t_peb,
-        t_io,
-        t0.elapsed().as_secs_f64()
-    );
+    if std::env::var_os("ASYM_DETAIL_PROFILE").is_some() {
+        eprintln!(
+            "APEB2 unpack {} ({} B) lanes={:.3}s peb2={:.3}s io+sha={:.3}s total={:.3}s",
+            name, orig_len, t_dec_lanes, t_peb, t_io, t0.elapsed().as_secs_f64()
+        );
+    }
     Ok(())
 }

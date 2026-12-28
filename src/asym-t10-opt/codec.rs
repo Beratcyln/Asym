@@ -90,10 +90,17 @@ impl Codec {
   }Ok(b)
  }
  pub fn pack_text(&self,full:&Self,d:&[u8],strong:bool,gate:Option<i32>)->Result<Vec<u8>,String>{
+  let pack_one = |buf:&[u8]|->Result<Vec<u8>,String>{
+   if !strong && gate.is_none() && buf.len()>=16384 && std::env::var_os("ASYM_FAST_BWT").is_some() {
+    self.pack_bwt(buf)
+   } else {
+    self.pack(full,buf,strong,gate)
+   }
+  };
   if d.len()>=256*1024&&std::env::var_os("ASYM_TEXT_NUM").is_some(){let n=32768;let a=(d.len()-n)/2;let q=&d[a..a+n];if crate::filters::textish(q)&&q.iter().filter(|b|b.is_ascii_digit()).count()*100>=n*28{
-   let mut t=q.to_vec();num_transform(&mut t,false);let z=self.pack(full,&t,strong,gate)?;let r=self.pack(full,q,strong,gate)?;
-   if (z.len()+4)*100<r.len()*95{let mut t=d.to_vec();num_transform(&mut t,false);let (raw,z)=if std::env::var_os("ASYM_TEXT_NUM_PAR").is_some(){std::thread::scope(|s|->Result<_,String>{let raw=s.spawn(||self.pack(full,d,strong,gate));let z=self.pack(full,&t,strong,gate);let raw=raw.join().map_err(|_|"text pack thread")??;Ok((raw,z?))})?}else{(self.pack(full,d,strong,gate)?,self.pack(full,&t,strong,gate)?)};if z.len()+4<raw.len(){let mut out=b"TXR1".to_vec();out.extend(z);return Ok(out)}return Ok(raw)}
-  }}self.pack(full,d,strong,gate)
+   let mut t=q.to_vec();num_transform(&mut t,false);let z=pack_one(&t)?;let r=pack_one(q)?;
+   if (z.len()+4)*100<r.len()*95{let mut t=d.to_vec();num_transform(&mut t,false);let (raw,z)=if std::env::var_os("ASYM_TEXT_NUM_PAR").is_some(){std::thread::scope(|s|->Result<_,String>{let raw=s.spawn(||pack_one(d));let z=pack_one(&t);let raw=raw.join().map_err(|_|"text pack thread")??;Ok((raw,z?))})?}else{(pack_one(d)?,pack_one(&t)?)};if z.len()+4<raw.len(){let mut out=b"TXR1".to_vec();out.extend(z);return Ok(out)}return Ok(raw)}
+  }}pack_one(d)
  }
  pub fn decode(&self,d:&[u8],expected:usize)->Result<Vec<u8>,String>{if d.starts_with(b"TXR1"){let mut v=self.decode_base(&d[4..],expected)?;num_transform(&mut v,true);Ok(v)}else{self.decode_base(d,expected)}}
  fn decode_base(&self,d:&[u8],expected:usize)->Result<Vec<u8>,String>{

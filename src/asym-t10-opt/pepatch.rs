@@ -171,7 +171,7 @@ where F:FnMut(&[u8])->Option<Vec<u8>>{
  let inner=frame_limited_inner(data,s,limit-overhead,3,residual,Some(&[]),context)?;
  let mut out=b"LZP1".to_vec();put32(&mut out,inner.len());put32(&mut out,raw_len);put32(&mut out,stored.len());out.push(kind);out.extend_from_slice(&[0;3]);put32(&mut out,0);out.extend(inner);out.extend(stored);
  if out.len()>=limit{return None}let check=crc(&out[PATCH_HEADER..]);out[20..24].copy_from_slice(&check.to_le_bytes());
- eprintln!("PEPATCH records={} bytes={} raw_patch={} stored_patch={} kind={} frame={}",records,changes,raw_len,stored_len,kind,out.len());Some(out)
+ if std::env::var_os("ASYM_DETAIL_PROFILE").is_some(){eprintln!("PEPATCH records={} bytes={} raw_patch={} stored_patch={} kind={} frame={}",records,changes,raw_len,stored_len,kind,out.len());}Some(out)
 }
 pub(super)struct PatchReader{raw:Vec<u8>,pos:usize,left:usize,next:usize,total:usize}
 impl PatchReader{

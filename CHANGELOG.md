@@ -1,6 +1,24 @@
 # Changelog
 
-## v1.0-rc2 (2026-12-28) — Beating 7-Zip Ultra on Official 212 MB Silesia Corpus
+## v1.0-rc2 (2026-12-29) — Per-File Timestamps (`AMF4`), Desktop Polish, Multi-Select Shell Menu & Unseen Corpus Breakthroughs
+- **Per-File Modification Timestamps (`AMF4`, `manifest.rs`, `main.rs`, `ArchiveBackend.cs`, `asym_gui.py`):** New compact manifest preserving per-file Unix modification timestamps with zigzag-delta varints (`flags=0` instant `<0.5 ms` raw read for `<64` files, `flags=1` `r12`-compressed + group SHA-256 for `>=64` files; 100% backward compatible with `AMF1`/`AMF2`/`AMF3`). Restores exact file timestamps on unpack and displays real Modified dates inside `.ayz`, `.zip`, `.tar`, `.tar.gz`, and `.7z` archives on Windows, Linux, and macOS.
+- **Core Compression & Speed Breakthroughs (`ugroup.rs`, `tarroute.rs`, `peb2.rs`, `codec.rs`):**
+  - Unified `(ext, parent_dir, filename)` 16 MiB solid text pool for multi-file source/docs trees (`ugroup.rs`).
+  - Full `ustar` prefix + GNU `'L'` longname support, `(ext, dir, basename)` sorting, and `16 MiB` adaptive BWT for large `.tar` text buckets (`tarroute.rs`).
+  - Adaptive `AS7` BWT with 16-chain parallel decode on Balanced text streams & PEB2 structured side lanes (`codec.rs`, `peb2.rs`), plus cleaned unguarded stderr debug prints (`113/113` unit tests PASS, `0` Rust warnings).
+  - **Official 212 MB Silesia (8C):** Balanced jumped from `48.04 MB` → **`45.04 MB · 9.12s pack · 0.96s open`** (`-3.65 MB` smaller than 7-Zip Ultra `48.69 MB · 54.75s · 1.64s`, `-8.08 MB` smaller than RAR5 `53.12 MB · 8.47s · 0.61s`); Max reached **`43.41 MB · 19.40s · 1.12s`** (`-5.28 MB` smaller than 7-Zip).
+  - **3 Completely Unseen Real-World Corpora (8C, 100% SHA-256):**
+    - *Unseen Big Mix (`372.00 MB`, 21 files):* Asym Balanced **`90.72 MB · 22.20s · 1.47s`**, Asym Max **`89.10 MB · 31.41s · 1.96s`** (beats 7-Zip Ultra `89.15 MB · 169.44s · 5.97s` on size, `5.4×` pack, and `3.0×` open; Balanced is `2.4×` faster open than RAR5 `100.53 MB · 30.69s · 3.46s`).
+    - *Unseen CPython 3.13 Source (`100.41 MB`, 4,733 files):* Asym Balanced **`21.61 MB · 4.54s · 4.58s`** (`10.1×` faster pack than 7-Zip `20.87 MB · 45.98s · 5.02s`, `2.0×` faster pack & `2.3×` faster open than RAR5 `23.26 MB · 8.93s · 10.63s`).
+    - *Unseen Mixed Binary+Fonts+Media (`118.20 MB`, 35 files):* Asym Balanced **`41.20 MB · 6.49s · 0.70s`**, Asym Max **`40.60 MB · 9.24s · 0.86s`** (beats 7-Zip `41.83 MB · 43.85s · 3.56s` and RAR5 `45.19 MB · 11.14s · 0.56s`).
+- **Windows, Linux & macOS Desktop Polish (`app/`, `linux-app/`, `.github/workflows/ci-build.yml`):**
+  - Multi-select Windows Explorer context menu (`AllFilesystemObjects` + `MultiSelectModel=Player`) with automatic 240 ms multi-file batch collector in `Program.cs` merging simultaneous selections into ONE `.ayz` archive.
+  - Explorer-style rubber-band marquee selection (drag anywhere outside icon/filename text or in 52px bottom padding; strictly clipped to list viewport; never overlaps toolbar/sidebar or selects `..`).
+  - File conflict resolution dialog (`FileConflictDialog`, TR & EN: auto-numbered `name (1).ext` / `name (2).ext`, Replace, Skip/Cancel + Apply to all) for adding into archives & creating archives.
+  - WinRAR-style smart launch for `.exe`/`.msi`/`.bat`/`.sh`/`.html`/`.py`/`.jar` inside archives (extracts full archive to temp so sibling DLLs & assets are intact).
+  - Fixed SFX stub (`AsymSfxStub.exe`) bottom button clipping (`SizeToContent=Height`), added `EstimatedSize` KB to Control Panel Add/Remove Programs (`Installer.cs`), replaced Donate with Feedback / Bug Report dialog (Windows + Linux/macOS), and bundled `linux-app/` into macOS ARM64 CI artifact.
+
+## v1.0-rc2-prev (2026-12-28) — Beating 7-Zip Ultra on Official 212 MB Silesia Corpus
 - **Smart POSIX/GNU `.tar` Container Filter (`TAR1`, `src/asym-t10-opt/tarroute.rs`):** 100% bit-exact lossless `.tar` router (`mode=17`) with full 512-byte header checksum verification, separated header/padding metadata stream, parallel recompression of embedded `ZIP`/`JAR`/`PDF`/`JPEG`/`PNG`/`PE`/`ELF` members, unified sorted text/code/web bucketing, parallel binary-library chained matching, `extract-file` fast-seek support, and full-archive CRC32 + 1-bit corruption rejection.
 - **Native Adaptive BWT Production Defaults (`src/native29/native29.cpp`):** Fixed compile-time `#ifndef` defaults (`AS6_POLICY=4`, `AS6_TUNE=6`, `AS7_PROFILE=20`, `AS7_SAMPLE=16384`, `AS8_RAW=0`) directly inside `native29.cpp` so all 5 CI platforms (Windows x64/ARM64, Linux x64/ARM64, macOS Apple Silicon) automatically get the full adaptive BWT profile.
 - **Text & High-Entropy Routing Fixes (`main.rs`, `early.rs`):** Prevented tiny 32 KiB BWT samples from falsely skipping full BWT on large natural text (`webster`, `dickens`, `nci`, `xml`, `reymont`) and high-entropy binary streams (`sao`), while skipping redundant LZ trials when BWT already compresses text below 32%.

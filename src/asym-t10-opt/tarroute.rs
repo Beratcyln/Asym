@@ -108,9 +108,9 @@ fn classify_member(name: &str, data: &[u8]) -> (String, u8) {
         _ => String::new(),
     };
     let bucket = match ext.as_str() {
-        "c" | "h" | "cc" | "cpp" | "cxx" | "hpp" | "hh" | "rs" | "go" | "java" | "cs" | "py" | "pl" | "sh" | "s" | "asm" | "m"
-        | "html" | "htm" | "sgml" | "xml" | "xul" | "dtd" | "rdf" | "css" | "js" | "json" | "svg" | "xsl" | "xslt"
-        | "txt" | "md" | "properties" | "ini" | "cfg" | "conf" | "man" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "tex" | "log" | "csv" | "tsv" | "po" | "in" | "am" | "ac" | "m4" => 2,
+        "c" | "h" | "cc" | "cpp" | "cxx" | "hpp" | "hh" | "rs" | "go" | "java" | "cs" | "py" | "pyi" | "pxd" | "pyx" | "pl" | "sh" | "s" | "asm" | "m"
+        | "html" | "htm" | "sgml" | "xml" | "xul" | "dtd" | "rdf" | "css" | "js" | "ts" | "json" | "svg" | "xsl" | "xslt"
+        | "txt" | "md" | "rst" | "yml" | "yaml" | "toml" | "bat" | "ps1" | "cmake" | "properties" | "ini" | "cfg" | "conf" | "man" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "tex" | "log" | "csv" | "tsv" | "po" | "in" | "am" | "ac" | "m4" => 2,
         "so" | "dll" | "exe" | "o" | "a" | "lib" | "dylib" | "xpt" | "bin" | "elf" | "wasm" | "class" => 5,
         "gif" | "png" | "jpg" | "jpeg" | "ico" | "bmp" | "zip" | "jar" | "gz" | "xz" | "bz2" | "pdf" | "ttf" | "otf" | "woff" => 6,
         _ => {
@@ -136,6 +136,7 @@ fn parse_tar(d: &[u8]) -> Option<Vec<TarMember>> {
     let mut pos = 0usize;
     let mut total_payload = 0usize;
     let mut zero_run = 0usize;
+    let mut pending_longname: Option<String> = None;
     while pos + 512 <= d.len() {
         let blk = &d[pos..pos + 512];
         if blk.iter().all(|&b| b == 0) {
@@ -159,12 +160,29 @@ fn parse_tar(d: &[u8]) -> Option<Vec<TarMember>> {
         if next_pos > d.len() {
             return None;
         }
+        if typeflag == b'L' && size > 0 && size <= 65536 {
+            let raw_ln = &d[payload_off..payload_off + size];
+            let lend = raw_ln.iter().position(|&b| b == 0).unwrap_or(raw_ln.len());
+            pending_longname = Some(String::from_utf8_lossy(&raw_ln[..lend]).into_owned());
+            pos = next_pos;
+            continue;
+        }
         if (typeflag == 0 || typeflag == b'0') && size > 0 {
             if members.len() >= MAX_MEMBERS {
                 return None;
             }
-            let nend = blk[..100].iter().position(|&b| b == 0).unwrap_or(100);
-            let name = String::from_utf8_lossy(&blk[..nend]).into_owned();
+            let name = if let Some(ln) = pending_longname.take() {
+                ln
+            } else {
+                let nend = blk[..100].iter().position(|&b| b == 0).unwrap_or(100);
+                let base_n = String::from_utf8_lossy(&blk[..nend]);
+                let pend = blk[345..500].iter().position(|&b| b == 0).unwrap_or(155);
+                if pend > 0 && &blk[257..262] == b"ustar" {
+                    format!("{}/{}", String::from_utf8_lossy(&blk[345..345 + pend]), base_n)
+                } else {
+                    base_n.into_owned()
+                }
+            };
             let (ext, bucket) = classify_member(&name, &d[payload_off..payload_off + size]);
             total_payload += size;
             members.push(TarMember {
@@ -323,9 +341,9 @@ pub fn pack_tar1(
         bucket_members[b].sort_by(|&a, &c| {
             let ma = &members[a];
             let mc = &members[c];
-            let ba = ma.name.rsplit('/').next().unwrap_or(&ma.name);
-            let bc = mc.name.rsplit('/').next().unwrap_or(&mc.name);
-            ma.ext.cmp(&mc.ext).then(ba.cmp(bc)).then(a.cmp(&c))
+            let (da, ba) = ma.name.rsplit_once('/').unwrap_or(("", &ma.name));
+            let (dc, bc) = mc.name.rsplit_once('/').unwrap_or(("", &mc.name));
+            ma.ext.cmp(&mc.ext).then(da.cmp(dc)).then(ba.cmp(bc)).then(a.cmp(&c))
         });
         let total_b: usize = bucket_members[b].iter().map(|&i| members[i].len).sum();
         let mut buf = Vec::with_capacity(total_b);
@@ -398,7 +416,7 @@ pub fn pack_tar1(
                 off += ch;
             }
         } else {
-            let bwt_blk = if fast { 8 << 20 } else { 16 << 20 };
+            let bwt_blk = if !fast || (b == 2 && len >= (32 << 20)) { 16 << 20 } else { 8 << 20 };
             let mut off = 0usize;
             while off < len {
                 let ch = (len - off).min(bwt_blk);
@@ -446,7 +464,11 @@ pub fn pack_tar1(
                         let mut best = sl.to_vec();
                         if sl.len() >= 64 {
                             let nv = if fast {
-                                lean.pack_r12(sl)
+                                if bucket == 2 {
+                                    lean.pack_bwt(sl)
+                                } else {
+                                    lean.pack_r12(sl)
+                                }
                             } else {
                                 lean.pack(full, sl, strong, gate)
                             };

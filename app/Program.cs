@@ -53,14 +53,17 @@ namespace AsymApp
 
             // ==================== WINRAR-STYLE MINI PROGRESS WINDOWS FOR RIGHT-CLICK ACTIONS ====================
             // Never opens the full main window when user runs quick pack / extract / test from Windows Explorer!
+            // Multi-select invocations from Explorer are automatically coalesced into ONE single archive!
             if (args.Length >= 3 && args[0] == "--quick-pack")
             {
-                RunQuickPackStandalone(app, pal, args[1], args[2]);
+                var batch = CollectMultiSelectBatch("qp_" + args[1], args[2]);
+                if (batch != null && batch.Count > 0) RunQuickPackStandalone(app, pal, args[1], batch);
                 return 0;
             }
             if (args.Length >= 2 && args[0] == "--pack-dialog")
             {
-                RunPackDialogStandalone(app, pal, args[1]);
+                var batch = CollectMultiSelectBatch("pd", args[1]);
+                if (batch != null && batch.Count > 0) RunPackDialogStandalone(app, pal, batch);
                 return 0;
             }
             if (args.Length >= 2 && args[0] == "--quick-extract-here")
@@ -124,31 +127,113 @@ namespace AsymApp
             return 0;
         }
 
-        private static void RunQuickPackStandalone(Application app, AppPalette pal, string preset, string sourcePath)
+        // Coalesces simultaneous Windows Explorer MultiSelectModel=Player invocations into ONE batch!
+        private static List<string> CollectMultiSelectBatch(string actionKey, string firstPath)
         {
-            string clean = sourcePath.TrimEnd('\\', '/');
-            string dir = Path.GetDirectoryName(clean) ?? Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
-            string name = Directory.Exists(clean) ? Path.GetFileName(clean) : Path.GetFileNameWithoutExtension(clean);
+            string clean = (firstPath ?? "").Trim().TrimEnd('\\', '/');
+            if (string.IsNullOrEmpty(clean)) return null;
+            string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Asym");
+            Directory.CreateDirectory(dir);
+            string batchFile = Path.Combine(dir, "batch_" + actionKey + ".txt");
+            string mtxName = @"Local\AsymShellBatch_" + actionKey;
+            bool isLeader = false;
+
+            using (var mtx = new Mutex(false, mtxName))
+            {
+                bool locked = false;
+                try
+                {
+                    locked = mtx.WaitOne(2000);
+                    if (!File.Exists(batchFile) || (DateTime.UtcNow - File.GetLastWriteTimeUtc(batchFile)).TotalMilliseconds > 1400)
+                    {
+                        File.WriteAllText(batchFile, clean + Environment.NewLine, System.Text.Encoding.UTF8);
+                        isLeader = true;
+                    }
+                    else
+                    {
+                        File.AppendAllText(batchFile, clean + Environment.NewLine, System.Text.Encoding.UTF8);
+                        return null; // Follower handed off to leader!
+                    }
+                }
+                catch { return new List<string> { clean }; }
+                finally { if (locked) try { mtx.ReleaseMutex(); } catch { } }
+            }
+
+            if (!isLeader) return null;
+
+            // Wait briefly for sibling Explorer processes to append their selected paths (240ms quiet window, 900ms cap)
+            var sw = Stopwatch.StartNew();
+            DateTime lastMod = File.Exists(batchFile) ? File.GetLastWriteTimeUtc(batchFile) : DateTime.UtcNow;
+            while (sw.ElapsedMilliseconds < 900)
+            {
+                Thread.Sleep(45);
+                DateTime curMod = File.Exists(batchFile) ? File.GetLastWriteTimeUtc(batchFile) : lastMod;
+                if (curMod > lastMod) lastMod = curMod;
+                else if ((DateTime.UtcNow - lastMod).TotalMilliseconds >= 240) break;
+            }
+
+            using (var mtx = new Mutex(false, mtxName))
+            {
+                bool locked = false;
+                try
+                {
+                    locked = mtx.WaitOne(2000);
+                    var lines = File.Exists(batchFile)
+                        ? File.ReadAllLines(batchFile, System.Text.Encoding.UTF8)
+                            .Select(x => x.Trim())
+                            .Where(x => !string.IsNullOrEmpty(x) && (File.Exists(x) || Directory.Exists(x)))
+                            .Distinct(StringComparer.OrdinalIgnoreCase)
+                            .ToList()
+                        : new List<string> { clean };
+                    try { if (File.Exists(batchFile)) File.Delete(batchFile); } catch { }
+                    return lines.Count > 0 ? lines : new List<string> { clean };
+                }
+                catch { return new List<string> { clean }; }
+                finally { if (locked) try { mtx.ReleaseMutex(); } catch { } }
+            }
+        }
+
+        private static void RunQuickPackStandalone(Application app, AppPalette pal, string preset, List<string> sourcePaths)
+        {
+            string first = sourcePaths[0].TrimEnd('\\', '/');
+            string dir = Path.GetDirectoryName(first) ?? Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
+            string name = sourcePaths.Count == 1
+                ? (Directory.Exists(first) ? Path.GetFileName(first) : Path.GetFileNameWithoutExtension(first))
+                : Path.GetFileName(dir.TrimEnd('\\', '/'));
+            if (string.IsNullOrEmpty(name)) name = "Archive";
             string outArc = ArchiveBackend.MakeUniquePath(Path.Combine(dir, name + ".ayz"), false);
             string title = AppSettings.Lang == "en" ? ("Compressing (" + preset + ")") : ("Sıkıştırılıyor (" + preset + ")");
+            string sub = sourcePaths.Count == 1
+                ? (Path.GetFileName(first) + "  →  " + Path.GetFileName(outArc))
+                : (string.Format(AppSettings.Lang == "en" ? "{0} items  →  {1}" : "{0} öğe  →  {1}", sourcePaths.Count, Path.GetFileName(outArc)));
 
-            var qw = new QuickOperationWindow(pal, title, Path.GetFileName(clean) + "  →  " + Path.GetFileName(outArc), async (report, ct) =>
+            var qw = new QuickOperationWindow(pal, title, sub, async (report, ct) =>
             {
-                await ArchiveBackend.PackArchiveAsync(outArc, new List<string> { clean }, "AYZ", preset, "", 0, 0, p => report(Path.GetFileName(outArc), p), ct);
+                await ArchiveBackend.PackArchiveAsync(outArc, sourcePaths, "AYZ", preset, "", 0, 0, p => report(Path.GetFileName(outArc), p), ct);
                 AppSettings.AddRecent(outArc);
-                return null; // closes cleanly — archive sits right there in Explorer!
+                return null;
             });
             app.Run(qw);
         }
 
-        private static void RunPackDialogStandalone(Application app, AppPalette pal, string sourcePath)
+        private static void RunPackDialogStandalone(Application app, AppPalette pal, List<string> sourcePaths)
         {
-            string clean = sourcePath.TrimEnd('\\', '/');
-            string dir = Path.GetDirectoryName(clean) ?? Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
-            var dlg = new CreateArchiveDialog(pal, new List<string> { clean }, dir);
+            string first = sourcePaths[0].TrimEnd('\\', '/');
+            string dir = Path.GetDirectoryName(first) ?? Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
+            var dlg = new CreateArchiveDialog(pal, sourcePaths, dir);
             dlg.WindowStartupLocation = WindowStartupLocation.CenterScreen;
             if (dlg.ShowDialog() != true || dlg.Result == null) return;
             var req = dlg.Result;
+            if (File.Exists(req.OutputPath))
+            {
+                string targetDir = Path.GetDirectoryName(req.OutputPath) ?? dir;
+                string existingName = Path.GetFileName(req.OutputPath);
+                string uniqueFull = ArchiveBackend.MakeUniquePath(req.OutputPath, false);
+                var cd = new FileConflictDialog(pal, existingName, Path.GetFileName(uniqueFull), false) { WindowStartupLocation = WindowStartupLocation.CenterScreen };
+                cd.ShowDialog();
+                if (cd.Choice == ConflictAction.Cancel || cd.Choice == ConflictAction.Skip) return;
+                if (cd.Choice == ConflictAction.Rename) req.OutputPath = uniqueFull;
+            }
 
             string title = AppSettings.Lang == "en" ? "Creating Archive" : "Arşiv Oluşturuluyor";
             var qw = new QuickOperationWindow(pal, title, Path.GetFileName(req.OutputPath), async (report, ct) =>

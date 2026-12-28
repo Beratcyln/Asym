@@ -126,9 +126,9 @@ namespace AsymApp
                 }
             }
 
-            // 4. ONE clean cascading "Asym ile Sıkıştır ▶" submenu on files & folders
-            InstallPackMenu(@"Software\Classes\*\shell\AsymPackMenu", q, icon);
-            InstallPackMenu(@"Software\Classes\Directory\shell\AsymPackMenu", q, icon);
+            // 4. ONE clean cascading "Asym ile Sıkıştır ▶" submenu covering single files, folders,
+            //    AND multi-file / mixed file+folder selections (AllFilesystemObjects + MultiSelectModel=Player)!
+            InstallPackMenu(@"Software\Classes\AllFilesystemObjects\shell\AsymPackMenu", q, icon);
 
             SHChangeNotify(0x08000000, 0x3000, IntPtr.Zero, IntPtr.Zero);
         }
@@ -138,6 +138,9 @@ namespace AsymApp
             TryDeleteTree(@"Software\Classes\" + ProgId + @"\shell\AsymExtractHere");
             TryDeleteTree(@"Software\Classes\" + ProgId + @"\shell\AsymExtractFolder");
             TryDeleteTree(@"Software\Classes\AsymArchive");
+            TryDeleteTree(@"Software\Classes\*\shell\AsymPackMenu");
+            TryDeleteTree(@"Software\Classes\Directory\shell\AsymPackMenu");
+            TryDeleteTree(@"Software\Classes\AllFilesystemObjects\shell\AsymPackMenu");
             foreach (var ext in AllArchiveExts)
             {
                 TryDeleteTree(@"Software\Classes\SystemFileAssociations\" + ext + @"\shell\AsymOpen");
@@ -153,14 +156,15 @@ namespace AsymApp
                 menu.SetValue("MUIVerb", "Asym Archiver");
                 menu.SetValue("Icon", icon);
                 menu.SetValue("SubCommands", "");
+                menu.SetValue("MultiSelectModel", "Player");
 
                 using (var sh = menu.CreateSubKey("shell"))
                 {
-                    AddSubCmd(sh, "01_Open", "Asym Archiver ile Aç", icon, quotedExe + " \"%1\"");
-                    AddSubCmd(sh, "02_ExtHere", "Buraya Çıkart", icon, quotedExe + " --quick-extract-here \"%1\"");
-                    AddSubCmd(sh, "03_ExtFolder", "Klasöre Çıkart", icon, quotedExe + " --quick-extract-folder \"%1\"");
-                    AddSubCmd(sh, "04_ExtDialog", "Belirtilen Klasöre Çıkart...", icon, quotedExe + " --extract-dialog \"%1\"");
-                    AddSubCmd(sh, "05_Test", "Arşivi Doğrula (SHA-256)", icon, quotedExe + " --quick-test \"%1\"");
+                    AddSubCmd(sh, "01_Open", "Asym Archiver ile Aç", icon, quotedExe + " \"%1\"", "Single");
+                    AddSubCmd(sh, "02_ExtHere", "Buraya Çıkart", icon, quotedExe + " --quick-extract-here \"%1\"", "Player");
+                    AddSubCmd(sh, "03_ExtFolder", "Klasöre Çıkart", icon, quotedExe + " --quick-extract-folder \"%1\"", "Player");
+                    AddSubCmd(sh, "04_ExtDialog", "Belirtilen Klasöre Çıkart...", icon, quotedExe + " --extract-dialog \"%1\"", "Single");
+                    AddSubCmd(sh, "05_Test", "Arşivi Doğrula (SHA-256)", icon, quotedExe + " --quick-test \"%1\"", "Player");
                 }
             }
         }
@@ -172,23 +176,26 @@ namespace AsymApp
                 menu.SetValue("MUIVerb", "Asym Archiver ile Sıkıştır");
                 menu.SetValue("Icon", icon);
                 menu.SetValue("SubCommands", "");
+                menu.SetValue("MultiSelectModel", "Player");
 
                 using (var sh = menu.CreateSubKey("shell"))
                 {
-                    AddSubCmd(sh, "01_Dialog", "Arşive Ekle (Ayarlar & Şifre)...", icon, quotedExe + " --pack-dialog \"%1\"");
-                    AddSubCmd(sh, "02_Balanced", "Dengeli Sıkıştır (.ayz — Önerilen)", icon, quotedExe + " --quick-pack balanced \"%1\"");
-                    AddSubCmd(sh, "03_Fast", "Hızlı Sıkıştır (.ayz)", icon, quotedExe + " --quick-pack fast \"%1\"");
-                    AddSubCmd(sh, "04_Max", "Maksimum Sıkıştır (.ayz)", icon, quotedExe + " --quick-pack max \"%1\"");
+                    AddSubCmd(sh, "01_Dialog", "Arşive Ekle (Ayarlar & Şifre)...", icon, quotedExe + " --pack-dialog \"%1\"", "Player");
+                    AddSubCmd(sh, "02_Balanced", "Dengeli Sıkıştır (.ayz — Önerilen)", icon, quotedExe + " --quick-pack balanced \"%1\"", "Player");
+                    AddSubCmd(sh, "03_Fast", "Hızlı Sıkıştır (.ayz)", icon, quotedExe + " --quick-pack fast \"%1\"", "Player");
+                    AddSubCmd(sh, "04_Max", "Maksimum Sıkıştır (.ayz)", icon, quotedExe + " --quick-pack max \"%1\"", "Player");
                 }
             }
         }
 
-        private static void AddSubCmd(RegistryKey shellKey, string subName, string label, string icon, string command)
+        private static void AddSubCmd(RegistryKey shellKey, string subName, string label, string icon, string command, string multiSelect = "Player")
         {
             using (var item = shellKey.CreateSubKey(subName))
             {
                 item.SetValue("", label);
                 item.SetValue("Icon", icon);
+                if (!string.IsNullOrEmpty(multiSelect))
+                    item.SetValue("MultiSelectModel", multiSelect);
                 using (var c = item.CreateSubKey("command")) c.SetValue("", command);
             }
         }
@@ -226,6 +233,7 @@ namespace AsymApp
             catch { }
             TryDeleteTree(@"Software\Classes\*\shell\AsymPackMenu");
             TryDeleteTree(@"Software\Classes\Directory\shell\AsymPackMenu");
+            TryDeleteTree(@"Software\Classes\AllFilesystemObjects\shell\AsymPackMenu");
             SHChangeNotify(0x08000000, 0x3000, IntPtr.Zero, IntPtr.Zero);
         }
 

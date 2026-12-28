@@ -27,6 +27,8 @@ jobs:
           ./asym_tests.exe recovery::tests
           ./asym_tests.exe ddsroute::tests
           ./asym_tests.exe faststore::tests
+          ./asym_tests.exe manifest::compact_tests
+          ./asym_tests.exe tarroute::tests
       - name: Build asym-cli.exe (Win64 x86-64-v3)
         shell: pwsh
         run: |
@@ -128,3 +130,4 @@ jobs:
           path: |
             bin/asym-cli-macos-arm64
             bin/libnative29.so
+            linux-app/

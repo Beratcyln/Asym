@@ -321,15 +321,15 @@ namespace AsymApp
         }
     }
 
-    // ==================== SUBTLE SUPPORT / DONATE DIALOG ====================
-    public class DonateDialog : Window
+    // ==================== FEEDBACK & BUG REPORT DIALOG ====================
+    public class FeedbackDialog : Window
     {
-        public DonateDialog(AppPalette pal)
+        public FeedbackDialog(AppPalette pal)
         {
             bool isEn = AppSettings.Lang == "en";
-            Title = isEn ? "Support Asym Archiver" : "Asym Archiver'ı Destekle";
-            Width = 450;
-            Height = 250;
+            Title = isEn ? "Feedback & Bug Report" : "Geri Bildirim ve Hata Bildirimi";
+            Width = 500;
+            SizeToContent = SizeToContent.Height;
             ResizeMode = ResizeMode.NoResize;
             WindowStartupLocation = WindowStartupLocation.CenterOwner;
             Background = pal.Bg;
@@ -338,10 +338,14 @@ namespace AsymApp
             UiFactory.ApplyDialogTheme(this, pal);
             Loaded += (s, e) => DwmHelper.ApplyTitleBarTheme(this, pal.IsDark);
 
-            var sp = new StackPanel { Margin = new Thickness(20, 16, 20, 16) };
+            string arch = Environment.GetEnvironmentVariable("PROCESSOR_ARCHITECTURE") ?? (Environment.Is64BitOperatingSystem ? "AMD64" : "x86");
+            string sysInfo = string.Format("Asym Archiver v1.0-rc2 | OS: {0} ({1}) | Lang: {2}",
+                Environment.OSVersion.VersionString, arch, AppSettings.Lang.ToUpperInvariant());
+
+            var sp = new StackPanel { Margin = new Thickness(20, 16, 20, 18) };
             sp.Children.Add(new TextBlock
             {
-                Text = isEn ? "♥ Support Independent Development" : "♥ Bağımsız Geliştirmeyi Destekle",
+                Text = isEn ? "💬 Send Feedback or Report a Bug" : "💬 Geri Bildirim Gönder veya Hata Bildir",
                 FontSize = 15,
                 FontWeight = FontWeights.SemiBold,
                 Foreground = pal.Text,
@@ -350,26 +354,157 @@ namespace AsymApp
             sp.Children.Add(new TextBlock
             {
                 Text = isEn
-                    ? "Asym Archiver is free, open-source (GPL-3.0), ad-free, and built from scratch with zero third-party compression libraries.\n\nYou can support ongoing speed, format, and security improvements via GitHub Sponsors, or simply give the project a Star on GitHub!"
-                    : "Asym Archiver tamamen ücretsiz, açık kaynaklı (GPL-3.0), reklamsız ve sıfırdan geliştirilen bağımsız bir arşivleyicidir.\n\nYeni dosya formatları, hız ve güvenlik geliştirmelerini GitHub Sponsors üzerinden destekleyebilir ya da projeye GitHub'da ücretsiz bir yıldız vererek büyümesine katkı sağlayabilirsin!",
+                    ? "Found a bug, a format you want supported, or a UI improvement idea?\nFeedback is tracked directly on GitHub Issues — fast, transparent, and no account spam."
+                    : "Bir hata buldun, yeni bir dosya formatı eklenmesini istiyorsun ya da arayüz için bir önerin mi var?\nGeri bildirimler doğrudan GitHub Issues üzerinden takip edilir.",
                 FontSize = 12,
                 Foreground = pal.SubText,
                 TextWrapping = TextWrapping.Wrap,
                 LineHeight = 18,
-                Margin = new Thickness(0, 0, 0, 16)
+                Margin = new Thickness(0, 0, 0, 12)
             });
 
+            var infoBox = new Border
+            {
+                Background = pal.Panel,
+                BorderBrush = pal.Border,
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(5),
+                Padding = new Thickness(10, 8, 10, 8),
+                Margin = new Thickness(0, 0, 0, 14)
+            };
+            var infoDock = new DockPanel();
+            var bCopy = UiFactory.MakeButton(isEn ? "Copy Info" : "Bilgiyi Kopyala", pal, false, 26, 10);
+            bCopy.Click += (s, e) =>
+            {
+                try { Clipboard.SetText(sysInfo); bCopy.Content = isEn ? "Copied ✓" : "Kopyalandı ✓"; } catch { }
+            };
+            DockPanel.SetDock(bCopy, Dock.Right);
+            infoDock.Children.Add(bCopy);
+            infoDock.Children.Add(new TextBlock
+            {
+                Text = sysInfo,
+                FontSize = 11,
+                Foreground = pal.SubText,
+                VerticalAlignment = VerticalAlignment.Center,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                Margin = new Thickness(0, 0, 8, 0)
+            });
+            infoBox.Child = infoDock;
+            sp.Children.Add(infoBox);
+
             var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
-            var bFeedback = UiFactory.MakeButton(isEn ? "💬 Feedback / Issues" : "💬 Geri Bildirim", pal, false, 32, 12);
-            bFeedback.Click += (s, e) => { try { Process.Start(new ProcessStartInfo("https://github.com/Beratcyln/Asym/issues") { UseShellExecute = true }); } catch { } };
-            var bStar = UiFactory.MakeButton(isEn ? "★ Star on GitHub" : "★ GitHub'da Yıldız Ver", pal, true, 32, 14);
-            bStar.Margin = new Thickness(8, 0, 0, 0);
-            bStar.Click += (s, e) => { try { Process.Start(new ProcessStartInfo("https://github.com/Beratcyln/Asym") { UseShellExecute = true }); } catch { } };
+            var bFeature = UiFactory.MakeButton(isEn ? "💡 Suggest Feature" : "💡 Özellik Öner", pal, false, 32, 12);
+            bFeature.Click += (s, e) => { try { Process.Start(new ProcessStartInfo("https://github.com/Beratcyln/Asym/issues/new?template=feature_request.md") { UseShellExecute = true }); } catch { } };
+            var bBug = UiFactory.MakeButton(isEn ? "🐛 Report Bug" : "🐛 Hata Bildir", pal, true, 32, 14);
+            bBug.Margin = new Thickness(8, 0, 0, 0);
+            bBug.Click += (s, e) => { try { Process.Start(new ProcessStartInfo("https://github.com/Beratcyln/Asym/issues/new?template=bug_report.md") { UseShellExecute = true }); } catch { } };
             var bClose = UiFactory.MakeButton(L.T("close"), pal, false, 32, 12);
             bClose.Margin = new Thickness(8, 0, 0, 0);
             bClose.Click += (s, e) => Close();
-            row.Children.Add(bFeedback); row.Children.Add(bStar); row.Children.Add(bClose);
+            row.Children.Add(bFeature); row.Children.Add(bBug); row.Children.Add(bClose);
             sp.Children.Add(row);
+            Content = sp;
+        }
+    }
+
+    // ==================== FILE CONFLICT RESOLUTION DIALOG ====================
+    public enum ConflictAction { Rename, Replace, Skip, Cancel }
+
+    public class FileConflictDialog : Window
+    {
+        public ConflictAction Choice { get; private set; }
+        public bool ApplyToAll { get; private set; }
+
+        public FileConflictDialog(AppPalette pal, string existingName, string suggestedName, bool showApplyAll)
+        {
+            Choice = ConflictAction.Cancel;
+            bool isEn = AppSettings.Lang == "en";
+            Title = isEn ? "File Already Exists" : "Aynı İsimde Dosya Zaten Var";
+            Width = 500;
+            SizeToContent = SizeToContent.Height;
+            ResizeMode = ResizeMode.NoResize;
+            WindowStartupLocation = WindowStartupLocation.CenterOwner;
+            Background = pal.Bg;
+            Foreground = pal.Text;
+            FontFamily = new FontFamily("Segoe UI");
+            UiFactory.ApplyDialogTheme(this, pal);
+            Loaded += (s, e) => DwmHelper.ApplyTitleBarTheme(this, pal.IsDark);
+
+            var sp = new StackPanel { Margin = new Thickness(20, 16, 20, 18) };
+            sp.Children.Add(new TextBlock
+            {
+                Text = isEn ? "A file with the same name already exists" : "Bu isimde bir öğe hedefte zaten bulunuyor",
+                FontSize = 14.5,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = pal.Text,
+                Margin = new Thickness(0, 0, 0, 8)
+            });
+
+            var nameBox = new Border
+            {
+                Background = pal.Panel,
+                BorderBrush = pal.Border,
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(5),
+                Padding = new Thickness(10, 8, 10, 8),
+                Margin = new Thickness(0, 0, 0, 10)
+            };
+            var nsp = new StackPanel();
+            nsp.Children.Add(new TextBlock
+            {
+                Text = (isEn ? "Existing: " : "Mevcut: ") + existingName,
+                FontSize = 12,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = pal.Text,
+                TextTrimming = TextTrimming.CharacterEllipsis
+            });
+            nsp.Children.Add(new TextBlock
+            {
+                Text = (isEn ? "New name option: " : "Yeni ad seçeneği: ") + suggestedName,
+                FontSize = 11.5,
+                Foreground = pal.Accent,
+                Margin = new Thickness(0, 3, 0, 0),
+                TextTrimming = TextTrimming.CharacterEllipsis
+            });
+            nameBox.Child = nsp;
+            sp.Children.Add(nameBox);
+
+            CheckBox cbAll = null;
+            if (showApplyAll)
+            {
+                cbAll = new CheckBox
+                {
+                    Content = isEn ? "Apply this choice to all remaining conflicts" : "Bu seçimi kalan tüm çakışmalara uygula",
+                    Foreground = pal.SubText,
+                    FontSize = 12,
+                    Margin = new Thickness(0, 0, 0, 12)
+                };
+                sp.Children.Add(cbAll);
+            }
+
+            var bRename = UiFactory.MakeButton(
+                isEn ? ("Keep both — add as \"" + suggestedName + "\"") : ("Adını değiştirerek ekle  (\"" + suggestedName + "\")"),
+                pal, true, 34, 14);
+            bRename.HorizontalAlignment = HorizontalAlignment.Stretch;
+            bRename.Margin = new Thickness(0, 0, 0, 7);
+            bRename.Click += (s, e) => { Choice = ConflictAction.Rename; ApplyToAll = cbAll != null && cbAll.IsChecked == true; DialogResult = true; };
+
+            var bReplace = UiFactory.MakeButton(
+                isEn ? "Replace existing file" : "Var olanı değiştir (Üzerine yaz)",
+                pal, false, 32, 14);
+            bReplace.HorizontalAlignment = HorizontalAlignment.Stretch;
+            bReplace.Margin = new Thickness(0, 0, 0, 7);
+            bReplace.Click += (s, e) => { Choice = ConflictAction.Replace; ApplyToAll = cbAll != null && cbAll.IsChecked == true; DialogResult = true; };
+
+            var bSkip = UiFactory.MakeButton(
+                isEn ? (showApplyAll ? "Skip this file" : "Cancel") : (showApplyAll ? "Bu dosyadan vazgeç (Atla)" : "Vazgeç"),
+                pal, false, 32, 14);
+            bSkip.HorizontalAlignment = HorizontalAlignment.Stretch;
+            bSkip.Click += (s, e) => { Choice = showApplyAll ? ConflictAction.Skip : ConflictAction.Cancel; ApplyToAll = cbAll != null && cbAll.IsChecked == true; DialogResult = false; };
+
+            sp.Children.Add(bRename);
+            sp.Children.Add(bReplace);
+            sp.Children.Add(bSkip);
             Content = sp;
         }
     }

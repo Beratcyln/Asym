@@ -282,8 +282,9 @@ namespace AsymSfx
             string defDest = Path.Combine(Path.GetDirectoryName(selfPath) ?? Environment.GetFolderPath(Environment.SpecialFolder.Desktop), stem);
 
             Title = stem + " — Asym Archiver SFX";
-            Width = 500;
-            Height = isEnc ? 320 : 265;
+            Width = 510;
+            SizeToContent = SizeToContent.Height;
+            MinHeight = isEnc ? 355 : 300;
             ResizeMode = ResizeMode.NoResize;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             Background = bg;
@@ -291,7 +292,7 @@ namespace AsymSfx
             FontFamily = new FontFamily("Segoe UI");
             Loaded += (s, e) => { try { int v = dark ? 1 : 0; DwmSetWindowAttribute(new WindowInteropHelper(this).Handle, 20, ref v, 4); } catch { } };
 
-            var sp = new StackPanel { Margin = new Thickness(20, 16, 20, 16) };
+            var sp = new StackPanel { Margin = new Thickness(20, 16, 20, 20) };
             sp.Children.Add(new TextBlock { Text = Path.GetFileName(selfPath), FontSize = 15, FontWeight = FontWeights.SemiBold, Foreground = fg });
             sp.Children.Add(new TextBlock { Text = tr ? "Kendini Açan Asym Arşivi (SFX · %100 SHA-256 doğrulamalı)" : "Asym Self-Extracting Archive (SFX · 100% SHA-256 verified)", FontSize = 11.5, Foreground = sub, Margin = new Thickness(0, 2, 0, 14) });
 
@@ -321,9 +322,9 @@ namespace AsymSfx
             track.Child = _progFill;
             sp.Children.Add(track);
 
-            var foot = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
-            _cancelBtn = new Button { Content = tr ? "İptal" : "Cancel", Height = 32, Padding = new Thickness(16, 0, 16, 0), Background = card, Foreground = fg, BorderBrush = bd };
-            _goBtn = new Button { Content = tr ? "Çıkart" : "Extract", Height = 32, Padding = new Thickness(22, 0, 22, 0), Margin = new Thickness(8, 0, 0, 0), Background = acc, Foreground = B("#FFFFFF"), BorderBrush = acc, FontWeight = FontWeights.SemiBold, IsDefault = true };
+            var foot = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 4, 0, 2) };
+            _cancelBtn = new Button { Content = tr ? "İptal" : "Cancel", Height = 32, MinWidth = 84, Padding = new Thickness(16, 0, 16, 0), Background = card, Foreground = fg, BorderBrush = bd };
+            _goBtn = new Button { Content = tr ? "Çıkart" : "Extract", Height = 32, MinWidth = 96, Padding = new Thickness(22, 0, 22, 0), Margin = new Thickness(8, 0, 0, 0), Background = acc, Foreground = B("#FFFFFF"), BorderBrush = acc, FontWeight = FontWeights.SemiBold, IsDefault = true };
             foot.Children.Add(_cancelBtn); foot.Children.Add(_goBtn);
             sp.Children.Add(foot);
             Content = sp;

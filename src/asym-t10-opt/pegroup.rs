@@ -452,7 +452,7 @@ pub fn arrange_auto(entries:&mut Vec<Entry>,starts:&[usize],policy:u8)->R<Option
  // brittle unless there is direct evidence of a close homolog. Don't
  // trade individual optimized routes for a giant weakly related group.
  let mut sz:Vec<_>=files.iter().map(|f|f.size as u64).collect();sz.sort_unstable_by(|a,b|b.cmp(a));
- let dominant=sz[0]+sz[1];if dominant*100>=total*48&&strong<0.20{eprintln!("PEAUTO old members={} dominant={:.3} strongest={:.3}",m,dominant as f64/total as f64,strong);return Ok(None)}
+ let dominant=sz[0]+sz[1];if dominant*100>=total*48&&strong<0.20{if std::env::var_os("ASYM_DETAIL_PROFILE").is_some(){eprintln!("PEAUTO old members={} dominant={:.3} strongest={:.3}",m,dominant as f64/total as f64,strong);}return Ok(None)}
  let mut gs:Vec<Vec<usize>>=(0..m).map(|i|vec![i]).collect();let mut bytes:Vec<usize>=files.iter().map(|f|f.size).collect();
  // v30 uses the already sampled anchors, weighted by actual member bytes.
  // A minor but very similar DLL must not outweigh a large moderately
@@ -499,7 +499,7 @@ pub fn arrange_auto(entries:&mut Vec<Entry>,starts:&[usize],policy:u8)->R<Option
    let a=gs[i][ia];let b=gs[j][ib];
    gs[i][ia]=b;gs[j][ib]=a;
    bytes[i]=bytes[i]-files[a].size+files[b].size;bytes[j]=bytes[j]-files[b].size+files[a].size;
-   eprintln!("PEAUTO swap estimated_gain={:.0}",gain);
+   if std::env::var_os("ASYM_DETAIL_PROFILE").is_some(){eprintln!("PEAUTO swap estimated_gain={:.0}",gain);}
   }
  }
  // Escalate only if directly linked, sizable homologous members would
@@ -529,7 +529,7 @@ pub fn arrange_auto(entries:&mut Vec<Entry>,starts:&[usize],policy:u8)->R<Option
  plans.sort_by_key(|(v,_)|*v.iter().min().unwrap());let mut out=Vec::with_capacity(entries.len());let mut st=vec![0;entries.len()];let mut pg=vec![false;entries.len()];let mut seen=vec![false;entries.len()];
  for (ids,pe) in plans{st[out.len()]=ids.len();pg[out.len()]=pe;for id in ids{if seen[id]{return Err("PE auto duplicate".into())}seen[id]=true;out.push(entries[id].clone())}}
  if out.len()!=entries.len()||seen.iter().any(|x|!*x){return Err("PE auto incomplete".into())}*entries=out;
- eprintln!("PEAUTO policy={} solid members={} PE8={} PE16={} strongest={:.3}",policy,m,c8,c16,strong);Ok(Some((st,pg)))
+ if std::env::var_os("ASYM_DETAIL_PROFILE").is_some(){eprintln!("PEAUTO policy={} solid members={} PE8={} PE16={} strongest={:.3}",policy,m,c8,c16,strong);}Ok(Some((st,pg)))
 }
 
 
@@ -564,7 +564,7 @@ where F:FnMut(&[u8])->Option<Vec<u8>>{
   if let Some(v)=v{if v.len()+header<best.len(){
    let mut z=if cross{b"PGT3".to_vec()}else{b"PGT2".to_vec()};z.push(2);p32(&mut z,t.len());
    if cross{p32(&mut z,raw_history);}z.extend_from_slice(&v);
-   eprintln!("PECROSS win cross={} cost={} stride={} old={} new={} normalized={}",cross,cost,stride,best.len(),z.len(),history.len());*best=z;
+   if std::env::var_os("ASYM_DETAIL_PROFILE").is_some(){eprintln!("PECROSS win cross={} cost={} stride={} old={} new={} normalized={}",cross,cost,stride,best.len(),z.len(),history.len());}*best=z;
   }}
  };
  if policy==2||policy==3{trial(&[],4,5,false,&mut best);}if policy==6{trial(&[],4,7,false,&mut best);}
@@ -636,7 +636,7 @@ where F:FnMut(&[u8])->Option<Vec<u8>>{
   if let Some(v)=match9::encode_with_stride_limit_cost(&t,hist,4,lim,5,|x|pack(x)){
    if v.len()+13<best.len(){
     let mut z=b"PGT3".to_vec();z.push(3);p32(&mut z,t.len());p32(&mut z,raw);z.extend(v);
-    eprintln!("PELANE win raw_history={} old={} new={}",raw,best.len(),z.len());best=z;
+    if std::env::var_os("ASYM_DETAIL_PROFILE").is_some(){eprintln!("PELANE win raw_history={} old={} new={}",raw,best.len(),z.len());}best=z;
    }
   }
   if h.is_empty(){break}
@@ -744,7 +744,7 @@ where F:Fn(&[u8])->Option<Vec<u8>>+Sync {
  };
  if z.len()>=limit||z.len()>=len{return None}
  let mut out=b"PYS1PGT2".to_vec();out.push(k);p32(&mut out,len);out.extend(z);
- eprintln!("PYS1 raw={} mode={} operand={} bytes={} route_ms={:.2}",d.len(),mode,operand,out.len(),start.elapsed().as_secs_f64()*1000.);
+ if std::env::var_os("ASYM_DETAIL_PROFILE").is_some(){eprintln!("PYS1 raw={} mode={} operand={} bytes={} route_ms={:.2}",d.len(),mode,operand,out.len(),start.elapsed().as_secs_f64()*1000.);}
  Some(out)
 }
 pub fn single_pyd_decode<F>(b:&[u8],expected:usize,unpack:F)->R<Vec<u8>> where F:Fn(&[u8],usize)->R<Vec<u8>>+Sync {

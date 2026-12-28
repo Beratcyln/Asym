@@ -67,6 +67,8 @@ namespace AsymApp
         private Canvas _marqueeCanvas;
         private System.Windows.Shapes.Rectangle _marqueeRect;
         private bool _isMarquee;
+        private bool _marqueePending;
+        private ListViewItem _marqueePendingItem;
         private Point _marqueeOrigin;
         private bool _dragCandidate;
         private Point _dragStartPt;
@@ -104,6 +106,7 @@ namespace AsymApp
             _curDir2 = !string.IsNullOrEmpty(initialDir) && Directory.Exists(initialDir)
                 ? initialDir
                 : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            CleanupOldTempPreviewDirs();
             if (string.IsNullOrEmpty(_curDir2) || !Directory.Exists(_curDir2)) _curDir2 = @"C:\";
 
             // INSTANT DOUBLE-CLICK OPEN (<1 ms in-process manifest read BEFORE painting Frame 1, skips Desktop scan!)
@@ -257,22 +260,22 @@ namespace AsymApp
             {
                 try { Process.Start(new ProcessStartInfo("https://github.com/Beratcyln/Asym/releases") { UseShellExecute = true }); } catch { }
             }));
-            mHelp.Items.Add(MakeMi(L.T("mi_sponsor"), () =>
+            mHelp.Items.Add(MakeMi(L.T("mi_feedback"), () =>
             {
-                var dd = new DonateDialog(_pal) { Owner = this };
-                dd.ShowDialog();
+                var fd = new FeedbackDialog(_pal) { Owner = this };
+                fd.ShowDialog();
             }));
             mHelp.Items.Add(MakeMenuSep());
             mHelp.Items.Add(MakeMi(L.T("mi_about"), () =>
             {
                 string aboutMsg = AppSettings.Lang == "en"
-                    ? "Asym Archiver · v1.0-rc1\n\n" +
+                    ? "Asym Archiver · v1.0-rc2\n\n" +
                       "Independent, 100% lossless compression engine and modern multi-format file & archive manager built from scratch.\n\n" +
                       "• Native formats: .ayz (AES-256-GCM + Split .001), .asyc, .zip, .tar, .tar.gz, .gz\n" +
                       "• External formats: .7z, .rar, .xz, .bz2, .cab, .iso (via installed tools)\n" +
                       "• License: Dual License — GNU GPL v3.0 (Free/Open Source) + Commercial License\n" +
                       "• GitHub: github.com/Beratcyln/Asym"
-                    : "Asym Arşivleyici · v1.0-rc1\n\n" +
+                    : "Asym Arşivleyici · v1.0-rc2\n\n" +
                       "Sıfırdan geliştirilmiş bağımsız, %100 kayıpsız sıkıştırma motoru ve çok formatlı dosya yöneticisi.\n\n" +
                       "• Doğal formatlar: .ayz (AES-256-GCM + Ciltli .001), .asyc, .zip, .tar, .tar.gz, .gz\n" +
                       "• Harici formatlar: .7z, .rar, .xz, .bz2, .cab, .iso (kurulu araçlarla otomatik)\n" +
@@ -281,16 +284,16 @@ namespace AsymApp
                 MessageBox.Show(this, aboutMsg, "Asym Archiver", MessageBoxButton.OK, MessageBoxImage.Information);
             }));
 
-            var mDonate = MakeMenu(L.T("m_donate"));
-            mDonate.Foreground = _pal.Accent;
-            mDonate.Click += (s, e) =>
+            var mFeedback = MakeMenu(L.T("m_feedback"));
+            mFeedback.Foreground = _pal.Accent;
+            mFeedback.Click += (s, e) =>
             {
-                var dd = new DonateDialog(_pal) { Owner = this };
-                dd.ShowDialog();
+                var fd = new FeedbackDialog(_pal) { Owner = this };
+                fd.ShowDialog();
             };
 
             m.Items.Add(mFile); m.Items.Add(mCmd); m.Items.Add(mTools);
-            m.Items.Add(mFav); m.Items.Add(mOpt); m.Items.Add(mHelp); m.Items.Add(mDonate);
+            m.Items.Add(mFav); m.Items.Add(mOpt); m.Items.Add(mHelp); m.Items.Add(mFeedback);
             bar.Child = m;
             return bar;
         }
@@ -548,12 +551,12 @@ namespace AsymApp
             listAndComment.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             listAndComment.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-            _list1Wrap = new Grid();
+            _list1Wrap = new Grid { ClipToBounds = true };
             _list1 = BuildFileListView(true);
             _list1Wrap.Children.Add(_list1);
 
-            // Translucent rubber-band marquee selection overlay
-            _marqueeCanvas = new Canvas { IsHitTestVisible = false };
+            // Translucent rubber-band marquee selection overlay (strictly clipped to file list!)
+            _marqueeCanvas = new Canvas { IsHitTestVisible = false, ClipToBounds = true };
             _marqueeRect = new System.Windows.Shapes.Rectangle
             {
                 Fill = new SolidColorBrush(Color.FromArgb(48, 76, 194, 255)),
@@ -677,6 +680,8 @@ namespace AsymApp
             var spF = new FrameworkElementFactory(typeof(StackPanel));
             spF.SetValue(StackPanel.OrientationProperty, Orientation.Horizontal);
             spF.SetValue(StackPanel.VerticalAlignmentProperty, VerticalAlignment.Center);
+            spF.SetValue(FrameworkElement.TagProperty, "NameHitBox");
+            spF.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Left);
             var imgF = new FrameworkElementFactory(typeof(Image));
             imgF.SetValue(Image.WidthProperty, 16.0);
             imgF.SetValue(Image.HeightProperty, 16.0);
@@ -700,6 +705,7 @@ namespace AsymApp
 
             if (isPrimary)
             {
+                lv.Padding = new Thickness(0, 0, 0, 52);
                 lv.SelectionChanged += (s, e) => UpdateStatusCounts();
                 lv.MouseDoubleClick += async (s, e) => await CmdOpenOrViewAsync();
                 lv.ContextMenu = new ContextMenu { Style = _ctxMenuStyle };
@@ -869,6 +875,70 @@ namespace AsymApp
         }
 
         // ==================== RUBBER-BAND MARQUEE MULTI-SELECT + DRAG-OUT ====================
+        private static bool IsInsideNameHitBox(DependencyObject d)
+        {
+            while (d != null)
+            {
+                var fe = d as FrameworkElement;
+                if (fe != null && Equals(fe.Tag, "NameHitBox")) return true;
+                if (d is ListViewItem) return false;
+                d = VisualTreeHelper.GetParent(d);
+            }
+            return false;
+        }
+
+        private double GetListHeaderHeight()
+        {
+            try
+            {
+                var hdr = FindVisualChild<GridViewHeaderRowPresenter>(_list1);
+                if (hdr != null && hdr.ActualHeight > 4) return hdr.ActualHeight;
+            }
+            catch { }
+            return 28.0;
+        }
+
+        private static T FindVisualChild<T>(DependencyObject parent) where T : DependencyObject
+        {
+            if (parent == null) return null;
+            int n = VisualTreeHelper.GetChildrenCount(parent);
+            for (int i = 0; i < n; i++)
+            {
+                var child = VisualTreeHelper.GetChild(parent, i);
+                if (child is T) return (T)child;
+                var nested = FindVisualChild<T>(child);
+                if (nested != null) return nested;
+            }
+            return null;
+        }
+
+        private Point ClampToListViewport(Point pt)
+        {
+            double headerH = GetListHeaderHeight();
+            double maxX = Math.Max(0, _list1Wrap.ActualWidth - 2);
+            double maxY = Math.Max(headerH, _list1Wrap.ActualHeight - 2);
+            return new Point(
+                Math.Max(0, Math.Min(maxX, pt.X)),
+                Math.Max(headerH, Math.Min(maxY, pt.Y)));
+        }
+
+        private void BeginMarqueeAt(Point origin)
+        {
+            _dragCandidate = false;
+            _marqueePending = false;
+            _marqueePendingItem = null;
+            _isMarquee = true;
+            _marqueeOrigin = ClampToListViewport(origin);
+            if ((Keyboard.Modifiers & ModifierKeys.Control) == 0) _list1.SelectedItems.Clear();
+            Canvas.SetLeft(_marqueeRect, _marqueeOrigin.X);
+            Canvas.SetTop(_marqueeRect, _marqueeOrigin.Y);
+            _marqueeRect.Width = 0;
+            _marqueeRect.Height = 0;
+            _marqueeRect.Visibility = Visibility.Visible;
+            _list1.CaptureMouse();
+            _list1.Focus();
+        }
+
         private void OnList1PreviewLeftMouseDown(object sender, MouseButtonEventArgs e)
         {
             var dep = e.OriginalSource as DependencyObject;
@@ -879,6 +949,22 @@ namespace AsymApp
             if (lvi != null)
             {
                 var bi = lvi.DataContext as BrowserItem;
+                bool onName = IsInsideNameHitBox(dep);
+
+                // Like Windows 11 Explorer: pressing in empty row space (outside icon/filename)
+                // lets you immediately drag a rubber-band marquee even when the folder is 100% full!
+                // A plain click without dragging still selects the row normally.
+                if (!onName && e.ClickCount == 1 && !(lvi.IsSelected && _list1.SelectedItems.Count > 1))
+                {
+                    _dragCandidate = false;
+                    _marqueePending = true;
+                    _marqueePendingItem = lvi;
+                    _marqueeOrigin = ClampToListViewport(e.GetPosition(_list1Wrap));
+                    _list1.Focus();
+                    e.Handled = true;
+                    return;
+                }
+
                 if (bi != null && !bi.IsParent)
                 {
                     _dragCandidate = true;
@@ -892,27 +978,40 @@ namespace AsymApp
                 return;
             }
 
-            // Clicked on EMPTY SPACE inside the list → start Rubber-Band Marquee selection!
-            _dragCandidate = false;
-            _isMarquee = true;
-            _marqueeOrigin = e.GetPosition(_list1Wrap);
-            if ((Keyboard.Modifiers & ModifierKeys.Control) == 0) _list1.SelectedItems.Clear();
-            Canvas.SetLeft(_marqueeRect, _marqueeOrigin.X);
-            Canvas.SetTop(_marqueeRect, _marqueeOrigin.Y);
-            _marqueeRect.Width = 0;
-            _marqueeRect.Height = 0;
-            _marqueeRect.Visibility = Visibility.Visible;
-            _list1.CaptureMouse();
-            _list1.Focus();
+            // Clicked on EMPTY SPACE below rows → start Rubber-Band Marquee immediately!
+            BeginMarqueeAt(e.GetPosition(_list1Wrap));
             e.Handled = true;
         }
 
         private void OnList1PreviewMouseMove(object sender, MouseEventArgs e)
         {
+            if (_marqueePending)
+            {
+                if (e.LeftButton != MouseButtonState.Pressed) { _marqueePending = false; _marqueePendingItem = null; return; }
+                Point curP = ClampToListViewport(e.GetPosition(_list1Wrap));
+                if (Math.Abs(curP.X - _marqueeOrigin.X) > 4 || Math.Abs(curP.Y - _marqueeOrigin.Y) > 4)
+                {
+                    Point orig = _marqueeOrigin;
+                    BeginMarqueeAt(orig);
+                }
+                else return;
+            }
+
             if (_isMarquee)
             {
                 if (e.LeftButton != MouseButtonState.Pressed) { EndMarquee(); return; }
-                Point cur = e.GetPosition(_list1Wrap);
+                Point rawCur = e.GetPosition(_list1Wrap);
+                Point cur = ClampToListViewport(rawCur);
+
+                // Smooth edge auto-scroll when dragging near top/bottom of a long list
+                var sv = FindVisualChild<ScrollViewer>(_list1);
+                if (sv != null)
+                {
+                    double headerH = GetListHeaderHeight();
+                    if (rawCur.Y > _list1Wrap.ActualHeight - 10) sv.LineDown();
+                    else if (rawCur.Y < headerH + 6) sv.LineUp();
+                }
+
                 double x = Math.Min(_marqueeOrigin.X, cur.X);
                 double y = Math.Min(_marqueeOrigin.Y, cur.Y);
                 double w = Math.Abs(cur.X - _marqueeOrigin.X);
@@ -929,7 +1028,7 @@ namespace AsymApp
                     var lvi = _list1.ItemContainerGenerator.ContainerFromIndex(i) as ListViewItem;
                     if (lvi == null) continue;
                     var bi = lvi.DataContext as BrowserItem;
-                    if (bi == null || bi.IsParent) continue;
+                    if (bi == null || bi.IsParent) { lvi.IsSelected = false; continue; }
                     try
                     {
                         var bounds = lvi.TransformToAncestor(_list1Wrap).TransformBounds(new Rect(0, 0, lvi.ActualWidth, lvi.ActualHeight));
@@ -956,6 +1055,21 @@ namespace AsymApp
 
         private void OnList1PreviewLeftMouseUp(object sender, MouseButtonEventArgs e)
         {
+            if (_marqueePending)
+            {
+                var lvi = _marqueePendingItem;
+                _marqueePending = false;
+                _marqueePendingItem = null;
+                if (lvi != null)
+                {
+                    bool ctrl = (Keyboard.Modifiers & ModifierKeys.Control) != 0;
+                    if (ctrl) lvi.IsSelected = !lvi.IsSelected;
+                    else { _list1.SelectedItems.Clear(); lvi.IsSelected = true; }
+                    UpdateStatusCounts();
+                }
+                e.Handled = true;
+                return;
+            }
             if (_isMarquee)
             {
                 EndMarquee();
@@ -968,6 +1082,8 @@ namespace AsymApp
         private void EndMarquee()
         {
             _isMarquee = false;
+            _marqueePending = false;
+            _marqueePendingItem = null;
             _marqueeRect.Visibility = Visibility.Collapsed;
             if (_list1.IsMouseCaptured) _list1.ReleaseMouseCapture();
             UpdateStatusCounts();
@@ -1403,7 +1519,8 @@ namespace AsymApp
                         SizeText = e.IsDir ? "" : ArchiveBackend.FormatBytes(e.Size),
                         RawSize = e.IsDir ? -1 : e.Size,
                         TypeLabel = e.IsDir ? L.T("folder_type") : e.TypeLabel,
-                        DateText = e.FullPath,
+                        DateText = e.Modified.HasValue ? e.Modified.Value.ToString("dd.MM.yyyy HH:mm") : "",
+                        Modified = e.Modified ?? DateTime.MinValue,
                         FullPath = e.FullPath,
                         IsDir = e.IsDir
                     });
@@ -1412,7 +1529,7 @@ namespace AsymApp
             }
 
             string prefix = string.IsNullOrEmpty(subDir) ? "" : (subDir + "/");
-            var seenDirs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var dirMap = new Dictionary<string, BrowserItem>(StringComparer.OrdinalIgnoreCase);
             foreach (var e in arc.Entries)
             {
                 string clean = e.FullPath.TrimStart('/');
@@ -1423,19 +1540,28 @@ namespace AsymApp
                 if (slash >= 0)
                 {
                     string dName = rest.Substring(0, slash);
-                    if (seenDirs.Add(dName))
+                    BrowserItem existingDir;
+                    if (!dirMap.TryGetValue(dName, out existingDir))
                     {
-                        rows.Add(new BrowserItem
+                        existingDir = new BrowserItem
                         {
                             Icon = ShellIcons.GetFolderIcon(),
                             Name = dName,
                             SizeText = "",
                             RawSize = -1,
                             TypeLabel = L.T("folder_type"),
-                            DateText = "",
+                            DateText = e.Modified.HasValue ? e.Modified.Value.ToString("dd.MM.yyyy HH:mm") : "",
+                            Modified = e.Modified ?? DateTime.MinValue,
                             FullPath = prefix + dName + "/",
                             IsDir = true
-                        });
+                        };
+                        dirMap[dName] = existingDir;
+                        rows.Add(existingDir);
+                    }
+                    else if (e.Modified.HasValue && e.Modified.Value > existingDir.Modified)
+                    {
+                        existingDir.Modified = e.Modified.Value;
+                        existingDir.DateText = e.Modified.Value.ToString("dd.MM.yyyy HH:mm");
                     }
                 }
                 else if (!e.IsDir)
@@ -1447,7 +1573,8 @@ namespace AsymApp
                         SizeText = ArchiveBackend.FormatBytes(e.Size),
                         RawSize = e.Size,
                         TypeLabel = e.TypeLabel,
-                        DateText = "",
+                        DateText = e.Modified.HasValue ? e.Modified.Value.ToString("dd.MM.yyyy HH:mm") : "",
+                        Modified = e.Modified ?? DateTime.MinValue,
                         FullPath = e.FullPath,
                         IsDir = false
                     });
@@ -1501,7 +1628,7 @@ namespace AsymApp
 
             _statusRight = new TextBlock
             {
-                Text = "Asym v1.0-rc1  ·  " + (AppSettings.Lang == "en" ? "Context Menu: " + (ShellIntegration.IsInstalled() ? "On" : "Off") : "Sağ Tık: " + (ShellIntegration.IsInstalled() ? "Aktif" : "Kapalı")),
+                Text = "Asym v1.0-rc2  ·  " + (AppSettings.Lang == "en" ? "Context Menu: " + (ShellIntegration.IsInstalled() ? "On" : "Off") : "Sağ Tık: " + (ShellIntegration.IsInstalled() ? "Aktif" : "Kapalı")),
                 FontSize = 11.5,
                 Foreground = _pal.Muted,
                 VerticalAlignment = VerticalAlignment.Center,
@@ -1590,7 +1717,7 @@ namespace AsymApp
                 _busy = false;
                 _cancelBtn.Visibility = Visibility.Collapsed;
                 _progTrack.Visibility = Visibility.Collapsed;
-                _statusRight.Text = "Asym v1.0-rc1  ·  " + (AppSettings.Lang == "en" ? "Context Menu: " + (ShellIntegration.IsInstalled() ? "On" : "Off") : "Sağ Tık: " + (ShellIntegration.IsInstalled() ? "Aktif" : "Kapalı"));
+                _statusRight.Text = "Asym v1.0-rc2  ·  " + (AppSettings.Lang == "en" ? "Context Menu: " + (ShellIntegration.IsInstalled() ? "On" : "Off") : "Sağ Tık: " + (ShellIntegration.IsInstalled() ? "Aktif" : "Kapalı"));
                 if (_cts != null) { _cts.Dispose(); _cts = null; }
                 UpdateStatusCounts();
             }
@@ -1732,6 +1859,36 @@ namespace AsymApp
             if (ofd.ShowDialog(this) == true) await OpenArchiveAsync(ofd.FileName);
         }
 
+        private static readonly HashSet<string> DependentRunExts = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ".exe", ".msi", ".bat", ".cmd", ".com", ".ps1", ".vbs", ".wsf", ".html", ".htm", ".jar", ".py"
+        };
+
+        private static void CleanupOldTempPreviewDirs()
+        {
+            Task.Run(() =>
+            {
+                foreach (var sub in new[] { "asym-view", "asym-run", "asym-drag" })
+                {
+                    try
+                    {
+                        string root = Path.Combine(Path.GetTempPath(), sub);
+                        if (!Directory.Exists(root)) continue;
+                        foreach (var d in Directory.GetDirectories(root))
+                        {
+                            try
+                            {
+                                if ((DateTime.UtcNow - Directory.GetLastWriteTimeUtc(d)).TotalHours > 12)
+                                    Directory.Delete(d, true);
+                            }
+                            catch { }
+                        }
+                    }
+                    catch { }
+                }
+            });
+        }
+
         private async Task CmdOpenOrViewAsync()
         {
             var it = _list1.SelectedItem as BrowserItem;
@@ -1745,6 +1902,31 @@ namespace AsymApp
                     _archiveSubDir = it.FullPath.TrimEnd('/');
                     if (_filterBox != null) _filterBox.Text = "";
                     RefreshPrimaryView();
+                    return;
+                }
+                string ext = Path.GetExtension(it.Name ?? "");
+                if (DependentRunExts.Contains(ext))
+                {
+                    // WinRAR-style smart launch: extract full archive to temp so sibling DLLs,
+                    // configs, and resource folders are all available beside the .exe!
+                    string stageRoot = Path.Combine(Path.GetTempPath(), "asym-run", Guid.NewGuid().ToString("N").Substring(0, 10));
+                    string relClean = it.FullPath.TrimStart('/').Replace('/', Path.DirectorySeparatorChar);
+                    await RunWorkAsync((AppSettings.Lang == "en" ? "Preparing executable & resources: " : "Çalıştırmak için arşiv geçici hazırlanıyor: ") + it.Name, async (prog, ct) =>
+                    {
+                        await ArchiveBackend.UnpackArchiveAsync(_openArchive.ArchivePath, stageRoot, _openArchivePassword, 0, prog, ct);
+                        string targetExe = Path.Combine(stageRoot, relClean);
+                        if (!File.Exists(targetExe))
+                        {
+                            var found = Directory.GetFiles(stageRoot, it.Name, SearchOption.AllDirectories).FirstOrDefault();
+                            if (!string.IsNullOrEmpty(found)) targetExe = found;
+                        }
+                        if (!File.Exists(targetExe)) throw new FileNotFoundException(it.Name);
+                        Process.Start(new ProcessStartInfo(targetExe)
+                        {
+                            UseShellExecute = true,
+                            WorkingDirectory = Path.GetDirectoryName(targetExe) ?? stageRoot
+                        });
+                    });
                     return;
                 }
                 await RunWorkAsync("Önizleme açılıyor: " + it.Name, async (prog, ct) =>
@@ -1777,6 +1959,14 @@ namespace AsymApp
             var dlg = new CreateArchiveDialog(_pal, initialSources, _curDir) { Owner = this };
             if (dlg.ShowDialog() != true || dlg.Result == null) return;
             var req = dlg.Result;
+            if (File.Exists(req.OutputPath))
+            {
+                string uniqueFull = ArchiveBackend.MakeUniquePath(req.OutputPath, false);
+                var cd = new FileConflictDialog(_pal, Path.GetFileName(req.OutputPath), Path.GetFileName(uniqueFull), false) { Owner = this };
+                cd.ShowDialog();
+                if (cd.Choice == ConflictAction.Cancel || cd.Choice == ConflictAction.Skip) return;
+                if (cd.Choice == ConflictAction.Rename) req.OutputPath = uniqueFull;
+            }
 
             bool succeeded = false;
             await RunWorkAsync("Sıkıştırılıyor: " + Path.GetFileName(req.OutputPath), async (prog, ct) =>
@@ -1895,11 +2085,82 @@ namespace AsymApp
             string arcPath = _openArchive.ArchivePath;
             string pw = _openArchivePassword;
             string sub = _archiveSubDir;
+
+            // Collect existing entry names at current archive subfolder for conflict detection
+            string prefix = string.IsNullOrEmpty(sub) ? "" : (sub.Trim('/') + "/");
+            var existingNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var e in _openArchive.Entries)
+            {
+                string clean = e.FullPath.TrimStart('/');
+                if (!clean.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) continue;
+                string rest = clean.Substring(prefix.Length);
+                if (string.IsNullOrEmpty(rest)) continue;
+                int slash = rest.IndexOf('/');
+                string top = slash >= 0 ? rest.Substring(0, slash) : rest;
+                if (!string.IsNullOrEmpty(top)) existingNames.Add(top.ToLowerInvariant());
+            }
+
+            // Detect conflicts upfront and ask user cleanly (Rename (1)/(2)..., Replace, or Skip/Cancel)
+            var renameMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var conflicts = paths.Where(p => existingNames.Contains(Path.GetFileName(p.TrimEnd('\\', '/')).ToLowerInvariant())).ToList();
+            ConflictAction? applyAll = null;
+            int activeCount = 0;
+
+            foreach (var src in paths)
+            {
+                bool isDir = Directory.Exists(src);
+                string baseName = Path.GetFileName(src.TrimEnd('\\', '/'));
+                if (!existingNames.Contains(baseName.ToLowerInvariant()))
+                {
+                    existingNames.Add(baseName.ToLowerInvariant());
+                    activeCount++;
+                    continue;
+                }
+
+                string suggested = ArchiveBackend.GenerateNumberedName(baseName, existingNames, isDir);
+                ConflictAction act;
+                if (applyAll.HasValue)
+                {
+                    act = applyAll.Value;
+                }
+                else
+                {
+                    var cd = new FileConflictDialog(_pal, baseName, suggested, conflicts.Count > 1) { Owner = this };
+                    cd.ShowDialog();
+                    act = cd.Choice;
+                    if (cd.ApplyToAll && (act == ConflictAction.Rename || act == ConflictAction.Replace || act == ConflictAction.Skip))
+                        applyAll = act;
+                }
+
+                if (act == ConflictAction.Cancel)
+                {
+                    if (conflicts.Count == 1) return;
+                    renameMap[src] = "";
+                }
+                else if (act == ConflictAction.Skip)
+                {
+                    renameMap[src] = "";
+                }
+                else if (act == ConflictAction.Rename)
+                {
+                    renameMap[src] = suggested;
+                    existingNames.Add(suggested.ToLowerInvariant());
+                    activeCount++;
+                }
+                else // Replace
+                {
+                    renameMap[src] = baseName;
+                    activeCount++;
+                }
+            }
+
+            if (activeCount == 0) return;
+
             await RunWorkAsync("Arşive ekleniyor: " + Path.GetFileName(arcPath), async (prog, ct) =>
             {
-                await ArchiveBackend.AddEntriesToArchiveAsync(arcPath, paths, sub, pw, prog, ct);
+                await ArchiveBackend.AddEntriesToArchiveAsync(arcPath, paths, sub, pw, prog, ct, renameMap);
                 _openArchive = await ArchiveBackend.ListArchiveAsync(arcPath, pw, ct);
-                SetProgress(string.Format("{0} öğe arşive eklendi ve SHA-256 doğrulandı.", paths.Count), null);
+                SetProgress(string.Format("{0} öğe arşive eklendi ve SHA-256 doğrulandı.", activeCount), null);
             });
             RefreshPrimaryView();
         }
@@ -2267,7 +2528,7 @@ namespace AsymApp
             var dlg = new SettingsDialog(_pal) { Owner = this };
             dlg.ShowDialog();
             if (dlg.ChangedAppearance) RebuildUi();
-            else _statusRight.Text = "Asym v1.0-rc1  ·  " + (AppSettings.Lang == "en" ? "Context Menu: " + (ShellIntegration.IsInstalled() ? "On" : "Off") : "Sağ Tık: " + (ShellIntegration.IsInstalled() ? "Aktif" : "Kapalı"));
+            else _statusRight.Text = "Asym v1.0-rc2  ·  " + (AppSettings.Lang == "en" ? "Context Menu: " + (ShellIntegration.IsInstalled() ? "On" : "Off") : "Sağ Tık: " + (ShellIntegration.IsInstalled() ? "Aktif" : "Kapalı"));
         }
 
         public async Task QuickPackAsync(string preset, string sourcePath)
