@@ -10,7 +10,7 @@ impl Hasher for MixedKey{
 }
 type MixedMap<V>=HashMap<u64,V,BuildHasherDefault<MixedKey>>;
 
-const SAMPLE_MASK:u64=255;const MAX_CANDIDATES:usize=350_000;const ANCHOR:usize=64;const LEFT:usize=128;const RIGHT:usize=384;pub const MAX_DICT:usize=4<<20;
+const SAMPLE_MASK:u64=255;const MAX_CANDIDATES:usize=350_000;const ANCHOR:usize=64;const LEFT:usize=128;const RIGHT:usize=384;pub const MAX_DICT:usize=8<<20;
 #[inline]fn word(d:&[u8],i:usize)->u64{u64::from_le_bytes(d[i..i+8].try_into().unwrap())}
 #[inline]fn mix(mut x:u64)->u64{x^=x>>30;x=x.wrapping_mul(0xbf58476d1ce4e5b9);x^=x>>27;x=x.wrapping_mul(0x94d049bb133111eb);x^(x>>31)}
 #[inline]fn key(d:&[u8],p:usize)->u64{let mut x=0x9e3779b97f4a7c15u64;for i in 0..8{x=mix(x^word(d,p+i*8));}x}

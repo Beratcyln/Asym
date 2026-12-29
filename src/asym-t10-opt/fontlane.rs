@@ -51,7 +51,7 @@ fn loca_delta(d:&mut[u8],inv:bool)->Option<()>{
  let b=d.get_mut(loca..loca+count)?;let mut tmp=vec![0u8;count];let mut prev=0u32;
  for i in 0..n{if !inv{let mut val=0u32;for j in 0..w{val=(val<<8)|b[i*w+j]as u32}let delta=val.wrapping_sub(prev);prev=val;for j in 0..w{tmp[j*n+i]=(delta>>((w-1-j)*8))as u8;}}else{let mut delta=0u32;for j in 0..w{delta=(delta<<8)|b[j*n+i]as u32;}prev=prev.wrapping_add(delta);if w==2{prev&=0xffff}for j in 0..w{tmp[i*w+j]=(prev>>((w-1-j)*8))as u8;}}}b.copy_from_slice(&tmp);Some(())
 }
-fn forward_mode(d:&[u8],mode:u8)->Option<Vec<u8>>{
+pub(crate) fn forward_mode(d:&[u8],mode:u8)->Option<Vec<u8>>{
  if !matches!(mode,1|2|3|4|5)||d.len()<4096||d.len().checked_add(HDR)?>CAP{return None}let f=parse(d)?;if f.glyph.is_none()&&(mode==1||f.planes.is_empty()){return None}
  let (go,gl)=f.glyph.unwrap_or((0,0));let mut lanes:[Vec<u8>;6]=std::array::from_fn(|_|Vec::new());let mut coord:[[Vec<u8>;3];2]=std::array::from_fn(|_|std::array::from_fn(|_|Vec::new()));
  if gl!=0{let g=&d[go..go+gl];for w in f.loca.windows(2){let b=&g[w[0]..w[1]];if b.is_empty(){continue}let head=b.get(..10)?;lanes[0].extend_from_slice(head);let nc=u16b(b,0)?as u16 as i16;if nc<0{lanes[5].extend_from_slice(&b[10..]);continue}let ne=10+nc as usize*2;let il=u16b(b,ne)?;let start=ne+2;let end=start.checked_add(il)?;let points=if nc==0{0}else{u16b(b,ne-2)?+1};lanes[0].extend_from_slice(b.get(10..start)?);lanes[1].extend_from_slice(b.get(start..end)?);
