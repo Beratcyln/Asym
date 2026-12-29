@@ -757,7 +757,7 @@ fn match_streams_priced(data:&[u8],history:&[u8],stride:usize,index:Option<&Hist
  let h=&history[history.len().saturating_sub(MAX_HISTORY)..];let start=h.len();let mut f=if let Some(ix)=index{Finder::indexed(h,data,ix)}else{Finder::new(h,data,stride)};
  if let Some(d)=std::env::var("ASYM_T10_HC").ok().and_then(|x|x.parse::<usize>().ok()).filter(|&x|x>0&&x<=128){
   let fast=std::env::var_os("ASYM_FAST_BWT").is_some();
-  let eff=if fast&&f.qbits>=246{0}else if fast&&(data.starts_with(b"FTG1")||data.starts_with(b"FTS1")){d.min(2)}else{d};
+  let eff=if fast&&f.qbits>=246{0}else if fast&&(data.starts_with(b"FTG1")||data.starts_with(b"FTS1")){0}else{d};
   if eff>0{f.enable_hc(eff);}
  }
  let mut s=Streams{data:[Vec::new(),Vec::new(),Vec::new(),Vec::new()],count:0,need_history:0,min_match:MIN_MATCH,near3:false};

@@ -149,12 +149,12 @@ pub fn arrange_max(entries: &mut Vec<E>, lean: &Codec) -> R<(Vec<usize>, Vec<boo
     let mut cur_ids: Vec<usize> = Vec::new();
     let mut cur_sz: usize = 0;
     let mut cur_bkt: u8 = 255;
+    // 36 MiB pack target keeps homologous 29 MiB font pairs together while giving 3 parallel groups per 100 MiB!
+    let pack_cap: usize = 36 << 20;
 
     let flush = |ids: &mut Vec<usize>, sz: &mut usize, plans: &mut Vec<(Vec<usize>, bool)>| {
         if !ids.is_empty() {
             let is_s64 = ids.len() >= 2 && *sz > (16 << 20);
-            // Even <= 16 MiB groups with >=2 members benefit from SLD1 if they have PE/TTF/binary mix or large size;
-            // keep SLD1 for >=2 members with total > 4 MiB, and standard group for tiny <= 4 MiB groups.
             let mark = is_s64 || (ids.len() >= 2 && *sz >= (4 << 20));
             plans.push((std::mem::take(ids), mark));
             *sz = 0;
@@ -163,10 +163,8 @@ pub fn arrange_max(entries: &mut Vec<E>, lean: &Codec) -> R<(Vec<usize>, Vec<boo
 
     for (bkt, _, _, _, id) in cands {
         let sz = entries[id].2 as usize;
-        // Start a new super-group if adding exceeds 64 MiB or member cap; allow cross-bucket packing
-        // when current group is small (<32 MiB) so chaos mixes share one 64 MiB window!
-        let cross_split = cur_bkt != 255 && bkt != cur_bkt && cur_sz >= (32 << 20);
-        if !cur_ids.is_empty() && (cross_split || cur_sz + sz > MAX_SOLID64 || cur_ids.len() >= MAX_MEMBERS) {
+        let cross_split = cur_bkt != 255 && bkt != cur_bkt && cur_sz >= (24 << 20);
+        if !cur_ids.is_empty() && (cross_split || cur_sz + sz > pack_cap || cur_ids.len() >= MAX_MEMBERS) {
             flush(&mut cur_ids, &mut cur_sz, &mut plans);
         }
         cur_bkt = bkt;
@@ -214,6 +212,7 @@ pub fn pack_sld1(
     strong: bool,
     gate: Option<i32>,
 ) -> Option<Vec<u8>> {
+    let _ = (strong, gate);
     if sizes.len() < 2 || sizes.len() > MAX_MEMBERS || d.len() > MAX_SOLID64 {
         return None;
     }
@@ -248,17 +247,19 @@ pub fn pack_sld1(
         tr_buf.extend_from_slice(mem);
     }
 
+    let has_fonts = filtered.iter().any(|&(_, fl, _)| fl == 2);
+    let hc_cap = if has_fonts { 4 } else if tr_buf.len() >= (24 << 20) { 3 } else { 4 };
     let hc = std::env::var("ASYM_T10_HC")
         .ok()
         .and_then(|s| s.parse::<usize>().ok())
         .filter(|&x| (1..=64).contains(&x))
         .unwrap_or(8)
-        .min(6);
+        .min(hc_cap);
     let use_dp = std::env::var("ASYM_T10_DP").ok().as_deref() == Some("1");
 
-    // Step 2: 64 MiB sliding-window chained LZM9+DP across <=16 MiB chunks.
+    // Step 2: Chained sliding-window LZM9+DP across <=16 MiB chunks (fast BWT literal coder).
     let chain = match9::encode_group_chain_dp(&tr_buf, CHUNK_SIZE, hc, 135, use_dp, |b| {
-        lean.pack(full, b, strong, gate).ok()
+        lean.pack_bwt(b).ok()
     });
 
     let mut chunks: Vec<(usize, u8, Vec<u8>)> = Vec::with_capacity(chain.len());
@@ -274,13 +275,13 @@ pub fn pack_sld1(
                 best = v;
             }
         }
-        // Try native29 BWT on textish chunks or when LZ didn't already strongly dominate.
+        // Always compare against BWT/pack_text on compressible chunks (including <25% text/UTF-16/tables!).
         let is_txt = filters::textish(&bslice[..blen.min(8192)]);
-        if blen <= CHUNK_SIZE && (is_txt || (best.len() * 100 > blen * 25 && best.len() * 100 < blen * 85)) {
+        if blen <= CHUNK_SIZE && (is_txt || best.len() * 100 < blen * 90) {
             let nv_res = if is_txt {
-                lean.pack_bwt(bslice)
+                lean.pack_text(full, bslice, false, None)
             } else {
-                lean.pack(full, bslice, strong, gate)
+                lean.pack_bwt(bslice)
             };
             if let Ok(nv) = nv_res {
                 if nv.len() < best.len() {

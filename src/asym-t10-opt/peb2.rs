@@ -1569,6 +1569,7 @@ struct GroupJob {
     raw_len: usize,
     block_size: usize,
     hc_depth: usize,
+    use_dp: bool,
     prefer_bwt: bool,
     try_both: bool,
 }
@@ -1752,6 +1753,7 @@ pub fn pack_bytes_to_apeb2(
             1 => if fast_bwt_env { if len >= (8 << 20) { hc_main.min(4) } else { hc_main.min(6) } } else if len >= (24 << 20) { hc_main.min(10) } else { hc_main.min(12) },
             _ => if fast_bwt_env { hc_side.min(4) } else { hc_side.min(12) },
         };
+        let lane_dp = use_dp && !(fast_bwt_env && len >= (12 << 20));
         let mut off = 0usize;
         for gi in 0..g {
             let rem = len - off;
@@ -1768,6 +1770,7 @@ pub fn pack_bytes_to_apeb2(
                 raw_len: chunk,
                 block_size,
                 hc_depth: hc,
+                use_dp: lane_dp,
                 prefer_bwt: chunk_bwt,
                 try_both: force_both,
             });
@@ -1808,7 +1811,7 @@ pub fn pack_bytes_to_apeb2(
                         }
                         blocks.push(EncodedBlock { raw_len: slice.len(), mode: best_mode, bytes: best_bytes });
                     } else {
-                        let chain = match9::encode_group_chain_dp(slice, job.block_size, job.hc_depth, 135, use_dp, |b| {
+                        let chain = match9::encode_group_chain_dp(slice, job.block_size, job.hc_depth, 135, job.use_dp, |b| {
                             lean.pack(full, b, strong, gate).ok()
                         });
                         blocks.reserve(chain.len());
@@ -2180,6 +2183,7 @@ pub fn pack_file(
             1 => if len >= (24 << 20) { if std::env::var_os("ASYM_PEB2_FAST_BWT").is_some() { hc_main.min(8) } else { hc_main.min(10) } } else { hc_main.min(12) },
             _ => hc_side.min(12),
         };
+        let lane_dp = use_dp && !(std::env::var_os("ASYM_PEB2_FAST_BWT").is_some() && len >= (12 << 20));
         let mut off = 0usize;
         for gi in 0..g {
             let rem = len - off;
@@ -2196,6 +2200,7 @@ pub fn pack_file(
                 raw_len: chunk,
                 block_size,
                 hc_depth: hc,
+                use_dp: lane_dp,
                 prefer_bwt: chunk_bwt,
                 try_both: force_both,
             });
@@ -2246,7 +2251,7 @@ pub fn pack_file(
                             bytes: best_bytes,
                         });
                     } else {
-                        let chain = match9::encode_group_chain_dp(slice, job.block_size, job.hc_depth, 135, use_dp, |b| {
+                        let chain = match9::encode_group_chain_dp(slice, job.block_size, job.hc_depth, 135, job.use_dp, |b| {
                             lean.pack(full, b, strong, gate).ok()
                         });
                         blocks.reserve(chain.len());

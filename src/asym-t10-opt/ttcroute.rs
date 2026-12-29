@@ -523,8 +523,9 @@ pub fn pack_ttc2(
                     let lid = ord[oi];
                     let data = &lref[lid];
                     let mut blks = Vec::new();
-                    // Structured glyf lanes (1=headers, 3=flags, 4=x, 5=y) compress best & 5x faster with native29 BWT directly.
-                    let bwt_only = matches!(lid, 1 | 3 | 4 | 5) && data.len() <= (16 << 20);
+                    // Structured glyf lanes (1=headers, 3=flags, 4=x, 5=y) compress best & 5x faster with native29 BWT in Balanced;
+                    // in Max mode (use_dp), also allow chained LZM9+DP on flags/x/y if smaller!
+                    let bwt_only = matches!(lid, 1 | 3 | 4 | 5) && data.len() <= (16 << 20) && (!use_dp || lid == 1);
                     if bwt_only {
                         let mut best_mode = 0u8;
                         let mut best = data.to_vec();
