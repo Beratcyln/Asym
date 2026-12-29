@@ -7,6 +7,8 @@ use crate::{codec::Codec, image, png, R};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 pub const MAGIC: &[u8; 4] = b"ZLB1";
+pub const MAGIC2: &[u8; 4] = b"ZLB2";
+const DUP_FLAG: usize = 0x8000_0000;
 const MIN_ZLB: usize = 64 << 10;
 const MAX_ZLB: usize = 128 << 20;
 const MAX_STREAMS: usize = 16384;
@@ -119,7 +121,8 @@ fn zlb_quick_incompressible(s: &[u8], lean: &Codec) -> bool {
 struct FoundStream {
     body_off: usize,
     comp_len: usize,
-    tokens: [Vec<u8>; 9],
+    dup_of: Option<usize>,
+    tokens: Option<[Vec<u8>; 9]>,
 }
 
 pub fn pack_zlb1(
@@ -155,8 +158,10 @@ pub fn pack_zlb1(
         return None;
     }
 
-    // Sequential scan finding non-overlapping valid embedded Zlib Deflate streams
+    // Sequential scan finding non-overlapping valid embedded Zlib Deflate streams with exact-duplicate dedup!
     let mut found: Vec<FoundStream> = Vec::new();
+    let mut dedup: std::collections::HashMap<(u32, usize), Vec<usize>> = std::collections::HashMap::new();
+    let mut dup_count = 0usize;
     let mut covered = 0usize;
     let mut i = 0usize;
     while i + 20 < d.len() && found.len() < MAX_STREAMS {
@@ -170,8 +175,27 @@ pub fn pack_zlb1(
                 STREAM_PIX_CAP,
             ) {
                 if consumed >= 64 && raw_out >= 256 && body_off + consumed + 4 <= d.len() {
+                    let body = &d[body_off..body_off + consumed];
+                    let key = (image::crc(body), consumed);
+                    let mut dup_of = None;
+                    if let Some(cands) = dedup.get(&key) {
+                        for &cid in cands {
+                            let prev = &found[cid];
+                            if prev.comp_len == consumed && &d[prev.body_off..prev.body_off + consumed] == body {
+                                dup_of = Some(cid);
+                                break;
+                            }
+                        }
+                    }
                     covered += consumed;
-                    found.push(FoundStream { body_off, comp_len: consumed, tokens });
+                    let idx = found.len();
+                    if let Some(orig) = dup_of {
+                        dup_count += 1;
+                        found.push(FoundStream { body_off, comp_len: consumed, dup_of: Some(orig), tokens: None });
+                    } else {
+                        dedup.entry(key).or_default().push(idx);
+                        found.push(FoundStream { body_off, comp_len: consumed, dup_of: None, tokens: Some(tokens) });
+                    }
                     i = body_off + consumed + 4; // skip past Adler-32 trailer
                     continue;
                 }
@@ -188,21 +212,32 @@ pub fn pack_zlb1(
     // Build `meta` (all untouched bytes outside the raw Deflate bodies) + per-stream table + 8 concatenated token channels (s[1..9])
     let mut meta = Vec::with_capacity(d.len() - covered);
     let mut cursor = 0usize;
-    let mut table = Vec::with_capacity(found.len() * 44);
+    let mut table = Vec::with_capacity(found.len() * 36);
     let mut channels: [Vec<u8>; 8] = std::array::from_fn(|_| Vec::new());
     for fs in &found {
         let gap = fs.body_off - cursor;
         meta.extend_from_slice(&d[cursor..fs.body_off]);
         cursor = fs.body_off + fs.comp_len;
         table.extend_from_slice(&(gap as u32).to_le_bytes());
-        table.extend_from_slice(&(fs.comp_len as u32).to_le_bytes());
-        // s[1] is always 8 bytes, store pad_n/pad (last 2 bytes) in channel 0; s[2..9] in channels 1..8
-        channels[0].push(fs.tokens[1][6]);
-        channels[0].push(fs.tokens[1][7]);
-        for c in 2..9 {
-            let sl = &fs.tokens[c];
-            table.extend_from_slice(&(sl.len() as u32).to_le_bytes());
-            channels[c - 1].extend_from_slice(sl);
+        if let Some(orig) = fs.dup_of {
+            table.extend_from_slice(&((fs.comp_len | DUP_FLAG) as u32).to_le_bytes());
+            table.extend_from_slice(&(orig as u32).to_le_bytes());
+            for _ in 0..6 {
+                table.extend_from_slice(&0u32.to_le_bytes());
+            }
+            channels[0].push(0);
+            channels[0].push(0);
+        } else {
+            let toks = fs.tokens.as_ref()?;
+            table.extend_from_slice(&(fs.comp_len as u32).to_le_bytes());
+            // s[1] is always 8 bytes, store pad_n/pad (last 2 bytes) in channel 0; s[2..9] in channels 1..8
+            channels[0].push(toks[1][6]);
+            channels[0].push(toks[1][7]);
+            for c in 2..9 {
+                let sl = &toks[c];
+                table.extend_from_slice(&(sl.len() as u32).to_le_bytes());
+                channels[c - 1].extend_from_slice(sl);
+            }
         }
     }
     meta.extend_from_slice(&d[cursor..]);
@@ -254,7 +289,9 @@ pub fn pack_zlb1(
                 // Extra-bit channels (si >= 8: lex/dex) are frequently pure noise; skip slow BWT when incompressible!
                 let skip_bwt = si >= 8 && zlb_quick_incompressible(slice, lean);
                 if slice.len() >= 64 && !skip_bwt {
-                    let enc = if fast {
+                    let enc = if si <= 7 {
+                        lean.pack_bwt(slice)
+                    } else if fast {
                         lean.pack_r12(slice)
                     } else {
                         lean.pack(full, slice, strong, gate)
@@ -277,7 +314,7 @@ pub fn pack_zlb1(
     });
 
     let mut out = Vec::with_capacity(d.len());
-    out.extend_from_slice(MAGIC);
+    out.extend_from_slice(if dup_count > 0 { MAGIC2 } else { MAGIC });
     out.extend_from_slice(&(d.len() as u32).to_le_bytes());
     out.extend_from_slice(&image::crc(d).to_le_bytes());
     out.extend_from_slice(&(found.len() as u32).to_le_bytes());
@@ -297,9 +334,10 @@ pub fn pack_zlb1(
 }
 
 pub fn unpack_zlb1(b: &[u8], expected: usize, workers: usize, lean: &Codec) -> R<Vec<u8>> {
-    if b.len() < 18 || &b[..4] != MAGIC || expected < MIN_ZLB || expected > MAX_ZLB {
+    if b.len() < 18 || (&b[..4] != MAGIC && &b[..4] != MAGIC2) || expected < MIN_ZLB || expected > MAX_ZLB {
         return Err("ZLB1 header".into());
     }
+    let is_v2 = &b[..4] == MAGIC2;
     if u32le(b, 4) != Some(expected) {
         return Err("ZLB1 len".into());
     }
@@ -392,16 +430,35 @@ pub fn unpack_zlb1(b: &[u8], expected: usize, workers: usize, lean: &Codec) -> R
     struct UntokJob {
         gap: usize,
         comp_len: usize,
+        dup_of: Option<usize>,
         pad_n: u8,
         pad_v: u8,
         ranges: [(usize, usize); 7],
     }
     let mut ut_jobs: Vec<UntokJob> = Vec::with_capacity(n_streams);
+    let mut uniq_ids: Vec<usize> = Vec::with_capacity(n_streams);
     let mut cursors = [0usize; 7];
     for idx in 0..n_streams {
         let toff = idx * 36;
         let gap = u32le(table, toff).ok_or("ZLB1 gap")?;
-        let comp_len = u32le(table, toff + 4).ok_or("ZLB1 cl")?;
+        let raw_cl = u32le(table, toff + 4).ok_or("ZLB1 cl")?;
+        if is_v2 && (raw_cl & DUP_FLAG) != 0 {
+            let comp_len = raw_cl & !DUP_FLAG;
+            let orig = u32le(table, toff + 8).ok_or("ZLB2 dup orig")?;
+            if orig >= idx || ut_jobs[orig].dup_of.is_some() || ut_jobs[orig].comp_len != comp_len {
+                return Err("ZLB2 dup bounds".into());
+            }
+            ut_jobs.push(UntokJob {
+                gap,
+                comp_len,
+                dup_of: Some(orig),
+                pad_n: 0,
+                pad_v: 0,
+                ranges: [(0, 0); 7],
+            });
+            continue;
+        }
+        let comp_len = raw_cl;
         let mut ranges = [(0usize, 0usize); 7];
         for c in 0..7 {
             let l = u32le(table, toff + 8 + c * 4).ok_or("ZLB1 chl")?;
@@ -413,9 +470,11 @@ pub fn unpack_zlb1(b: &[u8], expected: usize, workers: usize, lean: &Codec) -> R
             ranges[c] = (start, end);
             cursors[c] = end;
         }
+        uniq_ids.push(idx);
         ut_jobs.push(UntokJob {
             gap,
             comp_len,
+            dup_of: None,
             pad_n: ch0[idx * 2],
             pad_v: ch0[idx * 2 + 1],
             ranges,
@@ -427,23 +486,25 @@ pub fn unpack_zlb1(b: &[u8], expected: usize, workers: usize, lean: &Codec) -> R
         }
     }
 
-    // 2. Untokenize all Deflate streams in parallel!
+    // 2. Untokenize all unique Deflate streams in parallel!
     let next_u = AtomicUsize::new(0);
     let bodies: Vec<std::sync::Mutex<Option<R<Vec<u8>>>>> =
         (0..n_streams).map(|_| std::sync::Mutex::new(None)).collect();
-    let nt2 = workers.max(1).min(n_streams.max(1));
+    let nt2 = workers.max(1).min(uniq_ids.len().max(1));
     std::thread::scope(|sc| {
         let mut hs = Vec::with_capacity(nt2);
         for _ in 0..nt2 {
+            let uids = &uniq_ids;
             let uref = &ut_jobs;
             let sref = &all_streams;
             let bref = &bodies;
             let nxt = &next_u;
             hs.push(sc.spawn(move || loop {
-                let idx = nxt.fetch_add(1, Ordering::Relaxed);
-                if idx >= uref.len() {
+                let qi = nxt.fetch_add(1, Ordering::Relaxed);
+                if qi >= uids.len() {
                     break;
                 }
+                let idx = uids[qi];
                 let j = &uref[idx];
                 let s1 = [0u8, 0, 0, 0, 0, 0, j.pad_n, j.pad_v];
                 let refs: [&[u8]; 9] = [
@@ -469,7 +530,11 @@ pub fn unpack_zlb1(b: &[u8], expected: usize, workers: usize, lean: &Codec) -> R
         }
     });
 
-    // 3. Splice meta + exact reconstructed Deflate streams back into output
+    // 3. Splice meta + exact reconstructed/deduped Deflate streams back into output
+    let mut resolved: Vec<Option<Vec<u8>>> = (0..n_streams).map(|_| None).collect();
+    for &idx in &uniq_ids {
+        resolved[idx] = Some(bodies[idx].lock().unwrap().take().ok_or("ZLB1 missing body")??);
+    }
     let mut out = Vec::with_capacity(expected);
     let mut mp = 0usize;
     for (idx, j) in ut_jobs.iter().enumerate() {
@@ -477,12 +542,66 @@ pub fn unpack_zlb1(b: &[u8], expected: usize, workers: usize, lean: &Codec) -> R
         let slice = meta.get(mp..end).ok_or("ZLB1 meta trunc")?;
         out.extend_from_slice(slice);
         mp = end;
-        let body = bodies[idx].lock().unwrap().take().ok_or("ZLB1 missing body")??;
-        out.extend_from_slice(&body);
+        let src_idx = j.dup_of.unwrap_or(idx);
+        let body = resolved[src_idx].as_deref().ok_or("ZLB2 missing body")?;
+        out.extend_from_slice(body);
     }
     out.extend_from_slice(&meta[mp..]);
     if out.len() != expected || image::crc(&out) != want_crc {
         return Err("ZLB1 CRC mismatch".into());
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod zlb2_tests {
+    use super::*;
+
+    #[test]
+    fn zlb2_dedup_roundtrip_and_tamper() {
+        // Build a synthetic UPK-prefixed buffer containing repeated embedded Zlib streams (stored Deflate blocks)
+        let make_zlib = |payload: &[u8]| -> Vec<u8> {
+            let mut z = vec![0x78u8, 0x01u8];
+            let mut off = 0usize;
+            while off < payload.len() {
+                let take = (payload.len() - off).min(65535);
+                let last = if off + take == payload.len() { 1u8 } else { 0u8 };
+                z.push(last); // BFINAL + BTYPE=00
+                z.extend_from_slice(&(take as u16).to_le_bytes());
+                z.extend_from_slice(&(!(take as u16)).to_le_bytes());
+                z.extend_from_slice(&payload[off..off + take]);
+                off += take;
+            }
+            // Adler-32
+            let (mut s1, mut s2) = (1u32, 0u32);
+            for &b in payload {
+                s1 = (s1 + b as u32) % 65521;
+                s2 = (s2 + s1) % 65521;
+            }
+            z.extend_from_slice(&((s2 << 16) | s1).to_be_bytes());
+            z
+        };
+        let p1 = b"Repeated unreal game mesh vertex block 1234567890! ".repeat(600);
+        let p2 = b"Unique shader constant buffer payload ABCDEFGHIJK! ".repeat(600);
+        let z1 = make_zlib(&p1);
+        let z2 = make_zlib(&p2);
+        let mut raw = Vec::new();
+        raw.extend_from_slice(b"\xc1\x83\x2a\x9e\x00\x00\x00\x00");
+        raw.extend_from_slice(&z1);
+        raw.extend_from_slice(b"GAP1");
+        raw.extend_from_slice(&z2);
+        raw.extend_from_slice(b"GAP2");
+        raw.extend_from_slice(&z1); // exact duplicate of stream 0!
+        raw.extend_from_slice(b"TAIL");
+
+        let lean = Codec::load(std::path::Path::new("bin/asym7_fast.dll")).expect("lean");
+        let packed = pack_zlb1(&raw, "test.upk", 4, &lean, &lean, false, None).expect("pack_zlb1 must emit ZLB2");
+        assert!(packed.starts_with(MAGIC2), "expected ZLB2 magic when duplicate streams exist");
+        assert!(packed.len() < raw.len());
+        let unpacked = unpack_zlb1(&packed, raw.len(), 4, &lean).expect("unpack ZLB2");
+        assert_eq!(unpacked, raw);
+        let mut bad = packed.clone();
+        bad[8] ^= 1;
+        assert!(unpack_zlb1(&bad, raw.len(), 4, &lean).is_err());
+    }
 }

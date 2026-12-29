@@ -498,41 +498,62 @@ fn pack_str1_params(
         bwt_sum += bytes.len();
         blk_out.push((len, m, bytes));
     }
+    let mut out_w = w;
+    let mut out_op = op;
     if keep_tr && bwt_sum * 100 < d.len() * 65 {
-        let tr_all = if w == 1 && op == 0 { d.to_vec() } else { transform_chunk(d, w, op) };
         let hc = if fast { 2 } else { 4 };
         let use_dp = !fast && std::env::var("ASYM_T10_DP").ok().as_deref() == Some("1");
         let chain_bs = if fast { 8 << 20 } else { 16 << 20 };
-        let chain = crate::match9::encode_group_chain_dp(&tr_all, chain_bs, hc, 135, use_dp, |b| {
-            lean.pack_bwt(b).ok()
-        });
-        let mut lz_sum = 0usize;
-        let mut lz_blks: Vec<(usize, u8, Vec<u8>)> = Vec::with_capacity(chain.len());
-        let mut coff = 0usize;
-        let mut has_lz_blk = false;
-        for (blen, lzm) in chain {
-            let sl = &tr_all[coff..coff + blen];
-            coff += blen;
-            if let Some(v) = lzm {
-                if v.len() < blen {
-                    lz_sum += v.len();
-                    lz_blks.push((blen, 1, v));
-                    has_lz_blk = true;
-                    continue;
+        let run_chain = |buf: &[u8]| -> Option<(usize, Vec<(usize, u8, Vec<u8>)>)> {
+            let chain = crate::match9::encode_group_chain_dp(buf, chain_bs, hc, 135, use_dp, |b| {
+                lean.pack_bwt(b).ok()
+            });
+            let mut lz_sum = 0usize;
+            let mut lz_blks: Vec<(usize, u8, Vec<u8>)> = Vec::with_capacity(chain.len());
+            let mut coff = 0usize;
+            let mut has_lz_blk = false;
+            for (blen, lzm) in chain {
+                let sl = &buf[coff..coff + blen];
+                coff += blen;
+                if let Some(v) = lzm {
+                    if v.len() < blen {
+                        lz_sum += v.len();
+                        lz_blks.push((blen, 1, v));
+                        has_lz_blk = true;
+                        continue;
+                    }
                 }
-            }
-            if let Ok(nv) = if fast { lean.pack_r12(sl) } else { lean.pack_bwt(sl) } {
-                if nv.len() < blen {
-                    lz_sum += nv.len();
-                    lz_blks.push((blen, 2, nv));
-                    continue;
+                if let Ok(nv) = if fast { lean.pack_r12(sl) } else { lean.pack_bwt(sl) } {
+                    if nv.len() < blen {
+                        lz_sum += nv.len();
+                        lz_blks.push((blen, 2, nv));
+                        continue;
+                    }
                 }
+                lz_sum += blen;
+                lz_blks.push((blen, 0, sl.to_vec()));
             }
-            lz_sum += blen;
-            lz_blks.push((blen, 0, sl.to_vec()));
+            if coff == buf.len() && has_lz_blk { Some((lz_sum, lz_blks)) } else { None }
+        };
+
+        let tr_all = if w == 1 && op == 0 { d.to_vec() } else { transform_chunk(d, w, op) };
+        let mut best_sum = bwt_sum;
+        if let Some((lz_sum, lz_blks)) = run_chain(&tr_all) {
+            if lz_sum + 16 < best_sum {
+                best_sum = lz_sum;
+                blk_out = lz_blks;
+            }
         }
-        if coff == d.len() && has_lz_blk && lz_sum + 16 < bwt_sum {
-            blk_out = lz_blks;
+        // On highly repetitive structured binaries (e.g. StaticCache.dat), byte-plane splitting can break
+        // UTF-16/struct matches for LZM9 — compare raw chained LZM9 (w=1, op=0) when <= 32 MiB!
+        if (w > 1 || op > 0) && d.len() <= (32 << 20) && best_sum * 100 < d.len() * 45 {
+            if let Some((raw_sum, raw_blks)) = run_chain(d) {
+                if raw_sum + 16 < best_sum {
+                    blk_out = raw_blks;
+                    out_w = 1;
+                    out_op = 0;
+                }
+            }
         }
     }
 
@@ -540,8 +561,8 @@ fn pack_str1_params(
     out.extend_from_slice(MAGIC);
     out.extend_from_slice(&(d.len() as u32).to_le_bytes());
     out.extend_from_slice(&image::crc(d).to_le_bytes());
-    out.push(w as u8);
-    out.push(op);
+    out.push(out_w as u8);
+    out.push(out_op);
     out.extend_from_slice(&(blk_out.len() as u16).to_le_bytes());
     for (len, m, bytes) in blk_out {
         out.extend_from_slice(&(len as u32).to_le_bytes());

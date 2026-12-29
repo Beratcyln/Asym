@@ -1,5 +1,21 @@
 # Changelog
 
+## v1.0-rc7 (2026-12-29) — `ZLB2` Exact Stream Deduplication, Full `16 MiB` Balanced Blocks, Raw-vs-Stride `STR1` & 48 MiB Max Text Pools
+- **Embedded Zlib Stream Deduplication (`ZLB2`, `zlbroute.rs`, `main.rs`):** Added exact byte-for-byte duplicate Zlib stream deduplication (`MAGIC2 = b"ZLB2"`, 100% backward compatible with `ZLB1`, unit-tested for roundtrip & 1-bit tamper rejection) plus adaptive `pack_bwt` on Deflate token channels (`si <= 7`). Eliminated redundant tokenizing/untokenizing of repeated game chunks (`Beach_OOB.upk`: `121` duplicate streams = `6.37 MiB`), dropping `D1_GameAssets` by **`-2.16 MiB`** on BOTH Balanced (`102.47 MiB` < 7-Zip `102.56 MiB`) and Max (`102.56 MiB`, `2.2×` faster pack & `3.5×` faster open than 7-Zip)!
+- **Universal `16 MiB` Blocks for `>8 MiB` Single Files & Far-Match Large Text (`main.rs`, `solid64.rs`):**
+  - Extended `16 MiB` Balanced block sizing to all single files `>8 MiB` (previously capped at `<=16 MiB` binary or `>=64 MiB` text) and enabled `64 MiB` cross-chunk/cross-file `match9` on plain text whenever `h.len() >= 1 MiB && f.far >= 0.12`.
+  - Expanded Max `SLD1` text bucket cap to `48 MiB` (`hc=4`), cutting `03_TextWebDocs` Max by `-0.45 MiB` (`11.14 → 10.69 MiB`).
+- **Raw-vs-Stride `STR1` Comparison (`strideroute.rs`):** On highly repetitive structured binaries (`<=32 MiB`), compares whole-file raw chained `LZM9` (`w=1, op=0`) against stride-transformed `LZM9`, dropping `D4_LargeRaw_Unknown_Bins` Balanced by `-1.50 MiB` (`46.46 → 44.96 MiB`) and Max by `-0.35 MiB` (`43.53 → 43.18 MiB`, beating 7-Zip `43.23 MiB`!).
+- **Verified Benchmarks (8C, Windows `MiB`, 100% SHA-256, `116/116` unit tests PASS, `0` warnings):**
+  - **5 New Medium & Large Real-World Domains (`573.6 MiB`, `bench/5-alan-orta-buyuk-raporu.md`):**
+    - **Asym Balanced:** **`255.33 MiB | 35.96s pack | 3.50s open`** (**BEATS 7-Zip Ultra `258.62 MiB | 133.54s | 9.98s` by `-3.29 MiB`, `3.71×` faster pack & `2.85×` faster open**; `-8.56 MiB` smaller & `1.31×` faster open than RAR5 `263.89 MiB | 35.50s | 4.59s`!).
+    - **Asym Max:** **`251.18 MiB | 58.21s pack | 4.68s open`** (**BEATS 7-Zip Ultra by `-7.44 MiB`, `2.29×` faster pack & `2.13×` faster open; wins/ties 4/5 domains!**).
+  - **10-Set `1,021.04 MiB` Chaos Benchmark (`10,149` files, `223` extensions):**
+    - **Asym Balanced:** **`332.81 MiB | 57.73s pack`** (`-16.38 MiB` smaller than RAR5 `349.19 MiB`, `2.30×` faster pack than 7-Zip `133.04s`).
+    - **Asym Max:** **`324.67 MiB | 123.89s pack`** (**NEW ALL-TIME RECORD — `-4.39 MiB` smaller & faster pack than 7-Zip Ultra `329.06 MiB | 133.04s`, winning 6/10 sets!**).
+  - **Official 50 MiB Silesia (8C):** Balanced **`10.32 MiB | 3.80s | 0.49s`**, Max **`9.73 MiB | 7.93s | 0.40s`**.
+  - Refreshed Windows Setup (`3.85 MB`), `LOCALAPPDATA\Asym\asym-cli.exe`, and Portable (`2.21 MiB`) packages.
+
 ## v1.0-rc6 (2026-12-29) — 5-Domain Medium/Large Breakthroughs (`hi_ent_fast` Fix, Chained-LZ `STR1`, Smart `.thmx` Solid Grouping & `.wem` Fast-Store)
 - **Fixed Premature 64 KiB `ultra` Short-Circuit (`main.rs`):** Narrowed `hi_ent_fast` & `coded_ok` so genuinely compressible medium/large binary blocks (`.lex`, `.bnk`, `.upk`, `.pak`, `.dat`, `.bin`) are never prematurely cut off into 64 KiB `ultra` (`mode=12`) instead of running full `64 MiB` `match9`, while truly incompressible high-entropy streams still exit instantly.
 - **Chained Cross-Chunk LZ in `STR1` (`strideroute.rs`):** Added `mode=1` chained `LZM9` across whole-file stride-transformed structured binary data (`2..64 MiB`) whenever it beats chunked BWT (`100%` backward compatible with existing `STR1` decoders). Recovered `-1.5 MiB` on `StaticCache.dat` (`19.25 MiB`) and pushed **Official 50 MiB Silesia Max** to a new all-time record of **`9.73 MiB`** (`-0.65 MiB` below 7-Zip Ultra `10.38 MiB`!).

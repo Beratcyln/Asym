@@ -157,8 +157,9 @@ pub fn arrange_max(entries: &mut Vec<E>, lean: &Codec) -> R<(Vec<usize>, Vec<boo
 
     for (bkt, _, _, _, id) in cands {
         let sz = entries[id].2 as usize;
+        let eff_cap = if cur_bkt == 0 && bkt == 0 { 48 << 20 } else { pack_cap };
         let cross_split = cur_bkt != 255 && bkt != cur_bkt && cur_sz >= (24 << 20);
-        if !cur_ids.is_empty() && (cross_split || cur_sz + sz > pack_cap || cur_ids.len() >= MAX_MEMBERS) {
+        if !cur_ids.is_empty() && (cross_split || cur_sz + sz > eff_cap || cur_ids.len() >= MAX_MEMBERS) {
             flush(&mut cur_ids, &mut cur_sz, &mut plans);
         }
         cur_bkt = bkt;
@@ -283,7 +284,7 @@ pub fn pack_sld1(
 
     let has_fonts = filtered.iter().any(|&(_, fl, _)| fl == 2);
     let is_txt_group = !has_fonts && filters::textish(&tr_buf[..tr_buf.len().min(16384)]);
-    let hc_cap = if has_fonts { 3 } else if tr_buf.len() >= (24 << 20) { 3 } else { 4 };
+    let hc_cap = if has_fonts { 3 } else if is_txt_group { 4 } else if tr_buf.len() >= (24 << 20) { 3 } else { 4 };
     let hc = std::env::var("ASYM_T10_HC")
         .ok()
         .and_then(|s| s.parse::<usize>().ok())
