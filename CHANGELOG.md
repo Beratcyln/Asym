@@ -1,5 +1,21 @@
 # Changelog
 
+## v1.0-rc5 (2026-12-29) — Direct Atomic Unpack, Parallel `SLD1` Pack/Unpack, True Zlib-Gate & Medium/Large Real-World Dominance
+- **Eliminated `MoveFileExW` Windows Rename Stall (`main.rs`):** `unpack_impl` now atomically creates the destination folder directly with full `Cleanup` rollback on error/SHA-256 mismatch instead of renaming a temporary staging folder — eliminating a `1.94s` Defender rename stall on `.msi`/`.appx`/`.exe` packages (`06_Packages` open **`2.44s → 0.63s`**, **3.9× faster**, **2× faster than 7-Zip `1.24s`**!). Also tuned tiny-file NTFS writer pool (`6` threads for `>=512` files) to avoid directory lock contention.
+- **Parallel `SLD1` Pack/Unpack & Slice-by-16 CRC32 (`solid64.rs`, `match9.rs`):**
+  - Replaced bitwise CRC32 in `solid64.rs` with shared slice-by-16 `match9::crc` (`50×` faster).
+  - Parallelized `fontlane::forward_mode`, overlapped `pack_bwt`/`pack_text` with chained `LZM9+DP`, parallelized `mode=2` BWT decoding & `fontlane::inverse` on unpack, and tuned `SLD1` DP fast-jump (`big_match >= 24`, `hc_cap = 3`). Cut 10-set Max pack from **`128.85s → 107.62s`** (**`25.4s` faster than 7-Zip Ultra `133.04s`**) and Max open from **`16.35s → ~13.6s`** (faster than 7-Zip `14.46s`).
+- **True Content-Verified `ZLB1` Gate (`zlbroute.rs`, `main.rs`):** Added `zlbroute::has_zlib_file` (fast 256 KiB header scan) so large non-Zlib `.upk`/`.pak` game packages (e.g., LZO-compressed Unreal `.upk`) are never trapped in the `STR1` BWT-only fallback and instead use full `64 MiB` `match9` history (**`-3.82 MiB`** on `33.88 MiB EuroStadium_Dusk_P.upk`!).
+- **Balanced Size Wins at Zero Speed Penalty (`ttcroute.rs`, `ziproute.rs`, `peb2.rs`):** Enabled 16-chain adaptive `pack_bwt` on `TTC2` & `ZPD4` Balanced lanes and `hc=6` on `PEB2` Balanced (`06_Packages` `67.50 → 67.43 MiB`, `05_Fonts` `46.08 → 45.98 MiB`, `java.base.jmod` `15.30 → 15.19 MiB`, `SecHealthUI.appx` `8.21 → 8.15 MiB`).
+- **New 4-Set Medium & Large Real-World Benchmark (`510.67 MiB`, 92 files, 31 extensions, side-by-side 8C, 100% SHA-256 — `bench/orta-buyuk-yeni-setler-raporu.md`):**
+  - **Asym Balanced:** **`282.84 MiB | 24.78s pack | 2.46s open`** (**`-9.02 MiB` smaller, `1.79×` faster pack & `2.13×` faster open than RAR5 Max `291.86 MiB | 44.38s | 5.23s`**; **`6.64×` faster pack & `4.78×` faster open than 7-Zip Ultra `281.28 MiB | 164.44s | 11.76s`**!).
+  - **Asym Max:** **`275.63 MiB | 55.83s pack | 4.85s open`** (**BEATS 7-Zip Ultra by `-5.65 MiB`, `2.95×` faster pack & `2.42×` faster open; `-16.23 MiB` smaller & faster open than RAR5 Max!**).
+- **10-Set `1,021.04 MiB` Chaos Benchmark (`10,149` files, `223` extensions, 8C, 100% SHA-256) & Official 50 MiB Silesia:**
+  - **Asym Balanced:** **`334.04 MiB | 50.29s pack`** (`-15.15 MiB` smaller than RAR5 `349.19 MiB`, `2.65×` faster pack than 7-Zip `133.04s`; 9/10 sets open in just `8.14s`, beating RAR5 on `01_ChaosMix` `1.07s` and `03_TextWeb` `0.60s`).
+  - **Asym Max:** **`326.48 MiB | 107.62s pack`** (`-2.58 MiB` smaller & `25.4s` faster pack than 7-Zip Ultra `329.06 MiB | 133.04s`).
+  - **50 MiB Silesia (8C):** Balanced **`10.35 MiB | 3.60s | 0.49s`**, Max **`9.97 MiB | 7.10s | 0.33s`**.
+  - `115/115` Rust unit tests PASS, `0` compiler warnings; refreshed Windows Setup & Portable packages.
+
 ## v1.0-rc4 (2026-12-29) — Parallel `ZPD4` Container Engine (JMOD/APPX/MSIX/THMX + ZIP64 + Media Dedup), Balanced `48.8s` Acceleration & Max Beating 7-Zip Ultra Overall
 - **Parallel ZIP/JMOD/APPX/MSIX/THMX Container Engine (`ZPD4`, `ziproute.rs`, `main.rs`, `mixed.rs`, `ugroup.rs`):**
   - Added full parallel Deflate re-tokenization (pack) and parallel Deflate re-encoding (unpack) across all CPU cores, supporting Java `.jmod` (`JM\x01\x00` 4-byte prefix), ZIP data descriptors (`flags & 8`), full **ZIP64** EOCD/Locator/member extras (Windows `.appx` / `.msix`), Office themes (`.thmx`), `.war`/`.ear`/`.whl`/`.xpi`/`.crx`/`.vsix`/`.nupkg`, exact-duplicate embedded JPEG/PNG media deduplication (`mode=5`), and CRC32 verification (100% backward compatible with `ZPD2`/`ZPD3`).

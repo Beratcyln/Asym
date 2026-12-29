@@ -22,15 +22,9 @@ fn p32(out: &mut Vec<u8>, v: usize) {
     out.extend_from_slice(&(v as u32).to_le_bytes());
 }
 
+#[inline]
 fn crc32(d: &[u8]) -> u32 {
-    let mut c = !0u32;
-    for &b in d {
-        c ^= b as u32;
-        for _ in 0..8 {
-            c = (c >> 1) ^ (0xedb88320 & (0u32.wrapping_sub(c & 1)));
-        }
-    }
-    !c
+    crate::match9::crc(d)
 }
 
 fn ext_of(name: &str) -> String {
@@ -207,6 +201,7 @@ pub fn arrange_max(entries: &mut Vec<E>, lean: &Codec) -> R<(Vec<usize>, Vec<boo
 pub fn pack_sld1(
     d: &[u8],
     sizes: &[usize],
+    workers: usize,
     lean: &Codec,
     full: &Codec,
     strong: bool,
@@ -220,51 +215,137 @@ pub fn pack_sld1(
         return None;
     }
 
-    // Step 1: Reversible per-member pre-filters (PE branch normalization, TrueType glyph lanes).
-    let mut tr_buf = Vec::with_capacity(d.len() + 65536);
-    let mut filtered: Vec<(usize, u8, usize)> = Vec::new();
+    // Step 1: Parallel reversible per-member pre-filters (PE branch normalization, TrueType glyph lanes).
+    let mut offsets: Vec<(usize, usize)> = Vec::with_capacity(sizes.len());
     let mut off = 0usize;
+    let mut cand_jobs: Vec<(usize, u8, usize, usize)> = Vec::new();
     for (idx, &sz) in sizes.iter().enumerate() {
         let mem = &d[off..off + sz];
-        off += sz;
+        offsets.push((off, sz));
         if sz >= 4096 && mem.starts_with(b"MZ") {
-            if let Some(t) = filters::pe_forward(mem) {
-                if t.len() == sz {
-                    filtered.push((idx, 1, t.len()));
-                    tr_buf.extend_from_slice(&t);
-                    continue;
-                }
-            }
+            cand_jobs.push((idx, 1, off, sz));
         } else if sz >= 4096 && sz <= (16 << 20) && (mem.starts_with(b"\0\x01\0\0") || mem.starts_with(b"true")) {
-            if let Some(t) = typed::fontlane::forward_mode(mem, 5) {
+            cand_jobs.push((idx, 2, off, sz));
+        }
+        off += sz;
+    }
+
+    let filt_res: Vec<std::sync::Mutex<Option<Vec<u8>>>> =
+        (0..cand_jobs.len()).map(|_| std::sync::Mutex::new(None)).collect();
+    if !cand_jobs.is_empty() {
+        let next_c = std::sync::atomic::AtomicUsize::new(0);
+        let nt = workers.max(1).min(cand_jobs.len());
+        std::thread::scope(|sc| {
+            let mut hs = Vec::with_capacity(nt);
+            for _ in 0..nt {
+                let cjobs = &cand_jobs;
+                let fres = &filt_res;
+                let nxt = &next_c;
+                hs.push(sc.spawn(move || {
+                    loop {
+                        let qi = nxt.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        if qi >= cjobs.len() { break; }
+                        let (_, kind, o, sz) = cjobs[qi];
+                        let mem = &d[o..o + sz];
+                        let out = if kind == 1 {
+                            filters::pe_forward(mem).filter(|t| t.len() == sz)
+                        } else {
+                            typed::fontlane::forward_mode(mem, 5)
+                        };
+                        if let Some(v) = out {
+                            *fres[qi].lock().unwrap() = Some(v);
+                        }
+                    }
+                }));
+            }
+            for h in hs { let _ = h.join(); }
+        });
+    }
+
+    let mut tr_buf = Vec::with_capacity(d.len() + 65536);
+    let mut filtered: Vec<(usize, u8, usize)> = Vec::new();
+    let mut ci = 0usize;
+    for (idx, &(o, sz)) in offsets.iter().enumerate() {
+        if ci < cand_jobs.len() && cand_jobs[ci].0 == idx {
+            let kind = cand_jobs[ci].1;
+            let maybe = filt_res[ci].lock().unwrap().take();
+            ci += 1;
+            if let Some(t) = maybe {
                 if tr_buf.len() + t.len() <= MAX_SOLID64 + (2 << 20) {
-                    filtered.push((idx, 2, t.len()));
+                    filtered.push((idx, kind, t.len()));
                     tr_buf.extend_from_slice(&t);
                     continue;
                 }
             }
         }
-        tr_buf.extend_from_slice(mem);
+        tr_buf.extend_from_slice(&d[o..o + sz]);
     }
 
     let has_fonts = filtered.iter().any(|&(_, fl, _)| fl == 2);
-    let hc_cap = if has_fonts { 4 } else if tr_buf.len() >= (24 << 20) { 3 } else { 4 };
+    let is_txt_group = !has_fonts && filters::textish(&tr_buf[..tr_buf.len().min(16384)]);
+    let hc_cap = if has_fonts { 3 } else if tr_buf.len() >= (24 << 20) { 3 } else { 4 };
     let hc = std::env::var("ASYM_T10_HC")
         .ok()
         .and_then(|s| s.parse::<usize>().ok())
         .filter(|&x| (1..=64).contains(&x))
         .unwrap_or(8)
         .min(hc_cap);
-    let use_dp = std::env::var("ASYM_T10_DP").ok().as_deref() == Some("1");
+    let use_dp_env = std::env::var("ASYM_T10_DP").ok().as_deref() == Some("1");
+    let use_dp = use_dp_env && !is_txt_group;
 
-    // Step 2: Chained sliding-window LZM9+DP across <=16 MiB chunks (fast BWT literal coder).
-    let chain = match9::encode_group_chain_dp(&tr_buf, CHUNK_SIZE, hc, 135, use_dp, |b| {
-        lean.pack_bwt(b).ok()
+    // Step 2: Run chained LZM9(+DP) AND parallel per-chunk BWT/pack_text OVERLAPPED simultaneously!
+    let mut blk_ranges: Vec<(usize, usize)> = Vec::new();
+    let mut bo = 0usize;
+    while bo < tr_buf.len() {
+        let bl = (tr_buf.len() - bo).min(CHUNK_SIZE);
+        blk_ranges.push((bo, bl));
+        bo += bl;
+    }
+    let bwt_res: Vec<std::sync::Mutex<Option<Vec<u8>>>> =
+        (0..blk_ranges.len()).map(|_| std::sync::Mutex::new(None)).collect();
+
+    let chain = std::thread::scope(|sc| {
+        let bwt_h = sc.spawn(|| {
+            let next_b = std::sync::atomic::AtomicUsize::new(0);
+            let nt = workers.max(1).min(blk_ranges.len().max(1));
+            std::thread::scope(|sc2| {
+                let mut hs = Vec::with_capacity(nt);
+                for _ in 0..nt {
+                    let br = &blk_ranges;
+                    let bres = &bwt_res;
+                    let nxt = &next_b;
+                    let tb = &tr_buf;
+                    hs.push(sc2.spawn(move || {
+                        loop {
+                            let bi = nxt.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            if bi >= br.len() { break; }
+                            let (o, bl) = br[bi];
+                            let bslice = &tb[o..o + bl];
+                            let is_txt = filters::textish(&bslice[..bl.min(8192)]);
+                            let nv_res = if is_txt {
+                                lean.pack_text(full, bslice, false, None)
+                            } else {
+                                lean.pack_bwt(bslice)
+                            };
+                            if let Ok(nv) = nv_res {
+                                *bres[bi].lock().unwrap() = Some(nv);
+                            }
+                        }
+                    }));
+                }
+                for h in hs { let _ = h.join(); }
+            });
+        });
+        let ch = match9::encode_group_chain_dp(&tr_buf, CHUNK_SIZE, hc, 135, use_dp, |b| {
+            lean.pack_bwt(b).ok()
+        });
+        let _ = bwt_h.join();
+        ch
     });
 
     let mut chunks: Vec<(usize, u8, Vec<u8>)> = Vec::with_capacity(chain.len());
     let mut boff = 0usize;
-    for (blen, lzm) in chain {
+    for (bi, (blen, lzm)) in chain.into_iter().enumerate() {
         let bslice = &tr_buf[boff..boff + blen];
         boff += blen;
         let mut best_mode = 0u8;
@@ -275,15 +356,8 @@ pub fn pack_sld1(
                 best = v;
             }
         }
-        // Always compare against BWT/pack_text on compressible chunks (including <25% text/UTF-16/tables!).
-        let is_txt = filters::textish(&bslice[..blen.min(8192)]);
-        if blen <= CHUNK_SIZE && (is_txt || best.len() * 100 < blen * 90) {
-            let nv_res = if is_txt {
-                lean.pack_text(full, bslice, false, None)
-            } else {
-                lean.pack_bwt(bslice)
-            };
-            if let Ok(nv) = nv_res {
+        if bi < bwt_res.len() {
+            if let Some(nv) = bwt_res[bi].lock().unwrap().take() {
                 if nv.len() < best.len() {
                     best_mode = 2;
                     best = nv;
@@ -319,7 +393,7 @@ pub fn pack_sld1(
     }
 }
 
-pub fn unpack_sld1(b: &[u8], sizes: &[usize], expected: usize, lean: &Codec) -> R<Vec<u8>> {
+pub fn unpack_sld1(b: &[u8], sizes: &[usize], expected: usize, workers: usize, lean: &Codec) -> R<Vec<u8>> {
     if b.len() < 22 || &b[..4] != MAGIC {
         return Err("SLD1 header".into());
     }
@@ -364,7 +438,9 @@ pub fn unpack_sld1(b: &[u8], sizes: &[usize], expected: usize, lean: &Codec) -> 
         return Err("SLD1 chunk count".into());
     }
 
-    let mut tr_buf = Vec::with_capacity(tr_len);
+    // Parse chunk headers upfront so independent BWT (mode=2) chunks can decode in parallel!
+    let mut cspecs: Vec<(usize, u8, &[u8])> = Vec::with_capacity(nchunks);
+    let mut tot_rlen = 0usize;
     for _ in 0..nchunks {
         if p + 9 > b.len() {
             return Err("SLD1 chunk hdr".into());
@@ -373,14 +449,54 @@ pub fn unpack_sld1(b: &[u8], sizes: &[usize], expected: usize, lean: &Codec) -> 
         let mode = b[p + 4];
         let clen = u32l(b, p + 5).unwrap();
         p += 9;
-        if p + clen > b.len() || mode > 2 || rlen == 0 || tr_buf.len() + rlen > tr_len {
+        if p + clen > b.len() || mode > 2 || rlen == 0 || tot_rlen.checked_add(rlen).map_or(true, |x| x > tr_len) {
             return Err("SLD1 chunk bounds".into());
         }
-        let comp = &b[p..p + clen];
+        cspecs.push((rlen, mode, &b[p..p + clen]));
         p += clen;
+        tot_rlen += rlen;
+    }
+    if p != b.len() || tot_rlen != tr_len {
+        return Err("SLD1 trailing".into());
+    }
+
+    // Parallel pre-decode for independent mode==2 (BWT) chunks when multiple exist.
+    let bwt_ids: Vec<usize> = cspecs.iter().enumerate().filter(|(_, (_, m, _))| *m == 2).map(|(i, _)| i).collect();
+    let bwt_dec: Vec<std::sync::Mutex<Option<Vec<u8>>>> =
+        (0..nchunks).map(|_| std::sync::Mutex::new(None)).collect();
+    let bwt_err: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+    if bwt_ids.len() >= 2 && workers >= 2 {
+        let next_i = std::sync::atomic::AtomicUsize::new(0);
+        let nt = workers.min(bwt_ids.len());
+        std::thread::scope(|sc| {
+            let mut hs = Vec::with_capacity(nt);
+            for _ in 0..nt {
+                let bids = &bwt_ids; let cs = &cspecs; let dec = &bwt_dec; let er = &bwt_err; let nxt = &next_i;
+                hs.push(sc.spawn(move || {
+                    loop {
+                        if er.lock().unwrap().is_some() { break; }
+                        let qi = nxt.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        if qi >= bids.len() { break; }
+                        let ci = bids[qi];
+                        let (rlen, _, comp) = cs[ci];
+                        match lean.decode(comp, rlen) {
+                            Ok(v) if v.len() == rlen => { *dec[ci].lock().unwrap() = Some(v); }
+                            Ok(_) => { *er.lock().unwrap() = Some("SLD1 bwt len".into()); }
+                            Err(e) => { *er.lock().unwrap() = Some(e); }
+                        }
+                    }
+                }));
+            }
+            for h in hs { let _ = h.join(); }
+        });
+        if let Some(e) = bwt_err.into_inner().unwrap() { return Err(e); }
+    }
+
+    let mut tr_buf = Vec::with_capacity(tr_len);
+    for (ci, &(rlen, mode, comp)) in cspecs.iter().enumerate() {
         match mode {
             0 => {
-                if clen != rlen {
+                if comp.len() != rlen {
                     return Err("SLD1 raw chunk len".into());
                 }
                 tr_buf.extend_from_slice(comp);
@@ -390,18 +506,20 @@ pub fn unpack_sld1(b: &[u8], sizes: &[usize], expected: usize, lean: &Codec) -> 
                 tr_buf.extend_from_slice(&dec);
             }
             2 => {
-                let dec = lean.decode(comp, rlen)?;
+                let dec = if let Some(v) = bwt_dec[ci].lock().unwrap().take() {
+                    v
+                } else {
+                    lean.decode(comp, rlen)?
+                };
                 tr_buf.extend_from_slice(&dec);
             }
             _ => return Err("SLD1 bad mode".into()),
         }
     }
-    if p != b.len() || tr_buf.len() != tr_len {
-        return Err("SLD1 trailing".into());
-    }
 
-    // Step 3: Reverse per-member pre-filters back to exact original bytes.
-    let mut out = Vec::with_capacity(expected);
+    // Step 3: Reverse per-member pre-filters in PARALLEL across workers!
+    let mut tr_ranges: Vec<(usize, usize, u8)> = Vec::with_capacity(sizes.len());
+    let mut inv_jobs: Vec<(usize, usize, usize, u8, usize)> = Vec::new();
     let mut fi = 0usize;
     let mut toff = 0usize;
     for (idx, &raw_sz) in sizes.iter().enumerate() {
@@ -409,30 +527,67 @@ pub fn unpack_sld1(b: &[u8], sizes: &[usize], expected: usize, lean: &Codec) -> 
             let (_, flag, flen) = filt_map[fi];
             fi += 1;
             let end = toff.checked_add(flen).ok_or("SLD1 filt ovf")?;
-            let slice = tr_buf.get(toff..end).ok_or("SLD1 filt range")?;
+            if end > tr_buf.len() { return Err("SLD1 filt range".into()); }
+            if flag == 1 && flen != raw_sz { return Err("SLD1 PE len".into()); }
+            tr_ranges.push((toff, end, flag));
+            inv_jobs.push((idx, toff, end, flag, raw_sz));
             toff = end;
-            let restored = match flag {
-                1 => {
-                    if flen != raw_sz {
-                        return Err("SLD1 PE len".into());
-                    }
-                    filters::pe_inverse(slice, raw_sz).ok_or("SLD1 PE inverse")?
-                }
-                2 => typed::fontlane::inverse(slice, raw_sz).ok_or("SLD1 FNT inverse")?,
-                _ => return Err("SLD1 flag".into()),
-            };
-            if restored.len() != raw_sz {
-                return Err("SLD1 restored len".into());
-            }
-            out.extend_from_slice(&restored);
         } else {
             let end = toff.checked_add(raw_sz).ok_or("SLD1 raw ovf")?;
-            let slice = tr_buf.get(toff..end).ok_or("SLD1 raw range")?;
+            if end > tr_buf.len() { return Err("SLD1 raw range".into()); }
+            tr_ranges.push((toff, end, 0));
             toff = end;
-            out.extend_from_slice(slice);
         }
     }
-    if toff != tr_buf.len() || out.len() != expected {
+    if toff != tr_buf.len() { return Err("SLD1 tail".into()); }
+
+    let inv_out: Vec<std::sync::Mutex<Option<Vec<u8>>>> =
+        (0..inv_jobs.len()).map(|_| std::sync::Mutex::new(None)).collect();
+    let inv_err: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+    if !inv_jobs.is_empty() {
+        let next_j = std::sync::atomic::AtomicUsize::new(0);
+        let nt = workers.max(1).min(inv_jobs.len());
+        std::thread::scope(|sc| {
+            let mut hs = Vec::with_capacity(nt);
+            for _ in 0..nt {
+                let jobs = &inv_jobs; let tb = &tr_buf; let iout = &inv_out; let er = &inv_err; let nxt = &next_j;
+                hs.push(sc.spawn(move || {
+                    loop {
+                        if er.lock().unwrap().is_some() { break; }
+                        let qi = nxt.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        if qi >= jobs.len() { break; }
+                        let (_, st, en, flag, raw_sz) = jobs[qi];
+                        let slice = &tb[st..en];
+                        let res = match flag {
+                            1 => filters::pe_inverse(slice, raw_sz).ok_or_else(|| "SLD1 PE inverse".to_string()),
+                            2 => typed::fontlane::inverse(slice, raw_sz).ok_or_else(|| "SLD1 FNT inverse".to_string()),
+                            _ => Err("SLD1 flag".into()),
+                        };
+                        match res {
+                            Ok(v) if v.len() == raw_sz => { *iout[qi].lock().unwrap() = Some(v); }
+                            Ok(_) => { *er.lock().unwrap() = Some("SLD1 restored len".into()); }
+                            Err(e) => { *er.lock().unwrap() = Some(e); }
+                        }
+                    }
+                }));
+            }
+            for h in hs { let _ = h.join(); }
+        });
+        if let Some(e) = inv_err.into_inner().unwrap() { return Err(e); }
+    }
+
+    let mut out = Vec::with_capacity(expected);
+    let mut ii = 0usize;
+    for &(st, en, flag) in &tr_ranges {
+        if flag != 0 {
+            let restored = inv_out[ii].lock().unwrap().take().ok_or("SLD1 inv missing")?;
+            ii += 1;
+            out.extend_from_slice(&restored);
+        } else {
+            out.extend_from_slice(&tr_buf[st..en]);
+        }
+    }
+    if out.len() != expected {
         return Err("SLD1 output size".into());
     }
     if crc32(&out) != want_crc {
@@ -456,17 +611,17 @@ mod tests {
         let dll = crate::dll_default("asym7_fast.dll");
         if let Ok(path) = dll {
             if let Ok(lean) = Codec::load(&path) {
-                let enc = pack_sld1(&combined, &sizes, &lean, &lean, false, None).unwrap();
+                let enc = pack_sld1(&combined, &sizes, 4, &lean, &lean, false, None).unwrap();
                 assert!(enc.len() < combined.len());
-                let dec = unpack_sld1(&enc, &sizes, combined.len(), &lean).unwrap();
+                let dec = unpack_sld1(&enc, &sizes, combined.len(), 4, &lean).unwrap();
                 assert_eq!(dec, combined);
                 // 1-bit corruption rejection
                 let mut bad = enc.clone();
                 let mid = bad.len() - 5;
                 bad[mid] ^= 1;
-                assert!(unpack_sld1(&bad, &sizes, combined.len(), &lean).is_err());
+                assert!(unpack_sld1(&bad, &sizes, combined.len(), 4, &lean).is_err());
                 // Truncation rejection
-                assert!(unpack_sld1(&enc[..enc.len() - 1], &sizes, combined.len(), &lean).is_err());
+                assert!(unpack_sld1(&enc[..enc.len() - 1], &sizes, combined.len(), 4, &lean).is_err());
             }
         }
     }

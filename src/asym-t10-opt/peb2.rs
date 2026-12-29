@@ -1749,8 +1749,8 @@ pub fn pack_bytes_to_apeb2(
         let min_g = (len + MAX_GROUP_BYTES - 1) / MAX_GROUP_BYTES;
         let g = requested_g.max(min_g).min(len.div_ceil(256 * 1024).max(1));
         let hc = match lane_id {
-            0 => if fast_bwt_env { if len >= (8 << 20) { hc_main.min(4) } else { hc_main.min(6) } } else if use_dp { hc_main.min(12) } else { hc_main },
-            1 => if fast_bwt_env { if len >= (8 << 20) { hc_main.min(4) } else { hc_main.min(6) } } else if len >= (24 << 20) { hc_main.min(10) } else { hc_main.min(12) },
+            0 => if fast_bwt_env { hc_main.min(6) } else if use_dp { hc_main.min(12) } else { hc_main },
+            1 => if fast_bwt_env { hc_main.min(6) } else if len >= (24 << 20) { hc_main.min(10) } else { hc_main.min(12) },
             _ => if fast_bwt_env { hc_side.min(4) } else { hc_side.min(12) },
         };
         let lane_dp = use_dp && !(fast_bwt_env && len >= (12 << 20));

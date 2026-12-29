@@ -1585,7 +1585,7 @@ where F:Fn(&[u8])->Option<Vec<u8>>+Sync{
        dp[i+1]=DpNode{price:lit_price,prev:i as u16,len:0,dist:0,lit_run:cur.lit_run.saturating_add(1),recent:cur.recent};
        if i+1>best_reach{best_reach=i+1;}
       }
-      let hcap=if f.qbits>=252||dp_misses>=12{0}else{hc_lim};
+      let hcap=if f.qbits>=252||dp_misses>=10{0}else{hc_lim};
       f.collect_dp_matches(gp,&cur.recent,&mut cands,hcap);
       f.insert(gp);
       if cands.is_empty(){
@@ -1606,7 +1606,7 @@ where F:Fn(&[u8])->Option<Vec<u8>>+Sync{
        let dbits=dist_jar_bits_g(dc);
        let mut next_rec=cur.recent;
        remember(&mut next_rec,dist);
-       if cap_len>=32&&can_jump&&cap_len>big_match{big_match=cap_len;}
+       if cap_len>=24&&can_jump&&cap_len>big_match{big_match=cap_len;}
        let min_l=if dc<4||dist<=4096{3}else{MIN_MATCH};
        let base_p=cur.price+gap_bits+dbits;
        if cap_len<=8{
@@ -1628,7 +1628,7 @@ where F:Fn(&[u8])->Option<Vec<u8>>+Sync{
         }
        }
       }
-      if big_match>=32&&best_reach==i+big_match{
+      if big_match>=24&&best_reach==i+big_match{
        f.skip(gp+1,big_match-1);
        i+=big_match;
        continue;

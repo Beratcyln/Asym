@@ -894,7 +894,7 @@ pub fn pack_zip4(
       let mut best = sl.to_vec();
       // Skip compressing high-entropy Deflate extra-bit channels (lid == 8 | 9) in fast mode for instant speed!
       let nv_res = if fast {
-       if lid >= 8 { Err("skip".into()) } else { lean.pack_r12(sl) }
+       if lid >= 8 { Err("skip".into()) } else { lean.pack_bwt(sl) }
       } else if lid <= 7 {
        lean.pack_bwt(sl)
       } else {

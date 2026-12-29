@@ -37,6 +37,32 @@ pub fn is_zlb_candidate_ext(name: &str) -> bool {
         || ext.eq_ignore_ascii_case("mat")
 }
 
+/// Fast file-level check: reads up to first 256 KiB to verify at least one genuine Zlib Deflate stream exists.
+pub fn has_zlib_file(p: &std::path::Path, size: u64) -> bool {
+    if size < MIN_ZLB as u64 || size > MAX_ZLB as u64 {
+        return false;
+    }
+    let Ok(mut f) = std::fs::File::open(p) else { return false; };
+    let take = (size as usize).min(256 << 10);
+    let mut buf = vec![0u8; take];
+    use std::io::Read;
+    if f.read_exact(&mut buf).is_err() {
+        return false;
+    }
+    if buf.starts_with(b"PK\x03\x04")
+        || buf.starts_with(b"%PDF-")
+        || buf.starts_with(b"\x89PNG\r\n\x1a\n")
+        || buf.starts_with(b"\x1f\x8b")
+        || buf.starts_with(b"MZ")
+        || buf.starts_with(b"\x7fELF")
+        || buf.starts_with(b"DDS ")
+        || buf.starts_with(b"SQLite format 3\0")
+    {
+        return false;
+    }
+    quick_has_zlib(&buf)
+}
+
 /// Fast check: scans up to first 256 KiB to verify at least one genuine Zlib Deflate stream exists.
 fn quick_has_zlib(d: &[u8]) -> bool {
     let scan_end = d.len().min(256 << 10);

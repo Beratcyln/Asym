@@ -529,11 +529,7 @@ pub fn pack_ttc2(
                     if bwt_only {
                         let mut best_mode = 0u8;
                         let mut best = data.to_vec();
-                        let nv_res = if data.len() >= (2 << 20) && std::env::var_os("ASYM_FAST_BWT").is_some() {
-                            lean.pack_r12(data)
-                        } else {
-                            lean.pack_bwt(data)
-                        };
+                        let nv_res = lean.pack_bwt(data);
                         if let Ok(nv) = nv_res {
                             if nv.len() < best.len() {
                                 best_mode = 2;
