@@ -1801,11 +1801,7 @@ pub fn pack_bytes_to_apeb2(
                         let mut best_mode = 0u8;
                         let mut best_bytes = slice.to_vec();
                         let fast_bwt = std::env::var_os("ASYM_PEB2_FAST_BWT").is_some();
-                        let nv_res = if fast_bwt {
-                            if job.lane_id >= 2 { lean.pack_bwt(slice) } else { lean.pack_r12(slice) }
-                        } else {
-                            lean.pack(full, slice, strong, gate)
-                        };
+                        let nv_res = if fast_bwt { lean.pack_r12(slice) } else { lean.pack(full, slice, strong, gate) };
                         if let Ok(nv) = nv_res {
                             if nv.len() < best_bytes.len() {
                                 best_mode = 2;
@@ -2239,11 +2235,7 @@ pub fn pack_file(
                         let mut best_mode = 0u8;
                         let mut best_bytes = slice.to_vec();
                         let fast_bwt = std::env::var_os("ASYM_PEB2_FAST_BWT").is_some();
-                        let nv_res = if fast_bwt {
-                            if job.lane_id >= 2 { lean.pack_bwt(slice) } else { lean.pack_r12(slice) }
-                        } else {
-                            lean.pack(full, slice, strong, gate)
-                        };
+                        let nv_res = if fast_bwt { lean.pack_r12(slice) } else { lean.pack(full, slice, strong, gate) };
                         if let Ok(nv) = nv_res {
                             if nv.len() < best_bytes.len() {
                                 best_mode = 2;

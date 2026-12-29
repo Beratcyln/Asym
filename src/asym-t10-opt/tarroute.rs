@@ -464,11 +464,7 @@ pub fn pack_tar1(
                         let mut best = sl.to_vec();
                         if sl.len() >= 64 {
                             let nv = if fast {
-                                if bucket == 2 {
-                                    lean.pack_bwt(sl)
-                                } else {
-                                    lean.pack_r12(sl)
-                                }
+                                lean.pack_r12(sl)
                             } else {
                                 lean.pack(full, sl, strong, gate)
                             };
