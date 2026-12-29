@@ -453,7 +453,8 @@ impl<'a> Finder<'a>{
  }
  #[inline]fn put_deep(a:&mut[u32;4],p:usize){let q=(p+1)as u32;if a[0]!=q{a.copy_within(0..3,1);a[0]=q;}}
  fn enable_hc(&mut self,depth:usize){
-  let hwin=self.v.h.len().min(self.v.d.len().saturating_mul(4).clamp(1<<20,16<<20));
+  let hcap=if std::env::var_os("ASYM_FAST_BWT").is_some(){self.v.d.len().min(2<<20)}else{self.v.d.len().min(8<<20)};
+  let hwin=self.v.h.len().min(hcap);
   let base=self.v.h.len()-hwin;
   let span=self.v.n()-base;
   let bits=if span>=4<<20{20}else if span>=1<<20{19}else{17};
@@ -754,7 +755,11 @@ fn match_streams_priced(data:&[u8],history:&[u8],stride:usize,index:Option<&Hist
  if data.len()<MIN_MATCH||data.len()>MAX_DATA{return None}
  let cost_mode=if std::env::var("ASYM_T10_COST").ok().as_deref()==Some("9"){9}else{cost_mode};
  let h=&history[history.len().saturating_sub(MAX_HISTORY)..];let start=h.len();let mut f=if let Some(ix)=index{Finder::indexed(h,data,ix)}else{Finder::new(h,data,stride)};
- if let Some(d)=std::env::var("ASYM_T10_HC").ok().and_then(|x|x.parse::<usize>().ok()).filter(|&x|x>0&&x<=128){f.enable_hc(d);}
+ if let Some(d)=std::env::var("ASYM_T10_HC").ok().and_then(|x|x.parse::<usize>().ok()).filter(|&x|x>0&&x<=128){
+  let fast=std::env::var_os("ASYM_FAST_BWT").is_some();
+  let eff=if fast&&f.qbits>=246{0}else if fast&&(data.starts_with(b"FTG1")||data.starts_with(b"FTS1")){d.min(2)}else{d};
+  if eff>0{f.enable_hc(eff);}
+ }
  let mut s=Streams{data:[Vec::new(),Vec::new(),Vec::new(),Vec::new()],count:0,need_history:0,min_match:MIN_MATCH,near3:false};
  let min_match=if cost_mode==9{match std::env::var("ASYM_SHORT_REP").ok().as_deref(){Some("2")=>2,Some("3")=>3,_=>MIN_MATCH}}else{MIN_MATCH};f.short_min=min_match;s.min_match=min_match;if min_match==3{if let Some(limit)=std::env::var("ASYM_NEAR3").ok().and_then(|x|x.parse::<usize>().ok()).filter(|x|matches!(x,128|512|2048|4096)){f.enable_near3(limit);s.near3=true;}f.oldrep=std::env::var("ASYM_OLDREP").ok().and_then(|x|x.parse::<u8>().ok()).filter(|x|matches!(x,1|2)).unwrap_or(0);if f.oldrep!=0{s.near3=true;}}if min_match<MIN_MATCH{f.short_floor=std::env::var("ASYM_SHORT_FLOOR").ok().and_then(|x|x.parse::<i64>().ok()).filter(|x|matches!(x,0|16|32|64|96)).unwrap_or(32);f.short_credit=std::env::var("ASYM_SHORT_CREDIT").ok().and_then(|x|x.parse::<i64>().ok()).filter(|x|matches!(x,32|64|96)).unwrap_or(0);}
  let mut recent=[0usize;4];let mut p=start;let mut pending=start;let mut misses=0usize;
@@ -1145,7 +1150,10 @@ where F:FnMut(&[u8])->Option<Vec<u8>>{
   // Route literal bytes once through trained byte rANS. If it wins the
   // standalone residual, avoid a redundant full-block native residual trial.
   // Exact actual size comparison against standalone; native fallback remains.
-  if context>=2{if let Some(h)=predict_history{if let Some(v)=match context{6=>predict::encode_nib(data,h,&s,stored[0].bytes.len(),0),7=>predict::encode_context(data,h,&s,stored[0].bytes.len()),8=>predict::encode_nib(data,h,&s,stored[0].bytes.len(),1),9=>predict::encode_nib(data,h,&s,stored[0].bytes.len(),2),10=>predict::encode_nib(data,h,&s,stored[0].bytes.len(),3),11=>predict::encode_nib(data,h,&s,stored[0].bytes.len(),4),12=>predict::encode_nib(data,h,&s,stored[0].bytes.len(),5),13=>predict::encode_nib(data,h,&s,stored[0].bytes.len(),6),94=>predict::encode_next_context(data,h,&s,stored[0].bytes.len(),1),95=>predict::encode_nib_next(data,h,&s,stored[0].bytes.len(),5,1),96=>predict::encode_next_context(data,h,&s,stored[0].bytes.len(),2),97=>predict::encode_nib_next(data,h,&s,stored[0].bytes.len(),5,2),102|103=>predict::encode_rlc(data,h,&s,stored[0].bytes.len(),0),104|105=>predict::encode_rlc(data,h,&s,stored[0].bytes.len(),1),106|107=>predict::encode_rlc(data,h,&s,stored[0].bytes.len(),2),108|109=>predict::encode_rlc(data,h,&s,stored[0].bytes.len(),3),110|111=>predict::encode_rlc(data,h,&s,stored[0].bytes.len(),4),112|113=>predict::encode_rlc(data,h,&s,stored[0].bytes.len(),5),114|115=>predict::encode_rlc(data,h,&s,stored[0].bytes.len(),6),116|117=>predict::encode_rlc(data,h,&s,stored[0].bytes.len(),7),118|119=>predict::encode_rlh(data,h,&s,stored[0].bytes.len(),0),120|121=>predict::encode_rlh(data,h,&s,stored[0].bytes.len(),1),122|123=>predict::encode_rlh(data,h,&s,stored[0].bytes.len(),2),124|125=>predict::encode_rlh(data,h,&s,stored[0].bytes.len(),3),126..=137=>predict::encode_rlc(data,h,&s,stored[0].bytes.len(),context-118),138|139=>predict::encode_routed(data,h,&s,stored[0].bytes.len(),context-134),50..=53=>tokenliteral::encode(data,h,&s,stored[0].bytes.len(),context-50),60..=62=>tokenliteral::encode(data,h,&s,stored[0].bytes.len(),context-56),_=>predict::encode_routed(data,h,&s,stored[0].bytes.len(),context-2)}{stored[0]=StoredStream{kind:3,bytes:v}}}}
+  let fast_lit=std::env::var_os("ASYM_FAST_BWT").is_some();
+  let skip_rlc=fast_lit&&s.data[0].len()>=256*1024&&stored[0].bytes.len()*100>=s.data[0].len()*96;
+  let rlc_cap=if fast_lit&&s.data[0].len()>=2<<20{stored[0].bytes.len()*995/1000}else{stored[0].bytes.len()};
+  if context>=2&&!skip_rlc{if let Some(h)=predict_history{if let Some(v)=match context{6=>predict::encode_nib(data,h,&s,rlc_cap,0),7=>predict::encode_context(data,h,&s,rlc_cap),8=>predict::encode_nib(data,h,&s,rlc_cap,1),9=>predict::encode_nib(data,h,&s,rlc_cap,2),10=>predict::encode_nib(data,h,&s,rlc_cap,3),11=>predict::encode_nib(data,h,&s,rlc_cap,4),12=>predict::encode_nib(data,h,&s,rlc_cap,5),13=>predict::encode_nib(data,h,&s,rlc_cap,6),94=>predict::encode_next_context(data,h,&s,rlc_cap,1),95=>predict::encode_nib_next(data,h,&s,rlc_cap,5,1),96=>predict::encode_next_context(data,h,&s,rlc_cap,2),97=>predict::encode_nib_next(data,h,&s,rlc_cap,5,2),102|103=>predict::encode_rlc(data,h,&s,rlc_cap,0),104|105=>predict::encode_rlc(data,h,&s,rlc_cap,1),106|107=>predict::encode_rlc(data,h,&s,rlc_cap,2),108|109=>predict::encode_rlc(data,h,&s,rlc_cap,3),110|111=>predict::encode_rlc(data,h,&s,rlc_cap,4),112|113=>predict::encode_rlc(data,h,&s,rlc_cap,5),114|115=>predict::encode_rlc(data,h,&s,rlc_cap,6),116|117=>predict::encode_rlc(data,h,&s,rlc_cap,7),118|119=>predict::encode_rlh(data,h,&s,rlc_cap,0),120|121=>predict::encode_rlh(data,h,&s,rlc_cap,1),122|123=>predict::encode_rlh(data,h,&s,rlc_cap,2),124|125=>predict::encode_rlh(data,h,&s,rlc_cap,3),126..=137=>predict::encode_rlc(data,h,&s,rlc_cap,context-118),138|139=>predict::encode_routed(data,h,&s,rlc_cap,context-134),50..=53=>tokenliteral::encode(data,h,&s,rlc_cap,context-50),60..=62=>tokenliteral::encode(data,h,&s,rlc_cap,context-56),_=>predict::encode_routed(data,h,&s,rlc_cap,context-2)}{stored[0]=StoredStream{kind:3,bytes:v}}}}
   if s.data[0].len()>=4096 && !(context>=2&&stored[0].kind==3) {
    let worthwhile=if standalone<limit||s.data[0].len()<64*1024{true}else{
     let est=residual_estimate(&s.data[0],lit,true,&mut residual);

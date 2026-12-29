@@ -1,5 +1,19 @@
 # Changelog
 
+## v1.0-rc3 (2026-12-29) — Universal 10-Set Chaos Hardening, Inline Timestamp Unpack & Shared Dictionary Upgrades
+- **Inline Timestamp Unpack & DOS 8.3 Alias Fix (`main.rs`):** Moved `set_modified` inline onto the already-open write handles (eliminating redundant per-file reopens & Defender rescans) and narrowed the `lazy_output` `~` exclusion strictly to true DOS 8.3 short aliases while scaling `split_output` to 8 parallel writer threads (`32`-batch queue). Cut 6,371-tiny-file unpack time from `17.50s` → **`4.83s`** (**3.6× faster**) and total 10-set open time from `24.50s` → **`~15s`**.
+- **Universal Solid Grouping & Executable Coverage (`mixed.rs`, `ugroup.rs`, `pegroup.rs`, `globaldict.rs`):**
+  - Raised universal non-precompressed solid grouping cap from `256 KiB` → **`4 MiB`** in `(ext, parent_dir, filename)` sorted `16 MiB` solid pools.
+  - Expanded PE grouping to `.efi`, `.mui`, `.cpl`, `.ocx`, `.ax`, `.drv`, `.scr` and added an O(N) fast solid PE path for `>128` PE trees (`<= 8 MiB` members, keeping `>= 8 MiB` giant binaries in `PEB2`).
+  - Raised shared PE dictionary (`globaldict`) training input cap from `64 MiB` → **`256 MiB`** and default dictionary to **`4 MiB`** (`MAX_DICT`), cutting 288-file `100 MiB` executable sets by `-1.33 MiB` (`22.77 MiB` Balanced / `22.45 MiB` Max).
+- **Large Single-TTF Parallel Lanes (`ttcroute.rs`, `main.rs`) & Cross-Font History:** Extended `TTC2` 7-lane parallel glyph codec to single `.ttf` fonts `>= 4 MiB`, honored `16 MiB` `ASYM_T_FONT_CAP` in Balanced mode, enabled `ASYM_T_FONT=3`, and added 32–64 MiB cross-font history fallback for homologous font families (cutting `113.8 MiB` font set `48.14 → 45.48 MiB` Balanced / `44.89 MiB` Max).
+- **Balanced `match9` Engine, High-Entropy Gates & `PEB2` Tuning (`main.rs`, `match9.rs`, `peb2.rs`):**
+  - Enabled `ASYM_T10_COST=9`, `ASYM_T10_CTX=135`, `ASYM_T10_HC=2` + `64 MiB` zero-copy `search_cap` + `16 MiB` single binary block sizing (`8..16 MiB`) + deferred BWT on LZ-favorable binary blocks in Balanced mode, with bounded `enable_hc` history seeding (`2 MiB` Balanced / `8 MiB` Max), high-entropy `qbits >= 246` HC bypass, fast incompressible literal RLC bypass, and `.appx`/`.msix`/`.jmod` `ziproute` skip.
+- **10-Set Diverse Real-World Benchmark (`1,021.0 MiB`, `11,149` files, `223` extensions, 8C, 100% SHA-256) & Official 50 MiB Silesia:**
+  - **10-Set Totals:** Asym Balanced improved **`357.01 → 338.14 MiB`** (**`-18.87 MiB`**, beating RAR5 Max `349.19 MiB` by `-11.05 MiB`) and open time `24.50s → ~15s`; Asym Max improved **`343.44 → 331.64 MiB`** (**`-11.80 MiB`**, within `0.78%` of 7-Zip Ultra `329.06 MiB`).
+  - **50 MiB Silesia (8C, side-by-side MiB):** Asym Balanced **`10.32 MiB | 6.40s pack | 0.34s open`** (beats 7-Zip Ultra `10.38 MiB | 10.19s | 0.43s` on size, pack, AND open); Asym Max **`9.94 MiB | 9.82s pack | 0.69s open`**.
+  - `113/113` Rust unit tests PASS, `0` compiler warnings, refreshed Windows Setup (`3.78 MB`) and Portable packages.
+
 ## v1.0-rc2 (2026-12-29) — Per-File Timestamps (`AMF4`), Desktop Polish, Multi-Select Shell Menu & Unseen Corpus Breakthroughs
 - **Per-File Modification Timestamps (`AMF4`, `manifest.rs`, `main.rs`, `ArchiveBackend.cs`, `asym_gui.py`):** New compact manifest preserving per-file Unix modification timestamps with zigzag-delta varints (`flags=0` instant `<0.5 ms` raw read for `<64` files, `flags=1` `r12`-compressed + group SHA-256 for `>=64` files; 100% backward compatible with `AMF1`/`AMF2`/`AMF3`). Restores exact file timestamps on unpack and displays real Modified dates inside `.ayz`, `.zip`, `.tar`, `.tar.gz`, and `.7z` archives on Windows, Linux, and macOS.
 - **Core Compression & Speed Breakthroughs (`ugroup.rs`, `tarroute.rs`, `peb2.rs`, `codec.rs`):**

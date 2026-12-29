@@ -41,6 +41,7 @@ fn header(b:&[u8])->Option<(u16,bool,bool)>{
 pub fn pyd_fast()->bool{std::env::var_os("ASYM_PYD_FAST").as_deref()==Some(std::ffi::OsStr::new("1"))}
 pub fn pyd_enabled()->bool{std::env::var_os("ASYM_PE_PYD").as_deref()==Some(std::ffi::OsStr::new("1"))}
 fn is_pyd(ext:&str)->bool{ext.eq_ignore_ascii_case("pyd")&&pyd_enabled()}
+fn is_pe_ext(ext:&str)->bool{matches!(ext.to_ascii_lowercase().as_str(),"exe"|"dll"|"sys"|"efi"|"mui"|"cpl"|"ocx"|"ax"|"drv"|"scr")||is_pyd(ext)}
 fn pyd_header(b:&[u8],size:usize)->Option<(u16,bool,bool)>{
  let h=header(b)?;if !h.2{return None} // DLL characteristic required
  let p=le32(b,60)? as usize;if p<64{return None}
@@ -64,7 +65,7 @@ fn entry_header(b:&[u8],size:usize,ext:&str)->Option<(u16,bool,bool)>{
 fn classify(x:&Entry,cap:usize)->R<Option<(Key,Candidate)>>{
  let size=usize::try_from(x.2).map_err(|_|"PE size")?;
  if !(MIN_MEMBER..=MAX_MEMBER.min(cap/2)).contains(&size){return Ok(None)}
- let ext=x.1.rsplit('.').next().unwrap_or("");if !ext.eq_ignore_ascii_case("dll")&&!ext.eq_ignore_ascii_case("exe")&&!is_pyd(ext){return Ok(None)}
+ let ext=x.1.rsplit('.').next().unwrap_or("");if !is_pe_ext(ext){return Ok(None)}
  let mut f=File::open(&x.0).map_err(|e|e.to_string())?;let mut prefix=vec![0;size.min(65536)];f.read_exact(&mut prefix).map_err(|e|e.to_string())?;
  let Some((machine,managed,dll))=entry_header(&prefix,size,ext)else{return Ok(None)};
  let mut h=[0f32;256];let mut total=0usize;
@@ -190,7 +191,7 @@ pub fn arrange_solid(entries:&mut Vec<Entry>,starts:&[usize],cap:usize)->R<(Vec<
  let mut members=Vec::new();let mut plans=Vec::<(Vec<usize>,bool)>::new();let mut p=0;
  while p<entries.len(){let n=starts[p];if n==0||n>entries.len()-p{return Err("PE solid plan".into())}
   let e=&entries[p];let ext=e.1.rsplit('.').next().unwrap_or("");
-  let eligible=n==1&&e.2>=SOLID_MIN as u64&&e.2<=cap as u64-65536&&(matches!(ext.to_ascii_lowercase().as_str(),"exe"|"dll"|"sys")||is_pyd(ext));
+  let eligible=n==1&&e.2>=SOLID_MIN as u64&&e.2<=cap as u64-65536&&is_pe_ext(ext);
   let valid=if eligible{let mut f=File::open(&e.0).map_err(|x|x.to_string())?;let mut b=vec![0;65536.min(e.2 as usize)];f.read_exact(&mut b).map_err(|x|x.to_string())?;entry_header(&b,e.2 as usize,ext).is_some()}else{false};
   if valid{members.push(p)}else{plans.push(((p..p+n).collect(),false))}p+=n;
  }
@@ -403,7 +404,7 @@ struct PeSig{id:usize,size:usize,key:(u16,bool),anchors:Vec<u64>,hist:[f32;256]}
 #[inline]fn hword16(b:&[u8],p:usize)->u64{let a=u64::from_le_bytes(b[p..p+8].try_into().unwrap());let c=u64::from_le_bytes(b[p+8..p+16].try_into().unwrap());let x=a^c.rotate_left(17);let z=(x^(x>>29)).wrapping_mul(0xbf58476d1ce4e5b9);z^(z>>31)}
 fn sample_sig(e:&Entry,id:usize)->R<Option<PeSig>>{
  if e.2<SOLID_MIN as u64||e.2>(CAP-65536)as u64{return Ok(None)}
- let ext=e.1.rsplit('.').next().unwrap_or("").to_ascii_lowercase();if !matches!(ext.as_str(),"exe"|"dll"|"sys")&&!is_pyd(&ext){return Ok(None)}
+ let ext=e.1.rsplit('.').next().unwrap_or("").to_ascii_lowercase();if !is_pe_ext(&ext){return Ok(None)}
  let mut f=File::open(&e.0).map_err(|x|x.to_string())?;let mut prefix=vec![0;65536.min(e.2 as usize)];f.read_exact(&mut prefix).map_err(|x|x.to_string())?;
  let Some((machine,managed,_))=entry_header(&prefix,e.2 as usize,&ext)else{return Ok(None)};
  let Some(p)=le32(&prefix,60).map(|x|x as usize)else{return Ok(None)};let Some(opt)=le16(&prefix,p+20).map(|x|x as usize)else{return Ok(None)};let Some(count)=le16(&prefix,p+6).map(|x|x as usize)else{return Ok(None)};
@@ -440,6 +441,50 @@ fn pair_sig(a:&PeSig,b:&PeSig)->(f32,f32){
 // and do not mutate entries until a complete candidate plan is accepted.
 pub fn arrange_auto(entries:&mut Vec<Entry>,starts:&[usize],policy:u8)->R<Option<(Vec<usize>,Vec<bool>)>>{
  if starts.len()!=entries.len(){return Err("PE auto geometry".into())}
+ // Fast count of PE singletons: when >128 PE files exist (e.g. Windows/System32 trees),
+ // avoid O(N^2) pairwise anchor sampling and pack valid PE files (<8 MiB) directly into
+ // 16 MiB / 128-member solid PE groups sorted by (machine, managed, ext, dir, name).
+ let mut pe_elig=0usize;
+ {let mut q=0;while q<entries.len(){let n=starts[q];if n==0||n>entries.len()-q{return Err("PE auto plan".into())}if n==1&&entries[q].2>=SOLID_MIN as u64&&entries[q].2<=(CAP-65536)as u64{let ext=entries[q].1.rsplit('.').next().unwrap_or("");if is_pe_ext(ext){pe_elig+=1;}}q+=n;}}
+ if pe_elig>128{
+  let mut members:Vec<(u16,bool,String,String,String,usize)>=Vec::new();
+  let mut plans=Vec::<(Vec<usize>,bool)>::new();
+  let mut q=0;
+  while q<entries.len(){
+   let n=starts[q];
+   if n==1&&entries[q].2>=SOLID_MIN as u64&&entries[q].2<(8<<20)as u64{
+    let ext=entries[q].1.rsplit('.').next().unwrap_or("");
+    if is_pe_ext(ext){
+     let mut f=File::open(&entries[q].0).map_err(|x|x.to_string())?;
+     let mut b=vec![0;4096.min(entries[q].2 as usize)];
+     f.read_exact(&mut b).map_err(|x|x.to_string())?;
+     if let Some((machine,managed,_))=entry_header(&b,entries[q].2 as usize,ext){
+      let nm=entries[q].1.as_str();
+      let (dir,file)=nm.rsplit_once('/').unwrap_or(("",nm));
+      members.push((machine,managed,ext.to_ascii_lowercase(),dir.to_ascii_lowercase(),file.to_ascii_lowercase(),q));
+      q+=1;continue;
+     }
+    }
+   }
+   plans.push(((q..q+n).collect(),false));q+=n;
+  }
+  if members.len()<2{return Ok(None)}
+  members.sort_by(|a,b|a.0.cmp(&b.0).then(a.1.cmp(&b.1)).then(a.2.cmp(&b.2)).then(a.3.cmp(&b.3)).then(a.4.cmp(&b.4)));
+  let mut cur_ids=Vec::new();let mut cur_sz=0usize;let mut cur_key=(0u16,false);let mut c_multi=0usize;
+  let flush=|ids:&mut Vec<usize>,plans:&mut Vec<(Vec<usize>,bool)>,cm:&mut usize|{if !ids.is_empty(){let multi=ids.len()>1;if multi{*cm+=1}plans.push((std::mem::take(ids),multi));}};
+  for (mach,man,_,_,_,id) in members{
+   let sz=entries[id].2 as usize;
+   if !cur_ids.is_empty()&&((mach,man)!=cur_key||cur_ids.len()>=SOLID_MEMBERS||cur_sz+sz+65536>CAP){flush(&mut cur_ids,&mut plans,&mut c_multi);cur_sz=0;}
+   cur_key=(mach,man);cur_ids.push(id);cur_sz+=sz;
+  }
+  flush(&mut cur_ids,&mut plans,&mut c_multi);
+  if c_multi==0{return Ok(None)}
+  plans.sort_by_key(|(v,_)|*v.iter().min().unwrap());
+  let mut out=Vec::with_capacity(entries.len());let mut st=vec![0;entries.len()];let mut pg=vec![false;entries.len()];let mut seen=vec![false;entries.len()];
+  for (ids,pe) in plans{st[out.len()]=ids.len();pg[out.len()]=pe;for id in ids{if seen[id]{return Err("PE auto duplicate".into())}seen[id]=true;out.push(entries[id].clone())}}
+  if out.len()!=entries.len()||seen.iter().any(|x|!*x){return Err("PE auto incomplete".into())}*entries=out;
+  return Ok(Some((st,pg)));
+ }
  let mut files=Vec::<PeSig>::new();let mut plans=Vec::<(Vec<usize>,bool)>::new();let mut p=0;
  while p<entries.len(){let n=starts[p];if n==0||n>entries.len()-p{return Err("PE auto plan".into())}
   if n==1{if let Some(x)=sample_sig(&entries[p],p)?{files.push(x);if files.len()>128{return Ok(None)}p+=1;continue}}
@@ -540,7 +585,7 @@ pub fn normalized_history(h:&[u8],j:usize,rows:&[crate::manifest::Row],starts:&[
   if starts[i]!=end-i{break}
   let Some(n)=rows[i..end].iter().try_fold(0usize,|a,r|a.checked_add(r.size as usize))else{break};
   if n>off{break}let begin=off-n;
-  if end-i>=2&&n<=CAP&&rows[i..end].iter().all(|r|matches!(r.name.rsplit('.').next().unwrap_or("").to_ascii_lowercase().as_str(),"exe"|"dll"|"sys")){
+  if end-i>=2&&n<=CAP&&rows[i..end].iter().all(|r|is_pe_ext(r.name.rsplit('.').next().unwrap_or(""))){
    let sizes:Vec<_>=rows[i..end].iter().map(|r|r.size as usize).collect();
    spans.push((begin,off,sizes));
   }

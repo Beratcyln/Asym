@@ -27,6 +27,10 @@ pub fn is_ttc_header(b: &[u8]) -> bool {
     b.len() >= 16 && &b[..4] == b"ttcf"
 }
 
+pub fn is_ttf_header(b: &[u8]) -> bool {
+    b.len() >= 64 && (&b[..4] == b"\0\x01\0\0" || &b[..4] == b"true")
+}
+
 struct TtcMeta {
     go: usize,
     gl: usize,
@@ -39,15 +43,20 @@ struct TtcMeta {
 }
 
 fn parse_ttc(d: &[u8]) -> Option<TtcMeta> {
-    if d.len() < 64 || d.len() > MAX_TTC || !is_ttc_header(d) {
+    if d.len() < 64 || d.len() > MAX_TTC || !(is_ttc_header(d) || is_ttf_header(d)) {
         return None;
     }
-    let nfonts = u32b(d, 8)?;
-    if nfonts == 0 || nfonts > 64 || 12 + nfonts * 4 > d.len() {
-        return None;
+    let mut face_offsets = Vec::new();
+    if is_ttc_header(d) {
+        let nfonts = u32b(d, 8)?;
+        if nfonts == 0 || nfonts > 64 || 12 + nfonts * 4 > d.len() {
+            return None;
+        }
+        face_offsets.reserve(nfonts);
+        for fi in 0..nfonts { face_offsets.push(u32b(d, 12 + fi * 4)?); }
+    } else {
+        face_offsets.push(0);
     }
-    let mut face_offsets = Vec::with_capacity(nfonts);
-    for fi in 0..nfonts { face_offsets.push(u32b(d, 12 + fi * 4)?); }
     let mut glyf_set: BTreeSet<(usize, usize)> = BTreeSet::new();
     let mut loca_set: BTreeSet<(usize, usize)> = BTreeSet::new();
     let mut head_first: Option<(usize, usize)> = None;
@@ -335,21 +344,26 @@ fn inverse_lanes(expected: usize, go: usize, gl: usize, lanes: &[Vec<u8>; NUM_LA
     out[..go].copy_from_slice(&lanes[0][..go]);
     out[ge..].copy_from_slice(&lanes[0][go..]);
 
-    // First locate head/maxp/loca/planes via ttcf directory (untouched since directory precedes glyf/loca)
+    // First locate head/maxp/loca/planes via ttcf or single-TTF directory (untouched since directory precedes glyf/loca)
     // Note: loca is currently delta-encoded, so parse_ttc cannot read loca values until we reverse loca_delta!
-    if expected < 64 || &out[..4] != b"ttcf" {
+    if expected < 64 || !(is_ttc_header(&out) || is_ttf_header(&out)) {
         return Err("TTC2 bad ttcf".into());
     }
-    let nfonts = u32b(&out, 8).ok_or("TTC2 nfonts")?;
-    if nfonts == 0 || nfonts > 64 || 12 + nfonts * 4 > expected {
-        return Err("TTC2 nfonts bounds".into());
+    let mut face_offsets = Vec::new();
+    if is_ttc_header(&out) {
+        let nfonts = u32b(&out, 8).ok_or("TTC2 nfonts")?;
+        if nfonts == 0 || nfonts > 64 || 12 + nfonts * 4 > expected {
+            return Err("TTC2 nfonts bounds".into());
+        }
+        for fi in 0..nfonts { face_offsets.push(u32b(&out, 12 + fi * 4).ok_or("TTC2 fo")?); }
+    } else {
+        face_offsets.push(0);
     }
     let mut loca_span: Option<(usize, usize)> = None;
     let mut head_span: Option<(usize, usize)> = None;
     let mut maxp_span: Option<(usize, usize)> = None;
     let mut plane_set: BTreeSet<(usize, usize)> = BTreeSet::new();
-    for fi in 0..nfonts {
-        let fo = u32b(&out, 12 + fi * 4).ok_or("TTC2 fo")?;
+    for fo in face_offsets {
         let nt = u16b(&out, fo + 4).ok_or("TTC2 nt")?;
         for j in 0..nt {
             let p = fo + 12 + j * 16;

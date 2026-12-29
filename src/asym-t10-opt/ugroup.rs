@@ -57,7 +57,7 @@ fn wide_class(x:&E,policy:u8)->R<Option<(String,[f32;64],[u64;K])>>{
  let n=x.2 as usize;if (wide_on&&n==0)||(!wide_on&&n<256)||n>12<<20{return Ok(None)}
  let leaf=x.1.rsplit('/').next().unwrap_or(&x.1);
  let ext=leaf.rsplit_once('.').map(|(_,e)|e.to_ascii_lowercase()).unwrap_or_default();
- let wide_bin=wide_on&&(matches!(ext.as_str(),"rlib"|"o"|"obj"|"pdb"|"db"|"sqlite"|"sqlite3"|"pyc"|"pyo"|"pyi"|"qml"|"sip"|"qm"|"mat"|"vue"|"svelte"|"proto"|"graphql"|"zig"|"nim"|"pxd"|"pyx"|"uasset"|"uexp"|"ubulk"|"assets"|"ress"|"resource"|"bundle"|"fits"|"dcm"|"exr"|"psd"|"dng"|"parquet"|"spv")||(n<=256*1024&&!matches!(ext.as_str(),"jpg"|"jpeg"|"png"|"webp"|"gif"|"mp4"|"mkv"|"avi"|"mp3"|"ogg"|"flac"|"zip"|"7z"|"rar"|"gz"|"tgz"|"xz"|"zst"|"bz2"|"pdf"|"apk"|"epub"|"docx"|"xlsx"|"pptx"|"jar"|"exe"|"dll"|"sys"|"pyd"|"ttf"|"otf"|"ttc"|"ico"|"bmp"|"tif"|"tiff"|"wav"|"glb"|"gltf")));
+ let wide_bin=wide_on&&(matches!(ext.as_str(),"rlib"|"o"|"obj"|"pdb"|"db"|"sqlite"|"sqlite3"|"pyc"|"pyo"|"pyi"|"qml"|"sip"|"qm"|"mat"|"vue"|"svelte"|"proto"|"graphql"|"zig"|"nim"|"pxd"|"pyx"|"uasset"|"uexp"|"ubulk"|"assets"|"ress"|"resource"|"bundle"|"fits"|"dcm"|"exr"|"psd"|"dng"|"parquet"|"spv")||(n<=4*1024*1024&&!matches!(ext.as_str(),"jpg"|"jpeg"|"png"|"webp"|"gif"|"avif"|"heic"|"jxl"|"mp4"|"mkv"|"avi"|"mov"|"webm"|"m4v"|"wmv"|"mp3"|"ogg"|"opus"|"aac"|"m4a"|"wma"|"flac"|"zip"|"7z"|"rar"|"gz"|"tgz"|"xz"|"zst"|"bz2"|"lz4"|"cab"|"appx"|"msix"|"jmod"|"apk"|"jar"|"war"|"ear"|"whl"|"xpi"|"crx"|"vsix"|"nupkg"|"epub"|"docx"|"xlsx"|"pptx"|"pdf"|"woff"|"woff2"|"br"|"chm"|"exe"|"dll"|"sys"|"pyd"|"efi"|"mui"|"cpl"|"ocx"|"ax"|"drv"|"scr"|"ttf"|"otf"|"ttc"|"ico"|"bmp"|"tif"|"tiff"|"wav"|"glb"|"gltf"|"dds"|"tar"|"wasm"|"pck")));
  let program=matches!(ext.as_str(),"exe"|"dll");
  let text=matches!(ext.as_str(),"py"|"js"|"ts"|"tsx"|"jsx"|"mjs"|"cjs"|"cs"|"c"|"cpp"|"h"|"hpp"|"gd"|"java"|"kt"|"kts"|"html"|"css"|"scss"|"less"|"md"|"txt"|"xml"|"json"|"jsonl"|"ndjson"|"geojson"|"csv"|"tsv"|"xsd"|"log"|"svg"|"rs"|"glsl"|"wgsl"|"hlsl"|"shader"|"yaml"|"yml"|"tex"|"sty"|"cls"|"bib"|"lua"|"ini"|"cfg"|"toml"|"rst"|"sh"|"bat"|"ps1"|"cmake"|"sql"|"lisp"|"el"|"scm"|"r"|"pl"|"rb"|"php"|"go"|"swift"|"dart"|"kicad_sym"|"kicad_mod"|"kicad_pcb"|"kicad_sch"|"step"|"stp"|"unity"|"prefab"|"tscn"|"tres"|"meta"|"obj"|"mtl"|"ply"|"dae"|"srt"|"vtt"|"kml"|"gpx"|"lock"|"map"|"properties");
  if !program&&!text&&!wide_bin{return Ok(None)}
@@ -65,7 +65,7 @@ fn wide_class(x:&E,policy:u8)->R<Option<(String,[f32;64],[u64;K])>>{
  let mut b=vec![0;n.min(8192)];f.read_exact(&mut b).map_err(|e|e.to_string())?;
  let key=if program{let Some(k)=family(&b,&ext)else{return Ok(None)};if policy>=4{k.rsplit_once(':').map(|(a,_)|a.to_owned()).unwrap_or(k)}else{k}}
  else if wide_bin{
-  if n<=256*1024&&!matches!(ext.as_str(),"rlib"|"o"|"obj"|"pdb"|"db"|"sqlite"|"sqlite3"|"pyc"|"pyo"|"qm"){
+  if n<=4*1024*1024&&!matches!(ext.as_str(),"rlib"|"o"|"obj"|"pdb"|"db"|"sqlite"|"sqlite3"|"pyc"|"pyo"|"qm"){
    if crate::filters::textish(&b)&&!b.starts_with(b"MZ"){"small-text".to_owned()}else{"small-bin".to_owned()}
   }else{
    match ext.as_str(){"rlib"|"o"|"obj"=>"bin-obj","pdb"=>"bin-pdb","db"|"sqlite"|"sqlite3"=>"bin-sqlite","pyc"|"pyo"=>"bin-pyc","qm"=>"bin-qm",""=>"noext",_=>ext.as_str()}.to_owned()

@@ -17,7 +17,7 @@ const SAMPLE_MASK:u64=255;const MAX_CANDIDATES:usize=350_000;const ANCHOR:usize=
 #[derive(Clone,Copy,Debug)]struct Chunk{g:usize,p:usize,left:usize,right:usize,seen:u64}
 impl Chunk{fn length(&self)->usize{self.left+self.right}fn offset(&self)->usize{self.p-self.left}fn score(&self)->usize{self.length()*(self.seen.count_ones()as usize-1)}}
 pub fn train(groups:&[&[u8]],cap:usize)->(Vec<u8>,Vec<usize>){
- let mut coverage=vec![0;groups.len()];if groups.len()<2||groups.len()>64||cap<16384||cap>MAX_DICT||groups.iter().try_fold(0usize,|a,b|a.checked_add(b.len())).is_none_or(|n|n>64<<20){return(Vec::new(),coverage)}
+ let mut coverage=vec![0;groups.len()];if groups.len()<2||groups.len()>64||cap<16384||cap>MAX_DICT||groups.iter().try_fold(0usize,|a,b|a.checked_add(b.len())).is_none_or(|n|n>256<<20){return(Vec::new(),coverage)}
  let mut map=HashMap::<u64,Chunk>::with_capacity(65536);
  for(g,&d)in groups.iter().enumerate(){if d.len()<ANCHOR{continue}let bit=1u64<<g;
   for p in 0..=d.len()-ANCHOR{
@@ -63,7 +63,7 @@ impl Bloom{fn new()->Self{Self(vec![0;BLOOM_BITS/64])}
 #[derive(Clone,Copy)]struct Span{g:usize,start:usize,len:usize,seen:u64}
 impl Span{fn end(&self)->usize{self.start+self.len}}
 pub fn train_dense(groups:&[&[u8]],cap:usize,density:usize,max_span:usize)->(Vec<u8>,Vec<usize>){
- let mut coverage=vec![0;groups.len()];if groups.len()<2||groups.len()>64||cap<16384||cap>MAX_DICT||!matches!(density,32|64)||!matches!(max_span,512|1024|2048)||groups.iter().try_fold(0usize,|a,b|a.checked_add(b.len())).is_none_or(|n|n>64<<20){return(Vec::new(),coverage)}
+ let mut coverage=vec![0;groups.len()];if groups.len()<2||groups.len()>64||cap<16384||cap>MAX_DICT||!matches!(density,32|64)||!matches!(max_span,512|1024|2048)||groups.iter().try_fold(0usize,|a,b|a.checked_add(b.len())).is_none_or(|n|n>256<<20){return(Vec::new(),coverage)}
  let mask=density as u64-1;let left=max_span/4;let right=max_span-left;
  let mut past=Bloom::new();let mut curr=Bloom::new();let mut map=HashMap::<u64,Dense>::with_capacity(65536);
  for(g,&d)in groups.iter().enumerate(){if d.len()<ANCHOR{continue}let bit=1u64<<g;
@@ -103,7 +103,7 @@ pub fn train_onepass_fast(groups:&[&[u8]],cap:usize,density:usize,max_span:usize
  if std::env::var_os("ASYM_T5_SORTED").is_some(){return train_sorted(groups,cap,density,max_span,workers)}
  let anchor=std::env::var("ASYM_XG_ANCHOR").ok().and_then(|x|x.parse::<usize>().ok()).filter(|&x|matches!(x,16|32|48)).unwrap_or(ANCHOR);let min_len=if anchor==64{96}else{anchor+16};
  let key_local=|d:&[u8],p:usize|{let mut x=0x9e3779b97f4a7c15u64;for i in 0..anchor/8{x=mix(x^word(d,p+i*8));}x};
- let mut coverage=vec![0;groups.len()];if groups.len()<2||groups.len()>64||cap<16384||cap>MAX_DICT||!matches!(density,32|64|128)||!matches!(max_span,512|1024|2048)||groups.iter().try_fold(0usize,|a,b|a.checked_add(b.len())).is_none_or(|n|n>64<<20){return(Vec::new(),coverage)}let mask=density as u64-1;let left=max_span/4;let right=max_span-left;let estimated=(groups.iter().map(|g|g.len()).sum::<usize>()/density).clamp(65536,1_100_000);let mut map=MixedMap::<Chunk>::with_capacity_and_hasher(estimated,BuildHasherDefault::default());const LIMIT:usize=1_100_000;
+ let mut coverage=vec![0;groups.len()];if groups.len()<2||groups.len()>64||cap<16384||cap>MAX_DICT||!matches!(density,32|64|128)||!matches!(max_span,512|1024|2048)||groups.iter().try_fold(0usize,|a,b|a.checked_add(b.len())).is_none_or(|n|n>256<<20){return(Vec::new(),coverage)}let mask=density as u64-1;let left=max_span/4;let right=max_span-left;let estimated=(groups.iter().map(|g|g.len()).sum::<usize>()/density).clamp(65536,1_100_000);let mut map=MixedMap::<Chunk>::with_capacity_and_hasher(estimated,BuildHasherDefault::default());const LIMIT:usize=1_100_000;
  for(g,&d)in groups.iter().enumerate(){if d.len()<anchor.max(32){continue}let bit=1u64<<g;let mut visit=|p:usize,k:u64|{if let Some(ch)=map.get_mut(&k){if ch.seen&bit!=0{return}let old=groups[ch.g];if old[ch.p..ch.p+anchor]!=d[p..p+anchor]{return}let l=backward(old,ch.p,d,p,ch.left.min(p).min(ch.p));let rmax=ch.right.min(d.len()-p).min(old.len()-ch.p);let r=anchor+forward(&old[ch.p+anchor..],&d[p+anchor..],rmax-anchor);if l+r>=min_len&&(l+r)*ch.seen.count_ones()as usize>=ch.score(){ch.left=l;ch.right=r;ch.seen|=bit;}}else if map.len()<LIMIT{map.insert(k,Chunk{g,p,left:left.min(p),right:right.min(d.len()-p),seen:bit});}};
  // Keep insertion and candidate-limit order byte-exact, parallelize only independent sampling.
  let end=d.len().saturating_sub(anchor.max(32))+1;let nworker=workers.clamp(1,4);
@@ -123,7 +123,7 @@ pub fn train_onepass_fast(groups:&[&[u8]],cap:usize,density:usize,max_span:usize
 // the one-pass map, no early-group capacity bias drops late-group matches.
 pub fn train_sorted(groups:&[&[u8]],cap:usize,density:usize,max_span:usize,workers:usize)->(Vec<u8>,Vec<usize>){
  let mut coverage=vec![0;groups.len()];
- if groups.len()<2||groups.len()>64||cap<16384||cap>MAX_DICT||!matches!(density,32|64|128)||!matches!(max_span,512|1024|2048)||groups.iter().try_fold(0usize,|a,b|a.checked_add(b.len())).is_none_or(|n|n>64<<20){return (Vec::new(),coverage)}
+ if groups.len()<2||groups.len()>64||cap<16384||cap>MAX_DICT||!matches!(density,32|64|128)||!matches!(max_span,512|1024|2048)||groups.iter().try_fold(0usize,|a,b|a.checked_add(b.len())).is_none_or(|n|n>256<<20){return (Vec::new(),coverage)}
  let anchor=std::env::var("ASYM_XG_ANCHOR").ok().and_then(|x|x.parse::<usize>().ok()).filter(|&x|matches!(x,16|32|48)).unwrap_or(64);
  let min_len=anchor+16;let mask=density as u64-1;
  let jobs=workers.clamp(1,4);let limit=3_000_000usize;
