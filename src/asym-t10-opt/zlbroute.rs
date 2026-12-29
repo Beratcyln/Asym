@@ -41,6 +41,9 @@ pub fn is_zlb_candidate_ext(name: &str) -> bool {
 
 /// Fast file-level check: reads up to first 256 KiB to verify at least one genuine Zlib Deflate stream exists.
 pub fn has_zlib_file(p: &std::path::Path, size: u64) -> bool {
+    if std::env::var_os("ASYM_FAST_PRESET").is_some() {
+        return false;
+    }
     if size < MIN_ZLB as u64 || size > MAX_ZLB as u64 {
         return false;
     }
@@ -154,7 +157,7 @@ pub fn pack_zlb1(
     if !known_magic && !is_zlb_candidate_ext(name) {
         return None;
     }
-    if !quick_has_zlib(d) {
+    if std::env::var_os("ASYM_FAST_PRESET").is_some() || !quick_has_zlib(d) {
         return None;
     }
 
@@ -594,7 +597,8 @@ mod zlb2_tests {
         raw.extend_from_slice(&z1); // exact duplicate of stream 0!
         raw.extend_from_slice(b"TAIL");
 
-        let lean = Codec::load(std::path::Path::new("bin/asym7_fast.dll")).expect("lean");
+        let dll = crate::dll_default("asym7_fast.dll").expect("native codec");
+        let lean = Codec::load(&dll).expect("lean");
         let packed = pack_zlb1(&raw, "test.upk", 4, &lean, &lean, false, None).expect("pack_zlb1 must emit ZLB2");
         assert!(packed.starts_with(MAGIC2), "expected ZLB2 magic when duplicate streams exist");
         assert!(packed.len() < raw.len());

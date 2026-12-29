@@ -312,7 +312,8 @@ pub fn has_stride_signal_file(p: &Path, size: u64, lean: &Codec) -> bool {
         .iter()
         .map(|win| lean.pack_r12(win).map(|v| v.len()).unwrap_or(win.len()).min(win.len()))
         .collect();
-    for &(_, w, pref_op) in ranked.iter().take(3) {
+    let try_n = if std::env::var_os("ASYM_FAST_PRESET").is_some() { 1 } else { 3 };
+    for &(_, w, pref_op) in ranked.iter().take(try_n) {
         if eval_stride_windows(&wins, w, pref_op, &raw_sizes, lean).is_some() {
             return true;
         }
@@ -368,8 +369,9 @@ fn detect_stride(d: &[u8], lean: &Codec) -> Option<(usize, u8)> {
         .iter()
         .map(|win| lean.pack_r12(win).map(|v| v.len()).unwrap_or(win.len()).min(win.len()))
         .collect();
+    let try_n = if std::env::var_os("ASYM_FAST_PRESET").is_some() { 1 } else { 3 };
     let mut best: Option<(usize, usize, u8)> = None;
-    for &(_, w, pref_op) in ranked.iter().take(3) {
+    for &(_, w, pref_op) in ranked.iter().take(try_n) {
         if let Some((sz, op)) = eval_stride_windows(&wins, w, pref_op, &raw_sizes, lean) {
             if best.map_or(true, |(bsz, _, _)| sz < bsz) {
                 best = Some((sz, w, op));
@@ -443,7 +445,8 @@ fn pack_str1_params(
     let res: Vec<std::sync::Mutex<Option<(u8, Vec<u8>)>>> =
         (0..ranges.len()).map(|_| std::sync::Mutex::new(None)).collect();
     let nthreads = workers.max(1).min(ranges.len().max(1));
-    let keep_tr = d.len() >= (2 << 20) && d.len() <= (64 << 20);
+    let fast_preset = std::env::var_os("ASYM_FAST_PRESET").is_some();
+    let keep_tr = !fast_preset && d.len() >= (2 << 20) && d.len() <= (64 << 20);
 
     std::thread::scope(|sc| {
         let mut hs = Vec::with_capacity(nthreads);

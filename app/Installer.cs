@@ -261,8 +261,8 @@ namespace AsymSetup
                 int estKb = (int)Math.Max(1L, (totalBytes + 1023L) / 1024L);
                 using (var k = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\Asym"))
                 {
-                    k.SetValue("DisplayName", "Asym Archiver (v1.0-rc2)");
-                    k.SetValue("DisplayVersion", "1.0-rc2");
+                    k.SetValue("DisplayName", "Asym Archiver (v1.0.0)");
+                    k.SetValue("DisplayVersion", "1.0.0");
                     k.SetValue("Publisher", "Asym Project");
                     k.SetValue("DisplayIcon", appExe + ",0");
                     k.SetValue("InstallLocation", installDir);
@@ -385,7 +385,7 @@ namespace AsymSetup
 
             var titleSp = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             titleSp.Children.Add(new TextBlock { Text = T("Asym Arşivleyici Kurulumu", "Asym Archiver Setup"), FontSize = 19, FontWeight = FontWeights.SemiBold, Foreground = fg });
-            titleSp.Children.Add(new TextBlock { Text = T("v1.0-rc2  ·  Yönetici izni gerektirmez  ·  %100 kayıpsız", "v1.0-rc2  ·  No admin required  ·  100% lossless"), FontSize = 12, Foreground = sub, Margin = new Thickness(0, 2, 0, 0) });
+            titleSp.Children.Add(new TextBlock { Text = T("v1.0.0  ·  Yönetici izni gerektirmez  ·  %100 kayıpsız", "v1.0.0  ·  No admin required  ·  100% lossless"), FontSize = 12, Foreground = sub, Margin = new Thickness(0, 2, 0, 0) });
             hdr.Children.Add(titleSp);
             root.Children.Add(hdr);
 

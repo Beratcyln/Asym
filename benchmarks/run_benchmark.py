@@ -2,7 +2,7 @@
 """
 Asym Reproducible Open Benchmark (Windows / Linux / macOS)
 Run on any folder or let it generate a realistic deterministic mixed corpus,
-then compare Asym (Balanced & Max) against locally installed 7-Zip Ultra and RAR Max
+then compare Asym (Fast, Balanced & Max) against locally installed 7-Zip Ultra and RAR5 Max
 with 100% SHA-256 verification.
 
 Usage:
@@ -118,11 +118,11 @@ def main():
 
         ref_hashes = sha256_tree(corpus)
         raw_bytes = sum(os.path.getsize(os.path.join(dp, fn)) for dp, _, fns in os.walk(corpus) for fn in fns)
-        print(f"\nDataset: {corpus} ({raw_bytes / 1048576:.2f} MB, {len(ref_hashes)} files) | Threads: {threads}\n")
-        print(f"{'Engine':<18} | {'Archive MB':>10} | {'Pack (s)':>8} | {'Open (s)':>8} | {'SHA-256':>8}")
-        print("-" * 64)
+        print(f"\nDataset: {corpus} ({raw_bytes / 1048576:.2f} MiB, {len(ref_hashes)} files) | Threads: {threads}\n")
+        print(f"{'Engine':<18} | {'Archive MiB':>11} | {'Pack (s)':>8} | {'Open (s)':>8} | {'SHA-256':>8}")
+        print("-" * 65)
 
-        for preset in ("balanced", "max"):
+        for preset in ("fast", "balanced", "max"):
             arc = os.path.join(tmp, f"out_{preset}.ayz")
             ext = os.path.join(tmp, f"ext_{preset}")
             t0 = time.perf_counter()
@@ -133,7 +133,7 @@ def main():
             to = time.perf_counter() - t1
             inner = os.path.join(ext, os.path.basename(corpus))
             ok = sha256_tree(inner if os.path.isdir(inner) else ext) == ref_hashes
-            print(f"{'Asym ' + preset.capitalize():<18} | {os.path.getsize(arc)/1048576:>10.3f} | {tp:>8.2f} | {to:>8.2f} | {'PASS' if ok else 'FAIL':>8}")
+            print(f"{'Asym ' + preset.capitalize():<18} | {os.path.getsize(arc)/1048576:>11.3f} | {tp:>8.2f} | {to:>8.2f} | {'PASS' if ok else 'FAIL':>8}")
             shutil.rmtree(ext, ignore_errors=True)
 
         if sz:
@@ -146,7 +146,7 @@ def main():
             subprocess.run([sz, "x", arc, f"-o{ext}", "-y"], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             to = time.perf_counter() - t1
             ok = sha256_tree(ext) == ref_hashes
-            print(f"{'7-Zip Ultra':<18} | {os.path.getsize(arc)/1048576:>10.3f} | {tp:>8.2f} | {to:>8.2f} | {'PASS' if ok else 'FAIL':>8}")
+            print(f"{'7-Zip Ultra':<18} | {os.path.getsize(arc)/1048576:>11.3f} | {tp:>8.2f} | {to:>8.2f} | {'PASS' if ok else 'FAIL':>8}")
 
         if rar:
             arc = os.path.join(tmp, "out.rar")
@@ -159,7 +159,7 @@ def main():
             subprocess.run([rar, "x", "-y", f"-mt{threads}", arc, ext + os.sep], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             to = time.perf_counter() - t1
             ok = sha256_tree(ext) == ref_hashes
-            print(f"{'RAR Max':<18} | {os.path.getsize(arc)/1048576:>10.3f} | {tp:>8.2f} | {to:>8.2f} | {'PASS' if ok else 'FAIL':>8}")
+            print(f"{'RAR5 Max':<18} | {os.path.getsize(arc)/1048576:>11.3f} | {tp:>8.2f} | {to:>8.2f} | {'PASS' if ok else 'FAIL':>8}")
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 

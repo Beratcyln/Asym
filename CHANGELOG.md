@@ -1,5 +1,17 @@
 # Changelog
 
+## v1.0.0 (2026-12-30) — First Stable Release Candidate Ready for Public Launch
+- **Blazing Fast Mode (`--preset fast`, `main.rs`, `strideroute.rs`, `zlbroute.rs`, `peb2.rs`):** Rebuilt `--preset fast` into a genuine speed tier (`4 MiB` independent parallel blocks, zero cross-block lock, greedy `hc=2` PE/match9, fast top-1 stride detection, skipping heavy container re-tokenization while retaining `DUP0` dedup and solid tiny-file grouping) with **zero impact on `Balanced` or `Max`**:
+  - **Open Mixed (`25.01 MiB`, 4C / 8C):** `5.531 MiB | 0.37s pack | 0.12s open` (4C) / **`0.32s pack | 0.11s open`** (8C) — **10× faster** than before, beating RAR5 Max (`6.674 MiB | 0.80s | 0.17s`) and 7-Zip Ultra (`8.802 MiB | 2.98s | 0.31s`) on size, pack speed, AND open speed simultaneously.
+  - **Official 50 MiB Silesia (8C):** `10.626 MiB | 1.79s pack | 0.25s open` (`-0.75 MiB` smaller than RAR5 Max, ties RAR5 Max open speed, `4.7×` faster pack than 7-Zip Ultra).
+- **Cross-Platform CI & Portability Hardening (`.github/workflows/ci-build.yml`, `ziproute.rs`, `zlbroute.rs`):**
+  - Fixed `ziproute::zpd4_tests` and `zlbroute::zlb2_tests` to resolve the native codec dynamically via `crate::dll_default` across Windows, Linux, and macOS instead of a hardcoded path.
+  - Added `solid64::tests`, `ziproute::zpd4_tests`, `zlbroute::zlb2_tests`, and `--preset fast/balanced/max` smoke tests to Windows CI plus cross-platform Rust unit tests to Linux x64/ARM64 CI.
+- **Unified `v1.0.0` Polish & Honest Documentation (`main.rs`, `app/`, `linux-app/`, `README*.md`, `ROADMAP.md`, `SECURITY.md`, `CONTRIBUTING.md`, `benchmarks/run_benchmark.py`):**
+  - Unified `v1.0.0` version strings across CLI (`--help` updated to `.ayz`, `repair`, `meta`), Windows desktop app, Setup installer (`Asym-Setup-v1.0.0-Win64.exe`), and Linux/macOS GUI; fixed English status bar item count text in `MainWindow.cs`.
+  - Added user-friendly `"Unsupported or newer Asym archive format — please update Asym Archiver"` errors for forward-compatibility.
+  - Updated `benchmarks/run_benchmark.py` to test all 3 presets (`fast`, `balanced`, `max`) in consistent `MiB` units and refreshed `README.md` / `README.tr.md` with transparent side-by-side benchmarks showing both wins and honest trade-offs.
+
 ## v1.0-rc7 (2026-12-29) — `ZLB2` Exact Stream Deduplication, Full `16 MiB` Balanced Blocks, Raw-vs-Stride `STR1` & 48 MiB Max Text Pools
 - **Embedded Zlib Stream Deduplication (`ZLB2`, `zlbroute.rs`, `main.rs`):** Added exact byte-for-byte duplicate Zlib stream deduplication (`MAGIC2 = b"ZLB2"`, 100% backward compatible with `ZLB1`, unit-tested for roundtrip & 1-bit tamper rejection) plus adaptive `pack_bwt` on Deflate token channels (`si <= 7`). Eliminated redundant tokenizing/untokenizing of repeated game chunks (`Beach_OOB.upk`: `121` duplicate streams = `6.37 MiB`), dropping `D1_GameAssets` by **`-2.16 MiB`** on BOTH Balanced (`102.47 MiB` < 7-Zip `102.56 MiB`) and Max (`102.56 MiB`, `2.2×` faster pack & `3.5×` faster open than 7-Zip)!
 - **Universal `16 MiB` Blocks for `>8 MiB` Single Files & Far-Match Large Text (`main.rs`, `solid64.rs`):**

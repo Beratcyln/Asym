@@ -18,7 +18,7 @@ jobs:
         run: |
           New-Item -ItemType Directory -Path bin -Force | Out-Null
           g++ -O3 -std=c++17 -march=x86-64-v3 -shared -s src/native29/native29.cpp -o bin/native29.dll -static-libgcc -static-libstdc++
-      - name: Run Rust crypto, ELF & Reed-Solomon recovery unit tests
+      - name: Run Rust crypto, container, recovery & format unit tests
         shell: pwsh
         run: |
           rustc --edition 2021 --test -C codegen-units=8 src/asym-t10-opt/main.rs -o asym_tests.exe
@@ -29,6 +29,9 @@ jobs:
           ./asym_tests.exe faststore::tests
           ./asym_tests.exe manifest::compact_tests
           ./asym_tests.exe tarroute::tests
+          ./asym_tests.exe solid64::tests
+          ./asym_tests.exe ziproute::zpd4_tests
+          ./asym_tests.exe zlbroute::zlb2_tests
       - name: Build asym-cli.exe (Win64 x86-64-v3)
         shell: pwsh
         run: |
@@ -40,12 +43,17 @@ jobs:
           powershell -ExecutionPolicy Bypass -File app/build-sfx.ps1
           New-Item -ItemType Directory -Path dist/Asym-Win64 -Force | Out-Null
           Copy-Item app/Asym.exe, app/AsymSfxStub.exe, bin/asym-cli.exe, bin/native29.dll, LICENSE, COMMERCIAL-LICENSE.md, README.md dist/Asym-Win64/
-      - name: Smoke Test Pack/Test/Unpack
+      - name: Smoke Test Pack/Test/Unpack (Fast, Balanced & Max)
         shell: pwsh
         run: |
+          ./bin/asym-cli.exe --version
+          ./bin/asym-cli.exe pack smoke_fast.ayz README.md LICENSE --preset fast
+          ./bin/asym-cli.exe test smoke_fast.ayz
           ./bin/asym-cli.exe pack smoke.ayz README.md LICENSE --preset balanced
           ./bin/asym-cli.exe test smoke.ayz
           ./bin/asym-cli.exe unpack smoke.ayz smoke_out
+          ./bin/asym-cli.exe pack smoke_max.ayz README.md LICENSE --preset max
+          ./bin/asym-cli.exe test smoke_max.ayz
       - uses: actions/upload-artifact@v4
         with:
           name: Asym-Windows-x64
@@ -98,9 +106,17 @@ jobs:
           mkdir -p bin
           g++ -O3 -std=c++17 ${{ matrix.cxx_flags }} -fPIC -shared -s src/native29/native29.cpp -o bin/libnative29-linux-${{ matrix.arch }}.so
           rustc --edition 2021 -C opt-level=3 -C codegen-units=8 -C strip=symbols ${{ matrix.rust_flags }} -o bin/asym-cli-linux-${{ matrix.arch }} src/asym-t10-opt/main.rs
-      - name: Smoke Test (Pack + AES-256 Encrypt + Test + Unpack + Linux GUI syntax)
+      - name: Smoke Test & Cross-Platform Unit Tests (Linux ${{ matrix.arch }})
         run: |
           python3 -m py_compile linux-app/asym_gui.py
+          rustc --edition 2021 --test -C codegen-units=8 src/asym-t10-opt/main.rs -o asym_tests_linux
+          ./asym_tests_linux recovery::tests
+          ./asym_tests_linux ddsroute::tests
+          ./asym_tests_linux faststore::tests
+          ./asym_tests_linux manifest::compact_tests
+          ./asym_tests_linux tarroute::tests
+          ./asym_tests_linux elf_route::tests
+          ./bin/asym-cli-linux-${{ matrix.arch }} --version
           ./bin/asym-cli-linux-${{ matrix.arch }} pack smoke.ayz README.md LICENSE --preset balanced
           ./bin/asym-cli-linux-${{ matrix.arch }} test smoke.ayz
           ./bin/asym-cli-linux-${{ matrix.arch }} pack enc.ayz README.md --preset fast --password "ci-test-pw"

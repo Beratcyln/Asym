@@ -1283,7 +1283,8 @@ mod zpd4_tests {
   let (pfx, members, _) = plan_zip4(&raw).expect("plan_zip4 must accept JMOD + data descriptor");
   assert_eq!(pfx, 4);
   assert_eq!(members.len(), 2);
-  let lean = crate::codec::Codec::load(std::path::Path::new("bin/asym7_fast.dll")).expect("lean codec");
+  let dll = crate::dll_default("asym7_fast.dll").expect("native codec");
+  let lean = crate::codec::Codec::load(&dll).expect("lean codec");
   let packed = pack_zip4(&raw, 4, &lean, &lean, false, None).expect("pack_zip4 must compress");
   assert!(packed.starts_with(MAGIC4));
   assert!(packed.len() < raw.len());

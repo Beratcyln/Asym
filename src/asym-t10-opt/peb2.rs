@@ -1748,10 +1748,11 @@ pub fn pack_bytes_to_apeb2(
         };
         let min_g = (len + MAX_GROUP_BYTES - 1) / MAX_GROUP_BYTES;
         let g = requested_g.max(min_g).min(len.div_ceil(256 * 1024).max(1));
+        let fast_preset = std::env::var_os("ASYM_FAST_PRESET").is_some();
         let hc = match lane_id {
-            0 => if fast_bwt_env { hc_main.min(6) } else if use_dp { hc_main.min(12) } else { hc_main },
-            1 => if fast_bwt_env { hc_main.min(6) } else if len >= (24 << 20) { hc_main.min(10) } else { hc_main.min(12) },
-            _ => if fast_bwt_env { hc_side.min(4) } else { hc_side.min(12) },
+            0 => if fast_preset { hc_main.min(2) } else if fast_bwt_env { hc_main.min(6) } else if use_dp { hc_main.min(12) } else { hc_main },
+            1 => if fast_preset { hc_main.min(2) } else if fast_bwt_env { hc_main.min(6) } else if len >= (24 << 20) { hc_main.min(10) } else { hc_main.min(12) },
+            _ => if fast_preset { hc_side.min(2) } else if fast_bwt_env { hc_side.min(4) } else { hc_side.min(12) },
         };
         let lane_dp = use_dp && !(fast_bwt_env && len >= (12 << 20));
         let mut off = 0usize;
@@ -2178,10 +2179,11 @@ pub fn pack_file(
         };
         let min_g = (len + MAX_GROUP_BYTES - 1) / MAX_GROUP_BYTES;
         let g = requested_g.max(min_g).min(len.div_ceil(256 * 1024).max(1));
+        let fast_preset = std::env::var_os("ASYM_FAST_PRESET").is_some();
         let hc = match lane_id {
-            0 => if use_dp { hc_main.min(12) } else { hc_main },
-            1 => if len >= (24 << 20) { if std::env::var_os("ASYM_PEB2_FAST_BWT").is_some() { hc_main.min(8) } else { hc_main.min(10) } } else { hc_main.min(12) },
-            _ => hc_side.min(12),
+            0 => if fast_preset { hc_main.min(2) } else if use_dp { hc_main.min(12) } else { hc_main },
+            1 => if fast_preset { hc_main.min(2) } else if len >= (24 << 20) { if std::env::var_os("ASYM_PEB2_FAST_BWT").is_some() { hc_main.min(8) } else { hc_main.min(10) } } else { hc_main.min(12) },
+            _ => if fast_preset { hc_side.min(2) } else { hc_side.min(12) },
         };
         let lane_dp = use_dp && !(std::env::var_os("ASYM_PEB2_FAST_BWT").is_some() && len >= (12 << 20));
         let mut off = 0usize;

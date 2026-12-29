@@ -1,17 +1,19 @@
 # Asym Archiver — Roadmap
 
-## Completed (`v0.9.1` – `v0.9.5-beta`)
-- Independent Rust + C++17 SIMD (`AVX2`/`SSE2` + `ARM64 NEON`) lossless compression engine (`.ayz`) with zero third-party compression libraries.
-- Format-aware lossless filters: PE x64/x86-32 & ELF64 x64/ARM64 (`APEB2`), automatic structured binary/float/audio/HDR/DICOM/Parquet (`STR1`), PDF (`PDF2`), 3D glTF/GLB (`GLB2`), WebAssembly (`WSM1`), SQLite (`SDB1`), CJK font collections (`TTC2`), icons (`ICO2`), ZIP/OOXML/APK (`ZPD3`), GZIP (`GZR1`), Chromium `.pak` (`CPK1`), and content deduplication (`DUP0`).
-- Streaming **AES-256-GCM + PBKDF2-HMAC-SHA256** (`ASYE1`) encryption (encrypts filenames and payload; cross-verified between Windows CNG and portable pure-Rust).
-- Pure-Rust GF(256) **Reed-Solomon Recovery Record** (`ASYR1`, 3%/5%/10%) & archive repair (`asym repair`).
-- Compressed & hash-deduplicated manifests (`AMF2`), archive comments & permanent read-only lock (`ASYM1`).
-- Native Windows 11 desktop archiver (`Asym.exe`), Self-Extracting `.exe` SFX (`AsymSfxStub.exe`), zero-UAC Setup wizard, and Linux desktop app (`linux-app/asym_gui.py`).
-- 5-platform automated CI builds: Windows x64, Windows ARM64 (NEON), macOS Apple Silicon (ARM64), Linux x64, Linux ARM64 (NEON).
+## Completed (`v1.0.0`)
+- **Independent Core Engine (`.ayz`):** Zero external compression libraries; original Rust + C++17 SIMD (`AVX2`/`SSE2` & `ARM64 NEON`) engine with 3 distinct presets (`Fast`, `Balanced`, `Max`), `116/116` unit tests passing, and `0` compiler warnings.
+- **Format-Aware Lossless Filters:**
+  - Executables & Libraries: PE x64/x86-32 & ELF64 x64/ARM64 (`APEB2`) + shared cross-executable dictionary.
+  - Containers & Packages: Parallel ZIP/JAR/APK/JMOD/APPX/MSIX/OOXML/THMX (`ZPD4` with ZIP64 & embedded media dedup), POSIX/GNU `.tar` (`TAR1`), embedded Zlib streams in `.upk`/`.pak`/`.unity3d` (`ZLB2` with duplicate stream dedup), GZIP (`GZR1`), Chromium `.pak` (`CPK1`), and global file deduplication (`DUP0`).
+  - Structured & Specialist Data: Automatic stride/float/audio/HDR/DICOM/Parquet (`STR1` with chained LZ), GPU Block Textures (`DDS1`), 3D glTF/GLB (`GLB2`), PDF (`PDF2`), WebAssembly (`WSM1`), SQLite (`SDB1`), TrueType/CJK Font Collections (`TTC2`), and icons (`ICO2`).
+  - Solid Max Engine (`SLD1`): 64 MiB multi-file solid chained pools for fonts, text, tiny files, and general binaries in `--preset max`.
+- **Compact Manifests with Per-File Timestamps (`AMF4`):** Instant `<0.5 ms` listing, exact Modified timestamp preservation, and 100% backward compatibility with `.ayz` / `.asyc` (`AMF1`–`AMF4`).
+- **Security & Recovery:** Streaming **AES-256-GCM + PBKDF2-HMAC-SHA256** (`ASYE1`, encrypts filenames and payload), pure-Rust GF(256) **Reed-Solomon Recovery Record** (`ASYR1`, 3%–20%) & repair (`asym repair`), archive comments & permanent read-only lock (`ASYM1`), and OS memory-limit enforcement (`--mem-limit`).
+- **Cross-Platform Desktop & CI:** Lightweight native Windows 11 app (`Asym.exe`, AnyCPU for x64 & ARM64), Self-Extracting `.exe` SFX (`AsymSfxStub.exe`), zero-UAC Setup wizard, full-parity Linux/macOS GUI (`linux-app/asym_gui.py`), and 5-platform GitHub Actions CI.
 
-## Upcoming (`v1.0`)
-- **Ultra-Compact Tiny-File Manifests (`AMF3`):** Group-level SHA-256 + per-file CRC32 to beat both 7-Zip Ultra and RAR Max on 10,000+ small-file trees while keeping full cryptographic integrity.
-- **2D Lossless Image & PNG Filters:** Full 2D Paeth/MED pixel prediction for PNG, PSD, camera RAW (`.dng`), and 16-bit medical scans (`.dcm`).
-- **Decompression Speed Optimization:** Vectorized multi-lane inverse BWT and single-pass executable reconstruction to match or exceed RAR Max unpack speed on 1–4 cores.
-- **Core Slimming & v1.0 Format Freeze:** Prune legacy experimental R&D paths for a smaller, faster single-file engine (~2.5 MB).
-- **Signed Distribution & Native Windows 11 Context Menu:** Open-source code signing (SignPath Foundation), modern Windows 11 top-level Explorer context menu, and `winget` / `Homebrew` packages.
+## Post-v1.0 Roadmap (`v1.1+`)
+- **Signed Releases & Package Managers:** Free open-source code signing via SignPath Foundation, plus official `winget`, `Homebrew`, and `AUR` distribution packages.
+- **Native Windows 11 Top-Level Context Menu:** Signed MSIX sparse package exposing `Asym Archiver` directly in the modern Windows 11 Explorer menu (without clicking "Show more options").
+- **Pure Large Text & Tiny-File Polish:** Further narrow the remaining ~10% gap against 7-Zip Ultra on massive single-stream text/log corpora and speed up extraction of 6,000+ tiny files on NTFS.
+- **2D Lossless Image Filters:** Full 2D Paeth/MED pixel prediction for PNG, PSD, camera RAW (`.dng`), and 16-bit medical scans (`.dcm`).
+- **Embeddable Streaming SDK / C-ABI:** Clean C/Rust/Python streaming library API for developers and commercial licensees.

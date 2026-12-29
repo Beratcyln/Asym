@@ -339,7 +339,7 @@ namespace AsymApp
             Loaded += (s, e) => DwmHelper.ApplyTitleBarTheme(this, pal.IsDark);
 
             string arch = Environment.GetEnvironmentVariable("PROCESSOR_ARCHITECTURE") ?? (Environment.Is64BitOperatingSystem ? "AMD64" : "x86");
-            string sysInfo = string.Format("Asym Archiver v1.0-rc2 | OS: {0} ({1}) | Lang: {2}",
+            string sysInfo = string.Format("Asym Archiver v1.0.0 | OS: {0} ({1}) | Lang: {2}",
                 Environment.OSVersion.VersionString, arch, AppSettings.Lang.ToUpperInvariant());
 
             var sp = new StackPanel { Margin = new Thickness(20, 16, 20, 18) };
