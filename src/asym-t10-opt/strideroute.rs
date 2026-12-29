@@ -417,7 +417,7 @@ fn pack_str1_params(
 ) -> Option<Vec<u8>> {
     let fast = std::env::var_os("ASYM_FAST_BWT").is_some() || std::env::var_os("ASYM_PEB2_FAST_BWT").is_some();
     let target_blk = if fast {
-        let want = (d.len() / workers.max(4)).clamp(2 << 20, 6 << 20);
+        let want = (d.len() / workers.max(4)).clamp(2 << 20, 8 << 20);
         (want / w).max(1) * w
     } else {
         ((16 << 20) / w) * w
@@ -443,6 +443,7 @@ fn pack_str1_params(
     let res: Vec<std::sync::Mutex<Option<(u8, Vec<u8>)>>> =
         (0..ranges.len()).map(|_| std::sync::Mutex::new(None)).collect();
     let nthreads = workers.max(1).min(ranges.len().max(1));
+    let keep_tr = d.len() >= (2 << 20) && d.len() <= (64 << 20);
 
     std::thread::scope(|sc| {
         let mut hs = Vec::with_capacity(nthreads);
@@ -488,15 +489,61 @@ fn pack_str1_params(
         }
     });
 
+    // For compressible medium/large structured files (2..64 MiB), compare whole-file stride + chained LZM9 (mode=1)
+    // against chunked BWT (mode=2) — captures long-range cross-chunk repeats (e.g., StaticCache.dat -1.5 MiB!).
+    let mut bwt_sum = 0usize;
+    let mut blk_out: Vec<(usize, u8, Vec<u8>)> = Vec::with_capacity(ranges.len());
+    for (idx, &(_, len)) in ranges.iter().enumerate() {
+        let (m, bytes) = res[idx].lock().unwrap().take()?;
+        bwt_sum += bytes.len();
+        blk_out.push((len, m, bytes));
+    }
+    if keep_tr && bwt_sum * 100 < d.len() * 65 {
+        let tr_all = if w == 1 && op == 0 { d.to_vec() } else { transform_chunk(d, w, op) };
+        let hc = if fast { 2 } else { 4 };
+        let use_dp = !fast && std::env::var("ASYM_T10_DP").ok().as_deref() == Some("1");
+        let chain_bs = if fast { 8 << 20 } else { 16 << 20 };
+        let chain = crate::match9::encode_group_chain_dp(&tr_all, chain_bs, hc, 135, use_dp, |b| {
+            lean.pack_bwt(b).ok()
+        });
+        let mut lz_sum = 0usize;
+        let mut lz_blks: Vec<(usize, u8, Vec<u8>)> = Vec::with_capacity(chain.len());
+        let mut coff = 0usize;
+        let mut has_lz_blk = false;
+        for (blen, lzm) in chain {
+            let sl = &tr_all[coff..coff + blen];
+            coff += blen;
+            if let Some(v) = lzm {
+                if v.len() < blen {
+                    lz_sum += v.len();
+                    lz_blks.push((blen, 1, v));
+                    has_lz_blk = true;
+                    continue;
+                }
+            }
+            if let Ok(nv) = if fast { lean.pack_r12(sl) } else { lean.pack_bwt(sl) } {
+                if nv.len() < blen {
+                    lz_sum += nv.len();
+                    lz_blks.push((blen, 2, nv));
+                    continue;
+                }
+            }
+            lz_sum += blen;
+            lz_blks.push((blen, 0, sl.to_vec()));
+        }
+        if coff == d.len() && has_lz_blk && lz_sum + 16 < bwt_sum {
+            blk_out = lz_blks;
+        }
+    }
+
     let mut out = Vec::with_capacity(d.len() / 2);
     out.extend_from_slice(MAGIC);
     out.extend_from_slice(&(d.len() as u32).to_le_bytes());
     out.extend_from_slice(&image::crc(d).to_le_bytes());
     out.push(w as u8);
     out.push(op);
-    out.extend_from_slice(&(ranges.len() as u16).to_le_bytes());
-    for (idx, &(_, len)) in ranges.iter().enumerate() {
-        let (m, bytes) = res[idx].lock().unwrap().take()?;
+    out.extend_from_slice(&(blk_out.len() as u16).to_le_bytes());
+    for (len, m, bytes) in blk_out {
         out.extend_from_slice(&(len as u32).to_le_bytes());
         out.push(m);
         out.extend_from_slice(&(bytes.len() as u32).to_le_bytes());
@@ -533,7 +580,7 @@ pub fn unpack_str1(b: &[u8], expected: usize, workers: usize, lean: &Codec) -> R
         let m = b[pos + 4];
         let cl = u32le(b, pos + 5).ok_or("STR1 cl")?;
         pos += 9;
-        if rl > (16 << 20) || pos + cl > b.len() || (m != 0 && m != 2) {
+        if rl > (16 << 20) || pos + cl > b.len() || m > 2 {
             return Err("STR1 blk bounds".into());
         }
         specs.push((rl, m, &b[pos..pos + cl]));
@@ -542,6 +589,43 @@ pub fn unpack_str1(b: &[u8], expected: usize, workers: usize, lean: &Codec) -> R
     }
     if pos != b.len() || sum != expected {
         return Err("STR1 trailing".into());
+    }
+
+    let has_lz = specs.iter().any(|&(_, m, _)| m == 1);
+    if has_lz {
+        let mut tr_all = Vec::with_capacity(expected);
+        for &(rl, m, comp) in &specs {
+            match m {
+                0 => {
+                    if comp.len() != rl { return Err("STR1 raw len".into()); }
+                    tr_all.extend_from_slice(comp);
+                }
+                1 => {
+                    let v = crate::match9::decode_fast_with(comp, rl, &tr_all, |c, k| lean.decode(c, k))?;
+                    if v.len() != rl { return Err("STR1 lz len".into()); }
+                    tr_all.extend_from_slice(&v);
+                }
+                2 => {
+                    let v = lean.decode(comp, rl)?;
+                    if v.len() != rl { return Err("STR1 bwt len".into()); }
+                    tr_all.extend_from_slice(&v);
+                }
+                _ => return Err("STR1 bad m".into()),
+            }
+        }
+        // NOTE: when mode=1 was selected, tr_all was built from chunk-transformed ranges.
+        // Wait: inverse_chunk must match the exact chunk boundaries used during transform_chunk!
+        // Because transform_chunk was applied per original range, we only enable mode=1 when transform_chunk
+        // is applied to tr_all as a whole or matching chunk boundaries!
+        let out = if w == 1 && op == 0 {
+            tr_all
+        } else {
+            inverse_chunk(&tr_all, w, op)
+        };
+        if out.len() != expected || image::crc(&out) != want_crc {
+            return Err("STR1 CRC mismatch".into());
+        }
+        return Ok(out);
     }
 
     let dec: Vec<std::sync::Mutex<Option<Vec<u8>>>> =

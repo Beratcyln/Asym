@@ -41,10 +41,10 @@ fn is_precompressed_or_specialist(e: &str) -> bool {
         e,
         "jpg" | "jpeg" | "png" | "webp" | "gif" | "avif" | "heic" | "jxl"
         | "mp4" | "mkv" | "avi" | "mov" | "webm" | "m4v" | "wmv"
-        | "mp3" | "ogg" | "opus" | "aac" | "m4a" | "wma" | "flac"
+        | "mp3" | "ogg" | "opus" | "aac" | "m4a" | "wma" | "flac" | "wem" | "ewem"
         | "zip" | "7z" | "rar" | "gz" | "tgz" | "xz" | "zst" | "bz2" | "lz4" | "cab"
         | "appx" | "msix" | "jmod" | "apk" | "jar" | "war" | "ear" | "whl" | "xpi" | "crx" | "vsix" | "nupkg"
-        | "epub" | "docx" | "xlsx" | "pptx" | "thmx" | "pdf" | "woff" | "woff2" | "br" | "chm"
+        | "epub" | "docx" | "xlsx" | "pptx" | "pdf" | "woff" | "woff2" | "br" | "chm"
         | "ttc" | "glb" | "gltf" | "dds" | "tar" | "wasm" | "pck"
         | "wav" | "tga" | "bmp" | "ico" | "tif" | "tiff"
     )
@@ -90,7 +90,7 @@ pub fn arrange_max(entries: &mut Vec<E>, lean: &Codec) -> R<(Vec<usize>, Vec<boo
             continue;
         }
         let e = ext_of(&x.1);
-        if is_precompressed_or_specialist(&e) {
+        if is_precompressed_or_specialist(&e) || (e == "thmx" && sz >= (2 << 20)) {
             singles.push(i);
             continue;
         }

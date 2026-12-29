@@ -9,7 +9,7 @@ fn text(x:&E)->bool{
  if std::env::var_os("ASYM_T10_WIDE_GROUP").is_some(){
   if matches!(e.as_str(),"json"|"xsd"|"csv"|"tsv"|"log"|"rlib"|"o"|"obj"|"pdb"|"db"|"sqlite"|"sqlite3"|"pyc"|"pyo"|"pyi"|"qml"|"sip"|"qm"|"mat"|"vue"|"svelte"|"proto"|"graphql"|"zig"|"nim"|"pxd"|"pyx"){return true}
   // Universal small/medium-file solid grouping (<=4 MiB non-precompressed files) so mixed/unknown trees compress in 16 MiB solid pools!
-  if x.2>0&&x.2<=4*1024*1024&&!matches!(e.as_str(),"jpg"|"jpeg"|"png"|"webp"|"gif"|"avif"|"heic"|"jxl"|"mp4"|"mkv"|"avi"|"mov"|"webm"|"m4v"|"wmv"|"mp3"|"ogg"|"opus"|"aac"|"m4a"|"wma"|"flac"|"zip"|"7z"|"rar"|"gz"|"tgz"|"xz"|"zst"|"bz2"|"lz4"|"cab"|"appx"|"msix"|"jmod"|"apk"|"jar"|"war"|"ear"|"whl"|"xpi"|"crx"|"vsix"|"nupkg"|"epub"|"docx"|"xlsx"|"pptx"|"thmx"|"pdf"|"woff"|"woff2"|"br"|"chm"|"exe"|"dll"|"sys"|"pyd"|"efi"|"mui"|"cpl"|"ocx"|"ax"|"drv"|"scr"|"ttf"|"otf"|"ttc"|"ico"|"bmp"|"tif"|"tiff"|"wav"|"glb"|"gltf"|"dds"|"tar"|"wasm"|"pck"){return true}
+  if x.2>0&&x.2<=4*1024*1024&&!matches!(e.as_str(),"jpg"|"jpeg"|"png"|"webp"|"gif"|"avif"|"heic"|"jxl"|"mp4"|"mkv"|"avi"|"mov"|"webm"|"m4v"|"wmv"|"mp3"|"ogg"|"opus"|"aac"|"m4a"|"wma"|"flac"|"wem"|"ewem"|"zip"|"7z"|"rar"|"gz"|"tgz"|"xz"|"zst"|"bz2"|"lz4"|"cab"|"appx"|"msix"|"jmod"|"apk"|"jar"|"war"|"ear"|"whl"|"xpi"|"crx"|"vsix"|"nupkg"|"epub"|"docx"|"xlsx"|"pptx"|"pdf"|"woff"|"woff2"|"br"|"chm"|"exe"|"dll"|"sys"|"pyd"|"efi"|"mui"|"cpl"|"ocx"|"ax"|"drv"|"scr"|"ttf"|"otf"|"ttc"|"ico"|"bmp"|"tif"|"tiff"|"wav"|"glb"|"gltf"|"dds"|"tar"|"wasm"|"pck"){return true}
  }
  false
 }

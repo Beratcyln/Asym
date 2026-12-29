@@ -31,8 +31,15 @@ pub fn is_precompressed_container(d: &[u8]) -> bool {
     {
         return true;
     }
-    // Lossy WebP (RIFF....WEBPVP8 ) — lossless VP8L stays compressible
+    // Lossy WebP (RIFF....WEBPVP8 ) and Wwise compressed game audio (.wem: Vorbis 0xFFFF / Opus 0x3041)
     if d.starts_with(b"RIFF") && d.get(8..16) == Some(b"WEBPVP8 ") {
+        return true;
+    }
+    if d.starts_with(b"RIFF")
+        && d.get(8..12) == Some(b"WAVE")
+        && d.get(12..16) == Some(b"fmt ")
+        && matches!(d.get(20..22), Some([0xff, 0xff] | [0x41, 0x30] | [0x40, 0x30]))
+    {
         return true;
     }
     // Already-compressed archive containers (7z, RAR, XZ, Zstd, LZ4, BZip2)

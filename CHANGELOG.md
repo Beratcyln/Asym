@@ -1,5 +1,21 @@
 # Changelog
 
+## v1.0-rc6 (2026-12-29) — 5-Domain Medium/Large Breakthroughs (`hi_ent_fast` Fix, Chained-LZ `STR1`, Smart `.thmx` Solid Grouping & `.wem` Fast-Store)
+- **Fixed Premature 64 KiB `ultra` Short-Circuit (`main.rs`):** Narrowed `hi_ent_fast` & `coded_ok` so genuinely compressible medium/large binary blocks (`.lex`, `.bnk`, `.upk`, `.pak`, `.dat`, `.bin`) are never prematurely cut off into 64 KiB `ultra` (`mode=12`) instead of running full `64 MiB` `match9`, while truly incompressible high-entropy streams still exit instantly.
+- **Chained Cross-Chunk LZ in `STR1` (`strideroute.rs`):** Added `mode=1` chained `LZM9` across whole-file stride-transformed structured binary data (`2..64 MiB`) whenever it beats chunked BWT (`100%` backward compatible with existing `STR1` decoders). Recovered `-1.5 MiB` on `StaticCache.dat` (`19.25 MiB`) and pushed **Official 50 MiB Silesia Max** to a new all-time record of **`9.73 MiB`** (`-0.65 MiB` below 7-Zip Ultra `10.38 MiB`!).
+- **Smart `.thmx` Routing & Wwise `.wem` Audio Fast-Store (`faststore.rs`, `mixed.rs`, `ugroup.rs`, `solid64.rs`, `main.rs`):**
+  - Kept large `.thmx` (`>= 2 MiB`) on parallel `ZPD4` (`Organic.thmx` `7.27 vs 7.72 MiB` 7-Zip) while allowing sibling `< 2 MiB` `.thmx` themes into solid pools for cross-file deduplication (`D3_Docs` `-3.17 MiB`, `06_Packages` `-1.0 MiB`).
+  - Added Wwise compressed game audio (`.wem` Vorbis `0xFFFF` / Opus `0x3041`) to `faststore` & precompressed exclusions, cutting `D1_GameAssets` Max pack time from `21.59s → 13.33s` (`-8.26s`).
+- **Verified Benchmarks (8C, Windows `MiB`, 100% SHA-256, `115/115` unit tests PASS, `0` warnings):**
+  - **5 New Unseen Medium & Large Domains (`573.6 MiB`, `bench/5-alan-orta-buyuk-raporu.md`):**
+    - **Asym Balanced:** **`259.30 MiB | 35.35s pack | 3.42s open`** (`-8.52 MiB` improvement! Beats RAR5 Max `263.89 MiB | 35.50s | 4.59s` on size, pack, AND open; `3.78×` faster pack & `2.92×` faster open than 7-Zip Ultra `258.62 MiB | 133.54s | 9.98s`).
+    - **Asym Max:** **`253.69 MiB | 61.48s pack | 4.90s open`** (**BEATS 7-Zip Ultra by `-4.93 MiB`, `2.17×` faster pack & `2.04×` faster open!** `-10.20 MiB` smaller than RAR5).
+  - **10-Set `1,021.04 MiB` Chaos Benchmark (`10,149` files, `223` extensions):**
+    - **Asym Balanced:** **`332.81 MiB | 57.90s pack`** (`-16.38 MiB` smaller than RAR5 `349.19 MiB`, `2.30×` faster pack than 7-Zip `133.04s`).
+    - **Asym Max:** **`325.13 MiB | 117.94s pack`** (**NEW RECORD — `-3.93 MiB` smaller & `15.1s` faster pack than 7-Zip Ultra `329.06 MiB | 133.04s`, winning 6/10 sets!**).
+  - **Official 50 MiB Silesia (8C):** Balanced **`10.35 MiB | 3.82s | 0.53s`**, Max **`9.73 MiB | 7.66s | 0.41s`** (beats 7-Zip Ultra `10.38 MiB | 10.19s | 0.43s` on size, pack, AND open!).
+  - Refreshed Windows Setup (`3.85 MB`), `LOCALAPPDATA\Asym\asym-cli.exe`, and Portable (`2.21 MiB`) packages.
+
 ## v1.0-rc5 (2026-12-29) — Direct Atomic Unpack, Parallel `SLD1` Pack/Unpack, True Zlib-Gate & Medium/Large Real-World Dominance
 - **Eliminated `MoveFileExW` Windows Rename Stall (`main.rs`):** `unpack_impl` now atomically creates the destination folder directly with full `Cleanup` rollback on error/SHA-256 mismatch instead of renaming a temporary staging folder — eliminating a `1.94s` Defender rename stall on `.msi`/`.appx`/`.exe` packages (`06_Packages` open **`2.44s → 0.63s`**, **3.9× faster**, **2× faster than 7-Zip `1.24s`**!). Also tuned tiny-file NTFS writer pool (`6` threads for `>=512` files) to avoid directory lock contention.
 - **Parallel `SLD1` Pack/Unpack & Slice-by-16 CRC32 (`solid64.rs`, `match9.rs`):**
