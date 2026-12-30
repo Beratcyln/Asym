@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
@@ -67,8 +68,10 @@ namespace AsymApp
         private Canvas _marqueeCanvas;
         private System.Windows.Shapes.Rectangle _marqueeRect;
         private bool _isMarquee;
-        private bool _marqueePending;
-        private ListViewItem _marqueePendingItem;
+        private bool _marqueeCtrl;
+        private bool _marqueeShift;
+        private HashSet<BrowserItem> _marqueeBaseSel;
+        private ListViewItem _deferPlainSelectItem;
         private Point _marqueeOrigin;
         private bool _dragCandidate;
         private Point _dragStartPt;
@@ -695,9 +698,9 @@ namespace AsymApp
             nameTpl.VisualTree = spF;
 
             if (isPrimary) _sortHeaders.Clear();
-            gv.Columns.Add(new GridViewColumn { Header = MakeSortHeader(L.T("col_name"), "Name", isPrimary), Width = AppSettings.DualPane ? 205 : 370, CellTemplate = nameTpl });
-            gv.Columns.Add(new GridViewColumn { Header = MakeSortHeader(L.T("col_size"), "Size", isPrimary), Width = AppSettings.DualPane ? 80 : 95, DisplayMemberBinding = new Binding("SizeText") });
-            gv.Columns.Add(new GridViewColumn { Header = MakeSortHeader(L.T("col_type"), "Type", isPrimary), Width = AppSettings.DualPane ? 105 : 135, DisplayMemberBinding = new Binding("TypeLabel") });
+            gv.Columns.Add(new GridViewColumn { Header = MakeSortHeader(L.T("col_name"), "Name", isPrimary), Width = AppSettings.DualPane ? 175 : 330, CellTemplate = nameTpl });
+            gv.Columns.Add(new GridViewColumn { Header = MakeSortHeader(L.T("col_size"), "Size", isPrimary), Width = AppSettings.DualPane ? 72 : 92, DisplayMemberBinding = new Binding("SizeText") });
+            gv.Columns.Add(new GridViewColumn { Header = MakeSortHeader(L.T("col_type"), "Type", isPrimary), Width = AppSettings.DualPane ? 95 : 128, DisplayMemberBinding = new Binding("TypeLabel") });
             if (!AppSettings.DualPane)
                 gv.Columns.Add(new GridViewColumn { Header = MakeSortHeader(L.T("col_date"), "Date", isPrimary), Width = 145, DisplayMemberBinding = new Binding("DateText") });
             if (isPrimary) UpdateSortHeaders();
@@ -779,6 +782,7 @@ namespace AsymApp
                         cm.Items.Add(MakeMi(sel[0].IsDir ? L.T("ctx_open_dir") : L.T("ctx_preview"), async () => await CmdOpenOrViewAsync(), true));
                     cm.Items.Add(MakeMi(L.T("ctx_ext_sel"), async () => await CmdExtractSelectedAsync(false), sel.Count > 1));
                     cm.Items.Add(MakeMi(L.T("ctx_ext_sel_here"), async () => await CmdExtractSelectedAsync(true)));
+                    cm.Items.Add(MakeMi(AppSettings.Lang == "en" ? "Copy  (Ctrl+C)" : "Kopyala  (Ctrl+C)", () => CmdCopyToClipboard(false)));
                     cm.Items.Add(MakeMenuSep());
                     cm.Items.Add(MakeMi(L.T("ctx_ext_all"), async () => await CmdExtractToAsync()));
                     if (canEdit)
@@ -786,6 +790,8 @@ namespace AsymApp
                         cm.Items.Add(MakeMenuSep());
                         cm.Items.Add(MakeMi(L.T("ctx_add_files"), async () => await CmdAddFilesToOpenArchiveAsync()));
                         cm.Items.Add(MakeMi(L.T("ctx_add_folder"), async () => await CmdAddFolderToOpenArchiveAsync()));
+                        if (ClipboardHasFiles())
+                            cm.Items.Add(MakeMi(AppSettings.Lang == "en" ? "Paste into Archive  (Ctrl+V)" : "Arşive Yapıştır  (Ctrl+V)", async () => await CmdPasteFromClipboardAsync()));
                         cm.Items.Add(MakeMi(L.T("ctx_del_arc"), async () => await CmdDeleteSelectedFromArchiveAsync()));
                     }
                     cm.Items.Add(MakeMenuSep());
@@ -800,6 +806,8 @@ namespace AsymApp
                         cm.Items.Add(MakeMenuSep());
                         cm.Items.Add(MakeMi(L.T("ctx_add_files"), async () => await CmdAddFilesToOpenArchiveAsync()));
                         cm.Items.Add(MakeMi(L.T("ctx_add_folder"), async () => await CmdAddFolderToOpenArchiveAsync()));
+                        if (ClipboardHasFiles())
+                            cm.Items.Add(MakeMi(AppSettings.Lang == "en" ? "Paste into Archive  (Ctrl+V)" : "Arşive Yapıştır  (Ctrl+V)", async () => await CmdPasteFromClipboardAsync()));
                     }
                     cm.Items.Add(MakeMenuSep());
                     cm.Items.Add(MakeMi(L.T("mi_test"), async () => await CmdTestAsync()));
@@ -813,6 +821,11 @@ namespace AsymApp
             // CASE 1: EMPTY SPACE IN NORMAL FOLDER
             if (sel.Count == 0)
             {
+                if (ClipboardHasFiles())
+                {
+                    cm.Items.Add(MakeMi(AppSettings.Lang == "en" ? "Paste  (Ctrl+V)" : "Yapıştır  (Ctrl+V)", async () => await CmdPasteFromClipboardAsync(), true));
+                    cm.Items.Add(MakeMenuSep());
+                }
                 cm.Items.Add(MakeMi(L.T("mi_new_folder"), () => CreateNewFolder()));
                 cm.Items.Add(MakeMi(L.T("ctx_refresh"), () => RefreshPrimaryView()));
                 cm.Items.Add(MakeMenuSep());
@@ -844,6 +857,9 @@ namespace AsymApp
                 if (fmt != "AYZ")
                     cm.Items.Add(MakeMi(L.T("mi_convert"), async () => await CmdConvertAsync()));
                 cm.Items.Add(MakeMenuSep());
+                cm.Items.Add(MakeMi(AppSettings.Lang == "en" ? "Cut  (Ctrl+X)" : "Kes  (Ctrl+X)", () => CmdCopyToClipboard(true)));
+                cm.Items.Add(MakeMi(AppSettings.Lang == "en" ? "Copy  (Ctrl+C)" : "Kopyala  (Ctrl+C)", () => CmdCopyToClipboard(false)));
+                cm.Items.Add(MakeMenuSep());
                 cm.Items.Add(MakeMi(L.T("mi_rename"), () => CmdRename()));
                 cm.Items.Add(MakeMi(L.T("mi_delete"), () => CmdDelete()));
                 cm.Items.Add(MakeMi(L.T("ctx_copy_path"), () => CopySelectedPaths(sel)));
@@ -863,6 +879,11 @@ namespace AsymApp
             cm.Items.Add(MakeMi(L.T("mi_add"), () => CmdAddArchive(), sel.Count > 1));
             cm.Items.Add(MakeMi(L.T("ctx_quick_pack") + " → \"" + quickName + ".ayz\"", async () => await QuickPackMultipleAsync(sel.Select(x => x.FullPath).ToList(), quickName)));
             cm.Items.Add(MakeMenuSep());
+            cm.Items.Add(MakeMi(AppSettings.Lang == "en" ? "Cut  (Ctrl+X)" : "Kes  (Ctrl+X)", () => CmdCopyToClipboard(true)));
+            cm.Items.Add(MakeMi(AppSettings.Lang == "en" ? "Copy  (Ctrl+C)" : "Kopyala  (Ctrl+C)", () => CmdCopyToClipboard(false)));
+            if (ClipboardHasFiles())
+                cm.Items.Add(MakeMi(AppSettings.Lang == "en" ? "Paste  (Ctrl+V)" : "Yapıştır  (Ctrl+V)", async () => await CmdPasteFromClipboardAsync()));
+            cm.Items.Add(MakeMenuSep());
             if (sel.Count == 1) cm.Items.Add(MakeMi(L.T("mi_rename"), () => CmdRename()));
             cm.Items.Add(MakeMi(L.T("mi_delete"), () => CmdDelete()));
             cm.Items.Add(MakeMi(L.T("ctx_copy_path"), () => CopySelectedPaths(sel)));
@@ -875,18 +896,6 @@ namespace AsymApp
         }
 
         // ==================== RUBBER-BAND MARQUEE MULTI-SELECT + DRAG-OUT ====================
-        private static bool IsInsideNameHitBox(DependencyObject d)
-        {
-            while (d != null)
-            {
-                var fe = d as FrameworkElement;
-                if (fe != null && Equals(fe.Tag, "NameHitBox")) return true;
-                if (d is ListViewItem) return false;
-                d = VisualTreeHelper.GetParent(d);
-            }
-            return false;
-        }
-
         private double GetListHeaderHeight()
         {
             try
@@ -925,11 +934,16 @@ namespace AsymApp
         private void BeginMarqueeAt(Point origin)
         {
             _dragCandidate = false;
-            _marqueePending = false;
-            _marqueePendingItem = null;
+            _deferPlainSelectItem = null;
             _isMarquee = true;
             _marqueeOrigin = ClampToListViewport(origin);
-            if ((Keyboard.Modifiers & ModifierKeys.Control) == 0) _list1.SelectedItems.Clear();
+            _marqueeCtrl = (Keyboard.Modifiers & ModifierKeys.Control) != 0;
+            _marqueeShift = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
+            _marqueeBaseSel = new HashSet<BrowserItem>(
+                _list1.SelectedItems.Cast<BrowserItem>().Where(x => x != null && !x.IsParent));
+            if (!_marqueeCtrl && !_marqueeShift)
+                _list1.SelectedItems.Clear();
+
             Canvas.SetLeft(_marqueeRect, _marqueeOrigin.X);
             Canvas.SetTop(_marqueeRect, _marqueeOrigin.Y);
             _marqueeRect.Width = 0;
@@ -945,58 +959,51 @@ namespace AsymApp
             if (FindAncestor<ScrollBar>(dep) != null || FindAncestor<GridViewColumnHeader>(dep) != null)
                 return;
 
+            // Because ListViewItem uses HorizontalAlignment=Left, each row stops cleanly right at the end
+            // of the "Modified" column. Clicking on a row selects/drags files; clicking to the right of
+            // "Modified" or below the last row hits empty space (lvi == null) and starts marquee selection!
             var lvi = FindAncestor<ListViewItem>(dep);
             if (lvi != null)
             {
+                _deferPlainSelectItem = null;
                 var bi = lvi.DataContext as BrowserItem;
-                bool onName = IsInsideNameHitBox(dep);
-
-                // Like Windows 11 Explorer: pressing in empty row space (outside icon/filename)
-                // lets you immediately drag a rubber-band marquee even when the folder is 100% full!
-                // A plain click without dragging still selects the row normally.
-                if (!onName && e.ClickCount == 1 && !(lvi.IsSelected && _list1.SelectedItems.Count > 1))
+                if (bi == null || bi.IsParent)
                 {
                     _dragCandidate = false;
-                    _marqueePending = true;
-                    _marqueePendingItem = lvi;
-                    _marqueeOrigin = ClampToListViewport(e.GetPosition(_list1Wrap));
-                    _list1.Focus();
-                    e.Handled = true;
                     return;
                 }
 
-                if (bi != null && !bi.IsParent)
+                // Native Windows Explorer Ctrl+Click / Shift+Click / Ctrl+Shift+Click:
+                // Never swallow modifier clicks so WPF Extended SelectionMode works identically to Windows!
+                if (Keyboard.Modifiers != ModifierKeys.None)
+                {
+                    _dragCandidate = false;
+                    return;
+                }
+
+                if (e.ClickCount == 1)
                 {
                     _dragCandidate = true;
                     _dragStartPt = e.GetPosition(_list1);
-                    // Preserve existing multi-selection when pressing on an already-selected row to drag it!
-                    if (lvi.IsSelected && _list1.SelectedItems.Count > 1 && Keyboard.Modifiers == ModifierKeys.None)
+                    // Pressing on an already-multi-selected item preserves the selection so the user can
+                    // drag all selected items out; if they release without dragging, MouseUp selects just this row.
+                    if (lvi.IsSelected && _list1.SelectedItems.Count > 1)
                     {
+                        _deferPlainSelectItem = lvi;
+                        _list1.Focus();
                         e.Handled = true;
                     }
                 }
                 return;
             }
 
-            // Clicked on EMPTY SPACE below rows → start Rubber-Band Marquee immediately!
+            // Clicked on EMPTY SPACE (right of Modified column OR below rows) → start Rubber-Band Marquee!
             BeginMarqueeAt(e.GetPosition(_list1Wrap));
             e.Handled = true;
         }
 
         private void OnList1PreviewMouseMove(object sender, MouseEventArgs e)
         {
-            if (_marqueePending)
-            {
-                if (e.LeftButton != MouseButtonState.Pressed) { _marqueePending = false; _marqueePendingItem = null; return; }
-                Point curP = ClampToListViewport(e.GetPosition(_list1Wrap));
-                if (Math.Abs(curP.X - _marqueeOrigin.X) > 4 || Math.Abs(curP.Y - _marqueeOrigin.Y) > 4)
-                {
-                    Point orig = _marqueeOrigin;
-                    BeginMarqueeAt(orig);
-                }
-                else return;
-            }
-
             if (_isMarquee)
             {
                 if (e.LeftButton != MouseButtonState.Pressed) { EndMarquee(); return; }
@@ -1022,7 +1029,8 @@ namespace AsymApp
                 _marqueeRect.Height = h;
 
                 var selBox = new Rect(x, y, Math.Max(1, w), Math.Max(1, h));
-                bool ctrl = (Keyboard.Modifiers & ModifierKeys.Control) != 0;
+                bool ctrl = _marqueeCtrl || (Keyboard.Modifiers & ModifierKeys.Control) != 0;
+                bool shift = _marqueeShift || (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
                 for (int i = 0; i < _list1.Items.Count; i++)
                 {
                     var lvi = _list1.ItemContainerGenerator.ContainerFromIndex(i) as ListViewItem;
@@ -1033,8 +1041,10 @@ namespace AsymApp
                     {
                         var bounds = lvi.TransformToAncestor(_list1Wrap).TransformBounds(new Rect(0, 0, lvi.ActualWidth, lvi.ActualHeight));
                         bool hit = selBox.IntersectsWith(bounds);
-                        if (hit) lvi.IsSelected = true;
-                        else if (!ctrl) lvi.IsSelected = false;
+                        bool wasSel = _marqueeBaseSel != null && _marqueeBaseSel.Contains(bi);
+                        if (ctrl) lvi.IsSelected = hit ? !wasSel : wasSel;      // Windows Explorer Ctrl+Drag: XOR toggle!
+                        else if (shift) lvi.IsSelected = hit || wasSel;         // Windows Explorer Shift+Drag: add!
+                        else lvi.IsSelected = hit;                              // Plain Drag: select box contents
                     }
                     catch { }
                 }
@@ -1044,10 +1054,11 @@ namespace AsymApp
             if (_dragCandidate && e.LeftButton == MouseButtonState.Pressed && !_busy)
             {
                 Point cur = e.GetPosition(_list1);
-                if (Math.Abs(cur.X - _dragStartPt.X) > SystemParameters.MinimumHorizontalDragDistance + 3 ||
-                    Math.Abs(cur.Y - _dragStartPt.Y) > SystemParameters.MinimumVerticalDragDistance + 3)
+                if (Math.Abs(cur.X - _dragStartPt.X) > SystemParameters.MinimumHorizontalDragDistance + 2 ||
+                    Math.Abs(cur.Y - _dragStartPt.Y) > SystemParameters.MinimumVerticalDragDistance + 2)
                 {
                     _dragCandidate = false;
+                    _deferPlainSelectItem = null;
                     StartDragOutSelected();
                 }
             }
@@ -1055,24 +1066,21 @@ namespace AsymApp
 
         private void OnList1PreviewLeftMouseUp(object sender, MouseButtonEventArgs e)
         {
-            if (_marqueePending)
-            {
-                var lvi = _marqueePendingItem;
-                _marqueePending = false;
-                _marqueePendingItem = null;
-                if (lvi != null)
-                {
-                    bool ctrl = (Keyboard.Modifiers & ModifierKeys.Control) != 0;
-                    if (ctrl) lvi.IsSelected = !lvi.IsSelected;
-                    else { _list1.SelectedItems.Clear(); lvi.IsSelected = true; }
-                    UpdateStatusCounts();
-                }
-                e.Handled = true;
-                return;
-            }
             if (_isMarquee)
             {
                 EndMarquee();
+                e.Handled = true;
+                return;
+            }
+            if (_deferPlainSelectItem != null)
+            {
+                var lvi = _deferPlainSelectItem;
+                _deferPlainSelectItem = null;
+                _dragCandidate = false;
+                _list1.SelectedItems.Clear();
+                lvi.IsSelected = true;
+                lvi.Focus();
+                UpdateStatusCounts();
                 e.Handled = true;
                 return;
             }
@@ -1082,8 +1090,9 @@ namespace AsymApp
         private void EndMarquee()
         {
             _isMarquee = false;
-            _marqueePending = false;
-            _marqueePendingItem = null;
+            _marqueeBaseSel = null;
+            _marqueeCtrl = false;
+            _marqueeShift = false;
             _marqueeRect.Visibility = Visibility.Collapsed;
             if (_list1.IsMouseCaptured) _list1.ReleaseMouseCapture();
             UpdateStatusCounts();
@@ -2480,7 +2489,7 @@ namespace AsymApp
             else if (dlg.Choice == "convert") await CmdConvertAsync();
         }
 
-        private async void CmdDelete()
+        private async void CmdDelete(bool permanent = false)
         {
             if (_openArchive != null)
             {
@@ -2490,12 +2499,184 @@ namespace AsymApp
             }
             var sel = SelectedRealItems();
             if (sel.Count == 0) return;
-            var r = MessageBox.Show(this, string.Format("{0} öğe Geri Dönüşüm Kutusuna taşınsın mı?", sel.Count), "Asym", MessageBoxButton.YesNo, MessageBoxImage.Question);
-            if (r == MessageBoxResult.Yes)
+            bool isEn = AppSettings.Lang == "en";
+            if (permanent)
+            {
+                string msg = isEn
+                    ? string.Format("Permanently delete {0} item(s)? This cannot be undone.", sel.Count)
+                    : string.Format("{0} öğe KALICI olarak silinsin mi? Bu işlem geri alınamaz.", sel.Count);
+                var r = MessageBox.Show(this, msg, "Asym", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+                if (r == MessageBoxResult.Yes)
+                {
+                    foreach (var it in sel)
+                    {
+                        try
+                        {
+                            if (it.IsDir && Directory.Exists(it.FullPath)) Directory.Delete(it.FullPath, true);
+                            else if (File.Exists(it.FullPath)) File.Delete(it.FullPath);
+                        }
+                        catch (Exception ex) { MessageBox.Show(this, ex.Message, "Asym", MessageBoxButton.OK, MessageBoxImage.Error); }
+                    }
+                    RefreshPrimaryView();
+                }
+                return;
+            }
+            string recycleMsg = isEn
+                ? string.Format("Move {0} item(s) to the Recycle Bin?", sel.Count)
+                : string.Format("{0} öğe Geri Dönüşüm Kutusuna taşınsın mı?", sel.Count);
+            var rc = MessageBox.Show(this, recycleMsg, "Asym", MessageBoxButton.YesNo, MessageBoxImage.Question);
+            if (rc == MessageBoxResult.Yes)
             {
                 ArchiveBackend.SendToRecycleBin(sel.Select(x => x.FullPath));
                 RefreshPrimaryView();
             }
+        }
+
+        private static bool ClipboardHasFiles()
+        {
+            try { return Clipboard.ContainsFileDropList(); } catch { return false; }
+        }
+
+        private void CmdSelectAllReal()
+        {
+            if (_list1 == null) return;
+            _list1.SelectedItems.Clear();
+            foreach (var obj in _list1.Items)
+            {
+                var bi = obj as BrowserItem;
+                if (bi != null && !bi.IsParent)
+                    _list1.SelectedItems.Add(bi);
+            }
+            UpdateStatusCounts();
+        }
+
+        private void CmdCopyToClipboard(bool cut)
+        {
+            var sel = SelectedRealItems();
+            if (sel.Count == 0) return;
+            if (_openArchive != null && cut) return; // Can't cut from inside an archive
+
+            string[] paths = null;
+            if (_openArchive != null)
+            {
+                string stageDir = Path.Combine(Path.GetTempPath(), "asym-clip", Guid.NewGuid().ToString("N").Substring(0, 8));
+                var oldCur = Cursor;
+                try
+                {
+                    Cursor = Cursors.Wait;
+                    _statusLeft.Text = AppSettings.Lang == "en" ? "Preparing files for clipboard..." : "Panoya kopyalanıyor...";
+                    var memberPaths = sel.Select(x => x.FullPath).ToList();
+                    var extracted = Task.Run(() => ArchiveBackend.ExtractSelectedEntriesAsync(
+                        _openArchive.ArchivePath, memberPaths, _archiveSubDir, stageDir, _openArchivePassword, null, CancellationToken.None)).Result;
+                    if (extracted != null && extracted.Count > 0) paths = extracted.ToArray();
+                }
+                catch (Exception ex) { SetProgress("Hata: " + ex.Message, null); return; }
+                finally { Cursor = oldCur; }
+            }
+            else
+            {
+                paths = sel.Select(x => x.FullPath).Where(p => File.Exists(p) || Directory.Exists(p)).ToArray();
+            }
+
+            if (paths == null || paths.Length == 0) return;
+            try
+            {
+                var sc = new StringCollection();
+                sc.AddRange(paths);
+                var data = new DataObject();
+                data.SetFileDropList(sc);
+                byte[] dropEffect = new byte[] { (byte)(cut ? 2 : 5), 0, 0, 0 }; // DROPEFFECT_MOVE=2, COPY|LINK=5
+                data.SetData("Preferred DropEffect", new MemoryStream(dropEffect));
+                Clipboard.SetDataObject(data, true);
+                bool isEn = AppSettings.Lang == "en";
+                _statusLeft.Text = cut
+                    ? (isEn ? string.Format("Cut {0} item(s) to clipboard", paths.Length) : string.Format("{0} öğe kesildi", paths.Length))
+                    : (isEn ? string.Format("Copied {0} item(s) to clipboard", paths.Length) : string.Format("{0} öğe panoya kopyalandı", paths.Length));
+            }
+            catch { }
+        }
+
+        private async Task CmdPasteFromClipboardAsync()
+        {
+            if (_busy) return;
+            StringCollection sc = null;
+            bool isMove = false;
+            try
+            {
+                if (!Clipboard.ContainsFileDropList()) return;
+                sc = Clipboard.GetFileDropList();
+                var data = Clipboard.GetDataObject();
+                if (data != null && data.GetDataPresent("Preferred DropEffect"))
+                {
+                    var ms = data.GetData("Preferred DropEffect") as MemoryStream;
+                    if (ms != null && ms.Length >= 1 && (ms.ToArray()[0] & 2) != 0)
+                        isMove = true;
+                }
+            }
+            catch { return; }
+            if (sc == null || sc.Count == 0) return;
+            var sources = sc.Cast<string>().Where(p => File.Exists(p) || Directory.Exists(p)).ToList();
+            if (sources.Count == 0) return;
+
+            if (_openArchive != null)
+            {
+                if (ArchiveBackend.CanEditArchive(_openArchive.ArchivePath))
+                    await AddPathsToOpenArchiveAsync(sources);
+                return;
+            }
+
+            if (!Directory.Exists(_curDir)) return;
+            int done = 0;
+            foreach (var src in sources)
+            {
+                try
+                {
+                    string name = Path.GetFileName(src.TrimEnd('\\', '/'));
+                    string dst = Path.Combine(_curDir, name);
+                    bool samePath = string.Equals(Path.GetFullPath(src), Path.GetFullPath(dst), StringComparison.OrdinalIgnoreCase);
+                    if (samePath)
+                    {
+                        if (isMove) continue;
+                        dst = ArchiveBackend.MakeUniquePath(dst, Directory.Exists(src));
+                    }
+                    else if (File.Exists(dst) || Directory.Exists(dst))
+                    {
+                        dst = ArchiveBackend.MakeUniquePath(dst, Directory.Exists(src));
+                    }
+
+                    if (Directory.Exists(src))
+                    {
+                        if (isMove) Directory.Move(src, dst);
+                        else CopyDirectoryRecursive(src, dst);
+                        done++;
+                    }
+                    else if (File.Exists(src))
+                    {
+                        if (isMove) File.Move(src, dst);
+                        else File.Copy(src, dst, false);
+                        done++;
+                    }
+                }
+                catch (Exception ex) { MessageBox.Show(this, ex.Message, "Asym", MessageBoxButton.OK, MessageBoxImage.Error); }
+            }
+            if (isMove && done > 0) try { Clipboard.Clear(); } catch { }
+            RefreshPrimaryView();
+            if (done > 0)
+            {
+                bool isEn = AppSettings.Lang == "en";
+                _statusLeft.Text = isMove
+                    ? (isEn ? string.Format("Moved {0} item(s)", done) : string.Format("{0} öğe taşındı", done))
+                    : (isEn ? string.Format("Pasted {0} item(s)", done) : string.Format("{0} öğe yapıştırıldı", done));
+            }
+        }
+
+        private static void CopyDirectoryRecursive(string srcDir, string dstDir)
+        {
+            Directory.CreateDirectory(dstDir);
+            foreach (var f in Directory.GetFiles(srcDir))
+                File.Copy(f, Path.Combine(dstDir, Path.GetFileName(f)), true);
+            foreach (var sub in Directory.GetDirectories(srcDir))
+                CopyDirectoryRecursive(sub, Path.Combine(dstDir, Path.GetFileName(sub)));
         }
 
         private void CmdRename()
@@ -2562,22 +2743,50 @@ namespace AsymApp
         // ==================== KEYBOARD SHORTCUTS & DRAG-DROP ====================
         private async void OnWindowKeyDown(object sender, KeyEventArgs e)
         {
-            if (Keyboard.FocusedElement is TextBox) return;
+            if (Keyboard.FocusedElement is TextBox)
+            {
+                if (e.Key == Key.Escape)
+                {
+                    if (_filterBox != null && Keyboard.FocusedElement == _filterBox && !string.IsNullOrEmpty(_filterBox.Text))
+                        _filterBox.Text = "";
+                    _list1.Focus();
+                    e.Handled = true;
+                }
+                return;
+            }
+
+            var mods = Keyboard.Modifiers;
             if (e.Key == Key.F5) { RefreshPrimaryView(); e.Handled = true; }
             else if (e.Key == Key.F9) { AppSettings.DualPane = !AppSettings.DualPane; AppSettings.Save(); RebuildUi(); e.Handled = true; }
             else if (e.Key == Key.F2) { CmdRename(); e.Handled = true; }
-            else if (e.Key == Key.Delete) { CmdDelete(); e.Handled = true; }
+            else if (e.Key == Key.Delete) { CmdDelete((mods & ModifierKeys.Shift) != 0); e.Handled = true; }
             else if (e.Key == Key.Back) { GoUp(); e.Handled = true; }
             else if (e.Key == Key.Enter) { await CmdOpenOrViewAsync(); e.Handled = true; }
-            else if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.F) { CmdFind(); e.Handled = true; }
-            else if (Keyboard.Modifiers == ModifierKeys.Alt && e.SystemKey == Key.A) { CmdAddArchive(); e.Handled = true; }
-            else if (Keyboard.Modifiers == ModifierKeys.Alt && e.SystemKey == Key.E) { await CmdExtractToAsync(); e.Handled = true; }
-            else if (Keyboard.Modifiers == ModifierKeys.Alt && e.SystemKey == Key.T) { await CmdTestAsync(); e.Handled = true; }
-            else if (Keyboard.Modifiers == ModifierKeys.Alt && e.SystemKey == Key.I) { await CmdInfoAsync(); e.Handled = true; }
-            else if (Keyboard.Modifiers == ModifierKeys.Alt && e.SystemKey == Key.B) { CmdBenchmark(); e.Handled = true; }
-            else if (Keyboard.Modifiers == ModifierKeys.Alt && e.SystemKey == Key.R) { await CmdRepairAsync(); e.Handled = true; }
-            else if (Keyboard.Modifiers == ModifierKeys.Alt && e.SystemKey == Key.M) { await CmdCommentAsync(); e.Handled = true; }
-            else if (Keyboard.Modifiers == ModifierKeys.Alt && e.SystemKey == Key.L) { await CmdLockArchiveAsync(); e.Handled = true; }
+            else if (e.Key == Key.Escape)
+            {
+                if (_filterBox != null && !string.IsNullOrEmpty(_filterBox.Text)) _filterBox.Text = "";
+                else if (_list1 != null) { _list1.SelectedItems.Clear(); UpdateStatusCounts(); }
+                e.Handled = true;
+            }
+            else if (mods == ModifierKeys.Control && e.Key == Key.A) { CmdSelectAllReal(); e.Handled = true; }
+            else if (mods == ModifierKeys.Control && e.Key == Key.C) { CmdCopyToClipboard(false); e.Handled = true; }
+            else if (mods == ModifierKeys.Control && e.Key == Key.X) { CmdCopyToClipboard(true); e.Handled = true; }
+            else if (mods == ModifierKeys.Control && e.Key == Key.V) { await CmdPasteFromClipboardAsync(); e.Handled = true; }
+            else if (mods == ModifierKeys.Control && e.Key == Key.F) { CmdFind(); e.Handled = true; }
+            else if (mods == ModifierKeys.Control && e.Key == Key.L) { if (_addrBox != null) { _addrBox.Focus(); _addrBox.SelectAll(); } e.Handled = true; }
+            else if (mods == (ModifierKeys.Control | ModifierKeys.Shift) && e.Key == Key.N) { CreateNewFolder(); e.Handled = true; }
+            else if (mods == ModifierKeys.Alt && e.SystemKey == Key.Left) { GoBack(); e.Handled = true; }
+            else if (mods == ModifierKeys.Alt && e.SystemKey == Key.Right) { GoForward(); e.Handled = true; }
+            else if (mods == ModifierKeys.Alt && e.SystemKey == Key.Up) { GoUp(); e.Handled = true; }
+            else if (mods == ModifierKeys.Alt && e.SystemKey == Key.D) { if (_addrBox != null) { _addrBox.Focus(); _addrBox.SelectAll(); } e.Handled = true; }
+            else if (mods == ModifierKeys.Alt && e.SystemKey == Key.A) { CmdAddArchive(); e.Handled = true; }
+            else if (mods == ModifierKeys.Alt && e.SystemKey == Key.E) { await CmdExtractToAsync(); e.Handled = true; }
+            else if (mods == ModifierKeys.Alt && e.SystemKey == Key.T) { await CmdTestAsync(); e.Handled = true; }
+            else if (mods == ModifierKeys.Alt && e.SystemKey == Key.I) { await CmdInfoAsync(); e.Handled = true; }
+            else if (mods == ModifierKeys.Alt && e.SystemKey == Key.B) { CmdBenchmark(); e.Handled = true; }
+            else if (mods == ModifierKeys.Alt && e.SystemKey == Key.R) { await CmdRepairAsync(); e.Handled = true; }
+            else if (mods == ModifierKeys.Alt && e.SystemKey == Key.M) { await CmdCommentAsync(); e.Handled = true; }
+            else if (mods == ModifierKeys.Alt && e.SystemKey == Key.L) { await CmdLockArchiveAsync(); e.Handled = true; }
         }
 
         private void OnWindowDragOver(object sender, DragEventArgs e)

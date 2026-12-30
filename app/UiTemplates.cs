@@ -33,7 +33,8 @@ namespace AsymApp
     <Setter Property='BorderThickness' Value='1'/>
     <Setter Property='Padding' Value='4,3,4,3'/>
     <Setter Property='Margin' Value='2,1,2,0'/>
-    <Setter Property='HorizontalContentAlignment' Value='Stretch'/>
+    <Setter Property='HorizontalAlignment' Value='Left'/>
+    <Setter Property='HorizontalContentAlignment' Value='Left'/>
     <Setter Property='FocusVisualStyle' Value='{x:Null}'/>
     <Setter Property='Template'>
         <Setter.Value>
