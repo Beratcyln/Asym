@@ -273,13 +273,13 @@ namespace AsymApp
             mHelp.Items.Add(MakeMi(L.T("mi_about"), () =>
             {
                 string aboutMsg = AppSettings.Lang == "en"
-                    ? "Asym Archiver · v1.0.1\n\n" +
+                    ? "Asym Archiver · v1.0.2\n\n" +
                       "Independent, 100% lossless compression engine and modern multi-format file & archive manager built from scratch.\n\n" +
                       "• Native formats: .ayz (AES-256-GCM + Split .001), .asyc, .zip, .tar, .tar.gz, .gz\n" +
                       "• External formats: .7z, .rar, .xz, .bz2, .cab, .iso (via installed tools)\n" +
                       "• License: Dual License — GNU GPL v3.0 (Free/Open Source) + Commercial License\n" +
                       "• GitHub: github.com/Beratcyln/Asym"
-                    : "Asym Arşivleyici · v1.0.1\n\n" +
+                    : "Asym Arşivleyici · v1.0.2\n\n" +
                       "Sıfırdan geliştirilmiş bağımsız, %100 kayıpsız sıkıştırma motoru ve çok formatlı dosya yöneticisi.\n\n" +
                       "• Doğal formatlar: .ayz (AES-256-GCM + Ciltli .001), .asyc, .zip, .tar, .tar.gz, .gz\n" +
                       "• Harici formatlar: .7z, .rar, .xz, .bz2, .cab, .iso (kurulu araçlarla otomatik)\n" +
@@ -1670,7 +1670,7 @@ namespace AsymApp
 
             _statusRight = new TextBlock
             {
-                Text = "Asym v1.0.1  ·  " + (AppSettings.Lang == "en" ? "Context Menu: " + (ShellIntegration.IsInstalled() ? "On" : "Off") : "Sağ Tık: " + (ShellIntegration.IsInstalled() ? "Aktif" : "Kapalı")),
+                Text = "Asym v1.0.2  ·  " + (AppSettings.Lang == "en" ? "Context Menu: " + (ShellIntegration.IsInstalled() ? "On" : "Off") : "Sağ Tık: " + (ShellIntegration.IsInstalled() ? "Aktif" : "Kapalı")),
                 FontSize = 11.5,
                 Foreground = _pal.Muted,
                 VerticalAlignment = VerticalAlignment.Center,
@@ -1764,7 +1764,7 @@ namespace AsymApp
                 _busy = false;
                 _cancelBtn.Visibility = Visibility.Collapsed;
                 _progTrack.Visibility = Visibility.Collapsed;
-                _statusRight.Text = "Asym v1.0.1  ·  " + (AppSettings.Lang == "en" ? "Context Menu: " + (ShellIntegration.IsInstalled() ? "On" : "Off") : "Sağ Tık: " + (ShellIntegration.IsInstalled() ? "Aktif" : "Kapalı"));
+                _statusRight.Text = "Asym v1.0.2  ·  " + (AppSettings.Lang == "en" ? "Context Menu: " + (ShellIntegration.IsInstalled() ? "On" : "Off") : "Sağ Tık: " + (ShellIntegration.IsInstalled() ? "Aktif" : "Kapalı"));
                 if (_cts != null) { _cts.Dispose(); _cts = null; }
                 UpdateStatusCounts();
             }
@@ -2940,7 +2940,7 @@ namespace AsymApp
             var dlg = new SettingsDialog(_pal) { Owner = this };
             dlg.ShowDialog();
             if (dlg.ChangedAppearance) RebuildUi();
-            else _statusRight.Text = "Asym v1.0.1  ·  " + (AppSettings.Lang == "en" ? "Context Menu: " + (ShellIntegration.IsInstalled() ? "On" : "Off") : "Sağ Tık: " + (ShellIntegration.IsInstalled() ? "Aktif" : "Kapalı"));
+            else _statusRight.Text = "Asym v1.0.2  ·  " + (AppSettings.Lang == "en" ? "Context Menu: " + (ShellIntegration.IsInstalled() ? "On" : "Off") : "Sağ Tık: " + (ShellIntegration.IsInstalled() ? "Aktif" : "Kapalı"));
         }
 
         public async Task QuickPackAsync(string preset, string sourcePath)

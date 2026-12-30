@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.0.2 (2026-12-30) — 58× Faster Large Installer `.exe` Streaming, Lower Multi-GB RAM & Enhanced Open Benchmark
+- **Fast-Stream Incompressible Installer `.exe`s (`faststore.rs`, `peb2.rs`, `main.rs`):**
+  - Added a zero-RAM `Seek`-based file probe (`faststore::is_incompressible_file`, reads only `8 × 4 KiB`) plus a per-chunk `peb2` `lane 1` guard (`is_incompressible_payload`) so giant self-extracting installers whose payload is already compressed (InnoSetup, NSIS, Electron, NVIDIA 7z SFX, etc.) stream directly instead of running multi-minute LZMA/DP trials over incompressible overlays.
+  - Capped whole-file `m17_max_sz` at `512 MiB` so multi-gigabyte folders stay lean in RAM.
+  - **Measured improvement on a 160 MiB compressed installer `.exe`:** `~140s / ~2,000 MiB RAM` → **`2.42s / 309 MiB RAM` (`~58×` faster, `6.5×` less RAM)** on Balanced (`4.90s / 556 MiB` on Max), with **0 bytes regression** on uncompressed PE/DLLs and mixed benchmarks (`116/116` tests PASS).
+- **Clearer Quick-Operation Progress Bar (`app/Dialogs.cs`):** Narrowed the initial indexing slice from `18%` to `6%` so multi-GB pack progress percentages track processed MB naturally.
+- **Reproducible Benchmark Metadata (`benchmarks/run_benchmark.py`):** Now outputs exact tool versions, full command lines, `--threads` limit, OS-level Peak RAM (`PeakWorkingSetSize` / `ru_maxrss`), size buckets (`<64KiB`, `64KiB-1MiB`, `>=1MiB`), per-extension breakdown, and optional `--json report.json` full SHA-256 input manifest.
+
 ## v1.0.1 (2026-12-30) — Native Windows Explorer Shell Extension (`AsymShell.dll`) & Cargo/rustfmt Polish
 - **Native Windows Explorer Context Menu Extension (`src/shell-ext/asym_shell.rs`, `AsymShell.dll`):**
   - Replaced legacy static multi-select registry verbs with a zero-dependency native Rust `IContextMenu` + `IShellExtInit` shell extension registered per-user under `HKCU\Software\Classes` (zero UAC / zero admin rights, zero `.NET CLR` loaded into `explorer.exe`).
