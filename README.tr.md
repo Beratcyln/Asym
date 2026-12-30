@@ -132,7 +132,7 @@ Sadece kazandığımız değil, rakiplerin hâlâ önde olduğu alanları da aç
 ### 7-Zip Ultra ve RAR5'in Hâlâ Önde Olduğu Alanlar
 - **Saf büyük metin/kod/log klasörleri:** `105 MiB` saf kod/log setinde 7-Zip Ultra'nın 64 MiB tek çekirdekli sözlüğü ~%10 daha küçük çıktı verebiliyor (`9,18 MiB` vs Asym Maks `10,32 MiB`), ancak `4,5×–10×` daha yavaş paketliyor.
 - **Binlerce minik dosya (`6.000+` dosya, `1–64 KB`):** Windows'ta 6.371 küçük dosyayı açarken RAR5 daha hızlı (`2,67 sn` vs Asym `5,75–7,93 sn`), boyutta ise 7-Zip Ultra bir miktar önde (`12,84 MiB` vs Asym Maks `13,69 MiB`).
-- **Windows SmartScreen Uyarısı (`v1.0.0`):** Bağımsız ve yeni açık kaynak bir yazılım olduğu için, ücretsiz açık kaynak kod imzalama (SignPath Foundation) onaylanana kadar Windows ilk çalıştırmada "Bilinmeyen Yayıncı" uyarısı gösterebilir. İsteyen herkes kaynak koddan tek komutla kendisi derleyebilir.
+- **Windows SmartScreen Uyarısı (`v1.0.0`):** Bağımsız ve yeni bir yazılım olduğu için, Windows kod imzalama (Authenticode) sertifikası eklenene kadar Windows ilk çalıştırmada "Bilinmeyen Yayıncı" uyarısı gösterebilir. `SHA256SUMS.txt` ile doğrulayabilir veya kaynak koddan tek komutla kendiniz derleyebilirsiniz.
 
 ---
 

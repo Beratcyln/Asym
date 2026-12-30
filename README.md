@@ -145,7 +145,7 @@ We publish both wins and losses so you know exactly when Asym is the best tool a
 ### Where 7-Zip Ultra or RAR5 Still Win
 - **Pure homogeneous large text/code/log archives:** On a `105 MiB` pure text/JS/XML/log folder, 7-Zip Ultra's 64 MiB single-threaded LZMA2 dictionary still achieves ~10% smaller output (`9.18 MiB` vs Asym Max `10.32 MiB`), though at `4.5×–10×` slower packing.
 - **Massive tiny-file storms (`6,000+` files under `64 KB`):** RAR5 extracts `6,371` tiny Windows files faster (`2.67s` vs Asym `5.75–7.93s`) and 7-Zip Ultra compresses them slightly tighter (`12.84 MiB` vs Asym Max `13.69 MiB`).
-- **Windows SmartScreen (`v1.0.0`):** Because `v1.0.0` is an independent open-source release without a paid EV certificate yet, Windows SmartScreen may show an "Unknown Publisher" prompt until free open-source code signing (SignPath Foundation) is approved. You can verify checksums or build from source in 1 command.
+- **Windows SmartScreen (`v1.0.0`):** Because `v1.0.0` is an independent open-source release without a Windows code-signing certificate yet, Windows SmartScreen may show an "Unknown Publisher" prompt until Authenticode code signing is added. You can verify `SHA256SUMS.txt` or build from source in 1 command.
 
 ---
 

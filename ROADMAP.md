@@ -12,7 +12,7 @@
 - **Cross-Platform Desktop & CI:** Lightweight native Windows 11 app (`Asym.exe`, AnyCPU for x64 & ARM64), Self-Extracting `.exe` SFX (`AsymSfxStub.exe`), zero-UAC Setup wizard, full-parity Linux/macOS GUI (`linux-app/asym_gui.py`), and 5-platform GitHub Actions CI.
 
 ## Post-v1.0 Roadmap (`v1.1+`)
-- **Signed Releases & Package Managers:** Free open-source code signing via SignPath Foundation, plus official `winget`, `Homebrew`, and `AUR` distribution packages.
+- **Signed Releases & Package Managers:** Windows Authenticode code signing (Trusted Signing / OV/EV certificate), plus official `winget`, `Homebrew`, and `AUR` distribution packages.
 - **Native Windows 11 Top-Level Context Menu:** Signed MSIX sparse package exposing `Asym Archiver` directly in the modern Windows 11 Explorer menu (without clicking "Show more options").
 - **Pure Large Text & Tiny-File Polish:** Further narrow the remaining ~10% gap against 7-Zip Ultra on massive single-stream text/log corpora and speed up extraction of 6,000+ tiny files on NTFS.
 - **2D Lossless Image Filters:** Full 2D Paeth/MED pixel prediction for PNG, PSD, camera RAW (`.dng`), and 16-bit medical scans (`.dcm`).
