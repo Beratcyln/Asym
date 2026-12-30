@@ -1,5 +1,15 @@
 # Changelog
 
+## v1.0.1 (2026-12-30) — Native Windows Explorer Shell Extension (`AsymShell.dll`) & Cargo/rustfmt Polish
+- **Native Windows Explorer Context Menu Extension (`src/shell-ext/asym_shell.rs`, `AsymShell.dll`):**
+  - Replaced legacy static multi-select registry verbs with a zero-dependency native Rust `IContextMenu` + `IShellExtInit` shell extension registered per-user under `HKCU\Software\Classes` (zero UAC / zero admin rights, zero `.NET CLR` loaded into `explorer.exe`).
+  - Fixes two critical multi-select issues when compressing large folders like `Downloads` containing downloaded `.exe`/`.msi` installers:
+    1. **Zero "Open File - Security Warning" prompts** when compressing files carrying NTFS `Zone.Identifier` (Mark of the Web).
+    2. **Exactly one `Asym.exe` process and one `.ayz` archive** even when selecting 50–10,000+ mixed files and folders at once, passed cleanly via a UTF-8 `--list-file` handoff.
+  - Unified cascading `Asym Archiver ▸` menu dynamically adapts to both files/folders and single archives (Open, Extract Here, Extract to Folder, Extract to Specified Folder, Verify SHA-256 + Compress) with zero duplicate entries and HiDPI icon support.
+- **Zero-Restart Locked-DLL Upgrades (`app/Installer.cs`):** Safe rename + `MoveFileEx(..., MOVEFILE_DELAY_UNTIL_REBOOT)` fallback ensures upgrading Asym replaces `AsymShell.dll` cleanly even while loaded by `explorer.exe`.
+- **Standard Cargo Build & `rustfmt` Formatting (`Cargo.toml`, `Cargo.lock`, `src/asym-t10-opt/*.rs`):** Added root `Cargo.toml` (zero external crates) and formatted all Rust sources with `rustfmt` (`cargo build --release` and `cargo test` `116/116` PASS with `0` warnings).
+
 ## v1.0.0 (2026-12-30) — First Stable Release Candidate Ready for Public Launch
 - **Blazing Fast Mode (`--preset fast`, `main.rs`, `strideroute.rs`, `zlbroute.rs`, `peb2.rs`):** Rebuilt `--preset fast` into a genuine speed tier (`4 MiB` independent parallel blocks, zero cross-block lock, greedy `hc=2` PE/match9, fast top-1 stride detection, skipping heavy container re-tokenization while retaining `DUP0` dedup and solid tiny-file grouping) with **zero impact on `Balanced` or `Max`**:
   - **Open Mixed (`25.01 MiB`, 4C / 8C):** `5.531 MiB | 0.37s pack | 0.12s open` (4C) / **`0.32s pack | 0.11s open`** (8C) — **10× faster** than before, beating RAR5 Max (`6.674 MiB | 0.80s | 0.17s`) and 7-Zip Ultra (`8.802 MiB | 2.98s | 0.31s`) on size, pack speed, AND open speed simultaneously.
