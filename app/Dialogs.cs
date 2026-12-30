@@ -267,7 +267,7 @@ namespace AsymApp
                             }
                             else if (st == "hash")
                             {
-                                double pct = Math.Max(2.0, Math.Min(18.0, 2.0 + p.Percent * 0.16));
+                                double pct = Math.Max(1.0, Math.Min(6.0, 1.0 + p.Percent * 0.05));
                                 _progFill.Width = Math.Max(8, Math.Min(450, 450.0 * pct / 100.0));
                                 _statRight.Text = string.Format("{0:0}%", pct);
                                 string bytesStr = p.TotalBytes > 0
@@ -277,7 +277,7 @@ namespace AsymApp
                             }
                             else
                             {
-                                double dispPct = st == "pack" ? (18.0 + p.Percent * 0.82) : p.Percent;
+                                double dispPct = st == "pack" ? (6.0 + p.Percent * 0.94) : p.Percent;
                                 double pct = Math.Max(1.0, Math.Min(100.0, dispPct));
                                 _progFill.Width = Math.Max(8, Math.Min(450, 450.0 * pct / 100.0));
                                 _statRight.Text = string.Format("{0:0}%", pct);

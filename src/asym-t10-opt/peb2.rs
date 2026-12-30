@@ -2151,6 +2151,15 @@ pub fn pack_bytes_to_apeb2(
                             mode: best_mode,
                             bytes: best_bytes,
                         });
+                    } else if job.lane_id == 1
+                        && slice.len() >= (1 << 20)
+                        && crate::faststore::is_incompressible_payload(slice, lean)
+                    {
+                        blocks.push(EncodedBlock {
+                            raw_len: slice.len(),
+                            mode: 0,
+                            bytes: slice.to_vec(),
+                        });
                     } else {
                         let chain = match9::encode_group_chain_dp(
                             slice,
@@ -2759,6 +2768,15 @@ pub fn pack_file(
                             raw_len: slice.len(),
                             mode: best_mode,
                             bytes: best_bytes,
+                        });
+                    } else if job.lane_id == 1
+                        && slice.len() >= (1 << 20)
+                        && crate::faststore::is_incompressible_payload(slice, lean)
+                    {
+                        blocks.push(EncodedBlock {
+                            raw_len: slice.len(),
+                            mode: 0,
+                            bytes: slice.to_vec(),
                         });
                     } else {
                         let chain = match9::encode_group_chain_dp(

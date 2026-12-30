@@ -2,6 +2,9 @@
 // Prevents wasting CPU on already-compressed video, audio, and archive streams
 // while guaranteeing safety via dispersed Shannon entropy + 32 KiB fast probe.
 use crate::codec::Codec;
+use std::fs::File;
+use std::io::{Read, Seek, SeekFrom};
+use std::path::Path;
 
 pub fn is_precompressed_container(d: &[u8]) -> bool {
     if d.len() < 32 {
@@ -133,8 +136,13 @@ pub fn should_fast_store(d: &[u8], name: &str, lean: &Codec, strong: bool) -> bo
 
     let known_magic = is_precompressed_container(d);
     if !known_magic && !known_media_ext {
-        // For unknown binary blocks >= 256 KiB in fast/balanced mode, check if pure high-entropy random/encrypted
-        if strong || d.len() < 262144 {
+        // For unknown binary blocks (e.g. streaming chunks of large .zip/.cab/.iso/installer .exe):
+        // Fast-store only when dispersed entropy + 32 KiB probe prove near-zero compression gain.
+        if strong {
+            if d.len() < (1 << 20) {
+                return false;
+            }
+        } else if d.len() < 262144 {
             return false;
         }
     }
@@ -147,8 +155,10 @@ pub fn should_fast_store(d: &[u8], name: &str, lean: &Codec, strong: bool) -> bo
         } else {
             7.60
         }
-    } else {
+    } else if strong {
         7.975
+    } else {
+        7.95
     };
     if ent < ent_thresh {
         return false;
@@ -161,11 +171,66 @@ pub fn should_fast_store(d: &[u8], name: &str, lean: &Codec, strong: bool) -> bo
         } else {
             972
         }
+    } else if strong {
+        997
     } else {
         995
     };
     match lean.pack_r12(&samp) {
         Ok(z) => z.len().saturating_mul(1000) >= samp.len().saturating_mul(ratio_thresh),
+        Err(_) => true,
+    }
+}
+
+/// Fast (~0.7 ms) detector for incompressible data slices (e.g. compressed installer overlays inside PEB2 lane 1).
+/// Strictly conservative: requires >= 256 KiB, dispersed Shannon entropy >= 7.95, and < 0.7% gain on 32 KiB probe.
+pub fn is_incompressible_payload(d: &[u8], lean: &Codec) -> bool {
+    if d.len() < 262144 {
+        return false;
+    }
+    let samp = dispersed_sample(d);
+    if shannon_entropy(&samp) < 7.95 {
+        return false;
+    }
+    match lean.pack_r12(&samp) {
+        Ok(z) => z.len().saturating_mul(1000) >= samp.len().saturating_mul(993),
+        Err(_) => true,
+    }
+}
+
+/// Zero-RAM file probe (~0.5 ms) for large (>= 8 MiB) self-extracting / installer executables whose payload
+/// is already compressed (InnoSetup, NSIS, Electron, NVIDIA 7z SFX, etc.). Reads only 8 x 4 KiB via Seek
+/// so huge 160–900 MB installers stream directly instead of loading into RAM for multi-minute PEB2 trials.
+pub fn is_incompressible_file(path: &Path, size: u64, lean: &Codec) -> bool {
+    if size < (8 << 20) {
+        return false;
+    }
+    let mut f = match File::open(path) {
+        Ok(f) => f,
+        Err(_) => return false,
+    };
+    const W: usize = 4096;
+    const COUNT: usize = 8;
+    let mut samp = Vec::with_capacity(W * COUNT);
+    let mut buf = [0u8; W];
+    // Sample across [10% .. 98%] to skip the small PE stub header at offset 0
+    let start = size / 10;
+    let end = size.saturating_sub(W as u64);
+    if end <= start {
+        return false;
+    }
+    for i in 0..COUNT {
+        let off = start + (end - start) * (i as u64) / ((COUNT - 1) as u64);
+        if f.seek(SeekFrom::Start(off)).is_err() || f.read_exact(&mut buf).is_err() {
+            return false;
+        }
+        samp.extend_from_slice(&buf);
+    }
+    if shannon_entropy(&samp) < 7.95 {
+        return false;
+    }
+    match lean.pack_r12(&samp) {
+        Ok(z) => z.len().saturating_mul(1000) >= samp.len().saturating_mul(993),
         Err(_) => true,
     }
 }
