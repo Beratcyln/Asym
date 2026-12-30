@@ -38,7 +38,10 @@ pub fn is_precompressed_container(d: &[u8]) -> bool {
     if d.starts_with(b"RIFF")
         && d.get(8..12) == Some(b"WAVE")
         && d.get(12..16) == Some(b"fmt ")
-        && matches!(d.get(20..22), Some([0xff, 0xff] | [0x41, 0x30] | [0x40, 0x30]))
+        && matches!(
+            d.get(20..22),
+            Some([0xff, 0xff] | [0x41, 0x30] | [0x40, 0x30])
+        )
     {
         return true;
     }
@@ -139,7 +142,11 @@ pub fn should_fast_store(d: &[u8], name: &str, lean: &Codec, strong: bool) -> bo
     let samp = dispersed_sample(d);
     let ent = shannon_entropy(&samp);
     let ent_thresh = if known_magic || known_media_ext {
-        if strong { 7.82 } else { 7.60 }
+        if strong {
+            7.82
+        } else {
+            7.60
+        }
     } else {
         7.975
     };
@@ -149,7 +156,11 @@ pub fn should_fast_store(d: &[u8], name: &str, lean: &Codec, strong: bool) -> bo
 
     // Confirm with ultra-fast 32 KiB probe (~0.7 ms): only fast-store if virtually zero compression gain!
     let ratio_thresh = if known_magic || known_media_ext {
-        if strong { 990 } else { 972 }
+        if strong {
+            990
+        } else {
+            972
+        }
     } else {
         995
     };

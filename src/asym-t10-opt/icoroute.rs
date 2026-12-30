@@ -26,15 +26,21 @@ fn paeth(a: u8, b: u8, c: u8) -> u8 {
 
 #[inline(always)]
 fn u16le(b: &[u8], p: usize) -> Option<u16> {
-    Some(u16::from_le_bytes(b.get(p..p.checked_add(2)?)?.try_into().ok()?))
+    Some(u16::from_le_bytes(
+        b.get(p..p.checked_add(2)?)?.try_into().ok()?,
+    ))
 }
 #[inline(always)]
 fn u32le(b: &[u8], p: usize) -> Option<u32> {
-    Some(u32::from_le_bytes(b.get(p..p.checked_add(4)?)?.try_into().ok()?))
+    Some(u32::from_le_bytes(
+        b.get(p..p.checked_add(4)?)?.try_into().ok()?,
+    ))
 }
 #[inline(always)]
 fn i32le(b: &[u8], p: usize) -> Option<i32> {
-    Some(i32::from_le_bytes(b.get(p..p.checked_add(4)?)?.try_into().ok()?))
+    Some(i32::from_le_bytes(
+        b.get(p..p.checked_add(4)?)?.try_into().ok()?,
+    ))
 }
 
 pub fn hint(src: &[u8]) -> bool {
@@ -82,7 +88,15 @@ fn find_dibs(src: &[u8]) -> Option<Vec<DibSpan>> {
         let planes = u16le(src, off + 12)?;
         let bpp = u16le(src, off + 14)?;
         let comp = u32le(src, off + 16)?;
-        if bw <= 0 || bw > 1024 || bh <= 0 || bh % 2 != 0 || bh > 2048 || planes != 1 || bpp != 32 || comp != 0 {
+        if bw <= 0
+            || bw > 1024
+            || bh <= 0
+            || bh % 2 != 0
+            || bh > 2048
+            || planes != 1
+            || bpp != 32
+            || comp != 0
+        {
             continue;
         }
         let w = bw as usize;
@@ -91,7 +105,11 @@ fn find_dibs(src: &[u8]) -> Option<Vec<DibSpan>> {
         if 40usize.checked_add(pix_bytes)? > sz {
             continue;
         }
-        spans.push(DibSpan { pix_off: off + 40, w, h });
+        spans.push(DibSpan {
+            pix_off: off + 40,
+            w,
+            h,
+        });
     }
     if spans.is_empty() {
         return None;
@@ -145,9 +163,18 @@ pub fn encode(src: &[u8]) -> Option<Vec<u8>> {
                 bg_plane[idx] = bg.wrapping_sub(paeth(lbg, ubg, ulbg));
                 rg_plane[idx] = rg.wrapping_sub(paeth(lrg, urg, ulrg));
                 a_plane[idx] = a.wrapping_sub(paeth(la, ua, ula));
-                ulg = ug; ulbg = ubg; ulrg = urg; ula = ua;
-                prev_g[x] = g; prev_bg[x] = bg; prev_rg[x] = rg; prev_a[x] = a;
-                lg = g; lbg = bg; lrg = rg; la = a;
+                ulg = ug;
+                ulbg = ubg;
+                ulrg = urg;
+                ula = ua;
+                prev_g[x] = g;
+                prev_bg[x] = bg;
+                prev_rg[x] = rg;
+                prev_a[x] = a;
+                lg = g;
+                lbg = bg;
+                lrg = rg;
+                la = a;
             }
         }
     }
@@ -192,9 +219,18 @@ pub fn decode(t: &[u8], expected: usize) -> Result<Vec<u8>, String> {
                     let bg = bg_plane[idx].wrapping_add(paeth(lbg, ubg, ulbg));
                     let rg = rg_plane[idx].wrapping_add(paeth(lrg, urg, ulrg));
                     let a = a_plane[idx].wrapping_add(paeth(la, ua, ula));
-                    ulg = ug; ulbg = ubg; ulrg = urg; ula = ua;
-                    prev_g[x] = g; prev_bg[x] = bg; prev_rg[x] = rg; prev_a[x] = a;
-                    lg = g; lbg = bg; lrg = rg; la = a;
+                    ulg = ug;
+                    ulbg = ubg;
+                    ulrg = urg;
+                    ula = ua;
+                    prev_g[x] = g;
+                    prev_bg[x] = bg;
+                    prev_rg[x] = rg;
+                    prev_a[x] = a;
+                    lg = g;
+                    lbg = bg;
+                    lrg = rg;
+                    la = a;
                     let p4 = idx * 4;
                     dst[p4] = bg.wrapping_add(g);
                     dst[p4 + 1] = g;

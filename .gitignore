@@ -1,4 +1,5 @@
 # Build outputs & compiled binaries (published via GitHub Releases)
+target/
 bin/
 dist/
 checkpoints/

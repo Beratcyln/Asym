@@ -29,38 +29,177 @@ fn crc32(d: &[u8]) -> u32 {
 
 fn ext_of(name: &str) -> String {
     let leaf = name.rsplit('/').next().unwrap_or(name);
-    leaf.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default()
+    leaf.rsplit_once('.')
+        .map(|(_, e)| e.to_ascii_lowercase())
+        .unwrap_or_default()
 }
 
 fn is_pe_ext(e: &str) -> bool {
-    matches!(e, "exe" | "dll" | "sys" | "efi" | "mui" | "cpl" | "ocx" | "ax" | "drv" | "scr" | "pyd")
+    matches!(
+        e,
+        "exe" | "dll" | "sys" | "efi" | "mui" | "cpl" | "ocx" | "ax" | "drv" | "scr" | "pyd"
+    )
 }
 
 fn is_precompressed_or_specialist(e: &str) -> bool {
     matches!(
         e,
-        "jpg" | "jpeg" | "png" | "webp" | "gif" | "avif" | "heic" | "jxl"
-        | "mp4" | "mkv" | "avi" | "mov" | "webm" | "m4v" | "wmv"
-        | "mp3" | "ogg" | "opus" | "aac" | "m4a" | "wma" | "flac" | "wem" | "ewem"
-        | "zip" | "7z" | "rar" | "gz" | "tgz" | "xz" | "zst" | "bz2" | "lz4" | "cab"
-        | "appx" | "msix" | "jmod" | "apk" | "jar" | "war" | "ear" | "whl" | "xpi" | "crx" | "vsix" | "nupkg"
-        | "epub" | "docx" | "xlsx" | "pptx" | "pdf" | "woff" | "woff2" | "br" | "chm"
-        | "ttc" | "glb" | "gltf" | "dds" | "tar" | "wasm" | "pck"
-        | "wav" | "tga" | "bmp" | "ico" | "tif" | "tiff"
+        "jpg"
+            | "jpeg"
+            | "png"
+            | "webp"
+            | "gif"
+            | "avif"
+            | "heic"
+            | "jxl"
+            | "mp4"
+            | "mkv"
+            | "avi"
+            | "mov"
+            | "webm"
+            | "m4v"
+            | "wmv"
+            | "mp3"
+            | "ogg"
+            | "opus"
+            | "aac"
+            | "m4a"
+            | "wma"
+            | "flac"
+            | "wem"
+            | "ewem"
+            | "zip"
+            | "7z"
+            | "rar"
+            | "gz"
+            | "tgz"
+            | "xz"
+            | "zst"
+            | "bz2"
+            | "lz4"
+            | "cab"
+            | "appx"
+            | "msix"
+            | "jmod"
+            | "apk"
+            | "jar"
+            | "war"
+            | "ear"
+            | "whl"
+            | "xpi"
+            | "crx"
+            | "vsix"
+            | "nupkg"
+            | "epub"
+            | "docx"
+            | "xlsx"
+            | "pptx"
+            | "pdf"
+            | "woff"
+            | "woff2"
+            | "br"
+            | "chm"
+            | "ttc"
+            | "glb"
+            | "gltf"
+            | "dds"
+            | "tar"
+            | "wasm"
+            | "pck"
+            | "wav"
+            | "tga"
+            | "bmp"
+            | "ico"
+            | "tif"
+            | "tiff"
     )
 }
 
 fn is_text_ext(e: &str) -> bool {
     matches!(
         e,
-        "py" | "js" | "ts" | "tsx" | "jsx" | "mjs" | "cjs" | "cs" | "c" | "cpp" | "h" | "hpp"
-        | "gd" | "java" | "kt" | "kts" | "html" | "htm" | "css" | "scss" | "less" | "md" | "txt"
-        | "xml" | "svg" | "rs" | "glsl" | "wgsl" | "hlsl" | "shader" | "yaml" | "yml" | "tex"
-        | "sty" | "cls" | "bib" | "lua" | "ini" | "cfg" | "toml" | "rst" | "sh" | "bat" | "ps1"
-        | "cmake" | "sql" | "lisp" | "el" | "scm" | "r" | "pl" | "rb" | "php" | "go" | "swift"
-        | "dart" | "json" | "jsonl" | "ndjson" | "geojson" | "csv" | "tsv" | "xsd" | "xsl"
-        | "log" | "rtf" | "inf" | "mof" | "mfl" | "manifest" | "vdf" | "msc" | "reg" | "xrm-ms"
-        | "admx" | "adml" | "properties" | "lock" | "map" | "srt" | "vtt" | "kml" | "gpx"
+        "py" | "js"
+            | "ts"
+            | "tsx"
+            | "jsx"
+            | "mjs"
+            | "cjs"
+            | "cs"
+            | "c"
+            | "cpp"
+            | "h"
+            | "hpp"
+            | "gd"
+            | "java"
+            | "kt"
+            | "kts"
+            | "html"
+            | "htm"
+            | "css"
+            | "scss"
+            | "less"
+            | "md"
+            | "txt"
+            | "xml"
+            | "svg"
+            | "rs"
+            | "glsl"
+            | "wgsl"
+            | "hlsl"
+            | "shader"
+            | "yaml"
+            | "yml"
+            | "tex"
+            | "sty"
+            | "cls"
+            | "bib"
+            | "lua"
+            | "ini"
+            | "cfg"
+            | "toml"
+            | "rst"
+            | "sh"
+            | "bat"
+            | "ps1"
+            | "cmake"
+            | "sql"
+            | "lisp"
+            | "el"
+            | "scm"
+            | "r"
+            | "pl"
+            | "rb"
+            | "php"
+            | "go"
+            | "swift"
+            | "dart"
+            | "json"
+            | "jsonl"
+            | "ndjson"
+            | "geojson"
+            | "csv"
+            | "tsv"
+            | "xsd"
+            | "xsl"
+            | "log"
+            | "rtf"
+            | "inf"
+            | "mof"
+            | "mfl"
+            | "manifest"
+            | "vdf"
+            | "msc"
+            | "reg"
+            | "xrm-ms"
+            | "admx"
+            | "adml"
+            | "properties"
+            | "lock"
+            | "map"
+            | "srt"
+            | "vtt"
+            | "kml"
+            | "gpx"
     )
 }
 
@@ -111,7 +250,10 @@ pub fn arrange_max(entries: &mut Vec<E>, lean: &Codec) -> R<(Vec<usize>, Vec<boo
             continue;
         }
         // Preserve STR1 stride specialist on strong fixed-stride binary data (medical/scientific scans).
-        if sz >= (256 << 10) && !is_text_ext(&e) && !is_pe_ext(&e) && !matches!(e.as_str(), "ttf" | "otf")
+        if sz >= (256 << 10)
+            && !is_text_ext(&e)
+            && !is_pe_ext(&e)
+            && !matches!(e.as_str(), "ttf" | "otf")
             && strideroute::has_stride_signal_file(&x.0, x.2, lean)
         {
             singles.push(i);
@@ -124,7 +266,13 @@ pub fn arrange_max(entries: &mut Vec<E>, lean: &Codec) -> R<(Vec<usize>, Vec<boo
         }
         let nm = x.1.as_str();
         let (dir, file) = nm.rsplit_once('/').unwrap_or(("", nm));
-        cands.push((bucket_of(&e), e, dir.to_ascii_lowercase(), file.to_ascii_lowercase(), i));
+        cands.push((
+            bucket_of(&e),
+            e,
+            dir.to_ascii_lowercase(),
+            file.to_ascii_lowercase(),
+            i,
+        ));
     }
 
     // Sort by (bucket, ext, dir, filename) so related families stay adjacent inside 64 MiB solid windows.
@@ -157,9 +305,15 @@ pub fn arrange_max(entries: &mut Vec<E>, lean: &Codec) -> R<(Vec<usize>, Vec<boo
 
     for (bkt, _, _, _, id) in cands {
         let sz = entries[id].2 as usize;
-        let eff_cap = if cur_bkt == 0 && bkt == 0 { 48 << 20 } else { pack_cap };
+        let eff_cap = if cur_bkt == 0 && bkt == 0 {
+            48 << 20
+        } else {
+            pack_cap
+        };
         let cross_split = cur_bkt != 255 && bkt != cur_bkt && cur_sz >= (24 << 20);
-        if !cur_ids.is_empty() && (cross_split || cur_sz + sz > eff_cap || cur_ids.len() >= MAX_MEMBERS) {
+        if !cur_ids.is_empty()
+            && (cross_split || cur_sz + sz > eff_cap || cur_ids.len() >= MAX_MEMBERS)
+        {
             flush(&mut cur_ids, &mut cur_sz, &mut plans);
         }
         cur_bkt = bkt;
@@ -225,14 +379,18 @@ pub fn pack_sld1(
         offsets.push((off, sz));
         if sz >= 4096 && mem.starts_with(b"MZ") {
             cand_jobs.push((idx, 1, off, sz));
-        } else if sz >= 4096 && sz <= (16 << 20) && (mem.starts_with(b"\0\x01\0\0") || mem.starts_with(b"true")) {
+        } else if sz >= 4096
+            && sz <= (16 << 20)
+            && (mem.starts_with(b"\0\x01\0\0") || mem.starts_with(b"true"))
+        {
             cand_jobs.push((idx, 2, off, sz));
         }
         off += sz;
     }
 
-    let filt_res: Vec<std::sync::Mutex<Option<Vec<u8>>>> =
-        (0..cand_jobs.len()).map(|_| std::sync::Mutex::new(None)).collect();
+    let filt_res: Vec<std::sync::Mutex<Option<Vec<u8>>>> = (0..cand_jobs.len())
+        .map(|_| std::sync::Mutex::new(None))
+        .collect();
     if !cand_jobs.is_empty() {
         let next_c = std::sync::atomic::AtomicUsize::new(0);
         let nt = workers.max(1).min(cand_jobs.len());
@@ -242,24 +400,26 @@ pub fn pack_sld1(
                 let cjobs = &cand_jobs;
                 let fres = &filt_res;
                 let nxt = &next_c;
-                hs.push(sc.spawn(move || {
-                    loop {
-                        let qi = nxt.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                        if qi >= cjobs.len() { break; }
-                        let (_, kind, o, sz) = cjobs[qi];
-                        let mem = &d[o..o + sz];
-                        let out = if kind == 1 {
-                            filters::pe_forward(mem).filter(|t| t.len() == sz)
-                        } else {
-                            typed::fontlane::forward_mode(mem, 5)
-                        };
-                        if let Some(v) = out {
-                            *fres[qi].lock().unwrap() = Some(v);
-                        }
+                hs.push(sc.spawn(move || loop {
+                    let qi = nxt.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    if qi >= cjobs.len() {
+                        break;
+                    }
+                    let (_, kind, o, sz) = cjobs[qi];
+                    let mem = &d[o..o + sz];
+                    let out = if kind == 1 {
+                        filters::pe_forward(mem).filter(|t| t.len() == sz)
+                    } else {
+                        typed::fontlane::forward_mode(mem, 5)
+                    };
+                    if let Some(v) = out {
+                        *fres[qi].lock().unwrap() = Some(v);
                     }
                 }));
             }
-            for h in hs { let _ = h.join(); }
+            for h in hs {
+                let _ = h.join();
+            }
         });
     }
 
@@ -284,7 +444,15 @@ pub fn pack_sld1(
 
     let has_fonts = filtered.iter().any(|&(_, fl, _)| fl == 2);
     let is_txt_group = !has_fonts && filters::textish(&tr_buf[..tr_buf.len().min(16384)]);
-    let hc_cap = if has_fonts { 3 } else if is_txt_group { 4 } else if tr_buf.len() >= (24 << 20) { 3 } else { 4 };
+    let hc_cap = if has_fonts {
+        3
+    } else if is_txt_group {
+        4
+    } else if tr_buf.len() >= (24 << 20) {
+        3
+    } else {
+        4
+    };
     let hc = std::env::var("ASYM_T10_HC")
         .ok()
         .and_then(|s| s.parse::<usize>().ok())
@@ -302,8 +470,9 @@ pub fn pack_sld1(
         blk_ranges.push((bo, bl));
         bo += bl;
     }
-    let bwt_res: Vec<std::sync::Mutex<Option<Vec<u8>>>> =
-        (0..blk_ranges.len()).map(|_| std::sync::Mutex::new(None)).collect();
+    let bwt_res: Vec<std::sync::Mutex<Option<Vec<u8>>>> = (0..blk_ranges.len())
+        .map(|_| std::sync::Mutex::new(None))
+        .collect();
 
     let chain = std::thread::scope(|sc| {
         let bwt_h = sc.spawn(|| {
@@ -316,25 +485,27 @@ pub fn pack_sld1(
                     let bres = &bwt_res;
                     let nxt = &next_b;
                     let tb = &tr_buf;
-                    hs.push(sc2.spawn(move || {
-                        loop {
-                            let bi = nxt.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                            if bi >= br.len() { break; }
-                            let (o, bl) = br[bi];
-                            let bslice = &tb[o..o + bl];
-                            let is_txt = filters::textish(&bslice[..bl.min(8192)]);
-                            let nv_res = if is_txt {
-                                lean.pack_text(full, bslice, false, None)
-                            } else {
-                                lean.pack_bwt(bslice)
-                            };
-                            if let Ok(nv) = nv_res {
-                                *bres[bi].lock().unwrap() = Some(nv);
-                            }
+                    hs.push(sc2.spawn(move || loop {
+                        let bi = nxt.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        if bi >= br.len() {
+                            break;
+                        }
+                        let (o, bl) = br[bi];
+                        let bslice = &tb[o..o + bl];
+                        let is_txt = filters::textish(&bslice[..bl.min(8192)]);
+                        let nv_res = if is_txt {
+                            lean.pack_text(full, bslice, false, None)
+                        } else {
+                            lean.pack_bwt(bslice)
+                        };
+                        if let Ok(nv) = nv_res {
+                            *bres[bi].lock().unwrap() = Some(nv);
                         }
                     }));
                 }
-                for h in hs { let _ = h.join(); }
+                for h in hs {
+                    let _ = h.join();
+                }
             });
         });
         let ch = match9::encode_group_chain_dp(&tr_buf, CHUNK_SIZE, hc, 135, use_dp, |b| {
@@ -394,7 +565,13 @@ pub fn pack_sld1(
     }
 }
 
-pub fn unpack_sld1(b: &[u8], sizes: &[usize], expected: usize, workers: usize, lean: &Codec) -> R<Vec<u8>> {
+pub fn unpack_sld1(
+    b: &[u8],
+    sizes: &[usize],
+    expected: usize,
+    workers: usize,
+    lean: &Codec,
+) -> R<Vec<u8>> {
     if b.len() < 22 || &b[..4] != MAGIC {
         return Err("SLD1 header".into());
     }
@@ -450,7 +627,11 @@ pub fn unpack_sld1(b: &[u8], sizes: &[usize], expected: usize, workers: usize, l
         let mode = b[p + 4];
         let clen = u32l(b, p + 5).unwrap();
         p += 9;
-        if p + clen > b.len() || mode > 2 || rlen == 0 || tot_rlen.checked_add(rlen).map_or(true, |x| x > tr_len) {
+        if p + clen > b.len()
+            || mode > 2
+            || rlen == 0
+            || tot_rlen.checked_add(rlen).map_or(true, |x| x > tr_len)
+        {
             return Err("SLD1 chunk bounds".into());
         }
         cspecs.push((rlen, mode, &b[p..p + clen]));
@@ -462,7 +643,12 @@ pub fn unpack_sld1(b: &[u8], sizes: &[usize], expected: usize, workers: usize, l
     }
 
     // Parallel pre-decode for independent mode==2 (BWT) chunks when multiple exist.
-    let bwt_ids: Vec<usize> = cspecs.iter().enumerate().filter(|(_, (_, m, _))| *m == 2).map(|(i, _)| i).collect();
+    let bwt_ids: Vec<usize> = cspecs
+        .iter()
+        .enumerate()
+        .filter(|(_, (_, m, _))| *m == 2)
+        .map(|(i, _)| i)
+        .collect();
     let bwt_dec: Vec<std::sync::Mutex<Option<Vec<u8>>>> =
         (0..nchunks).map(|_| std::sync::Mutex::new(None)).collect();
     let bwt_err: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
@@ -472,25 +658,41 @@ pub fn unpack_sld1(b: &[u8], sizes: &[usize], expected: usize, workers: usize, l
         std::thread::scope(|sc| {
             let mut hs = Vec::with_capacity(nt);
             for _ in 0..nt {
-                let bids = &bwt_ids; let cs = &cspecs; let dec = &bwt_dec; let er = &bwt_err; let nxt = &next_i;
-                hs.push(sc.spawn(move || {
-                    loop {
-                        if er.lock().unwrap().is_some() { break; }
-                        let qi = nxt.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                        if qi >= bids.len() { break; }
-                        let ci = bids[qi];
-                        let (rlen, _, comp) = cs[ci];
-                        match lean.decode(comp, rlen) {
-                            Ok(v) if v.len() == rlen => { *dec[ci].lock().unwrap() = Some(v); }
-                            Ok(_) => { *er.lock().unwrap() = Some("SLD1 bwt len".into()); }
-                            Err(e) => { *er.lock().unwrap() = Some(e); }
+                let bids = &bwt_ids;
+                let cs = &cspecs;
+                let dec = &bwt_dec;
+                let er = &bwt_err;
+                let nxt = &next_i;
+                hs.push(sc.spawn(move || loop {
+                    if er.lock().unwrap().is_some() {
+                        break;
+                    }
+                    let qi = nxt.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    if qi >= bids.len() {
+                        break;
+                    }
+                    let ci = bids[qi];
+                    let (rlen, _, comp) = cs[ci];
+                    match lean.decode(comp, rlen) {
+                        Ok(v) if v.len() == rlen => {
+                            *dec[ci].lock().unwrap() = Some(v);
+                        }
+                        Ok(_) => {
+                            *er.lock().unwrap() = Some("SLD1 bwt len".into());
+                        }
+                        Err(e) => {
+                            *er.lock().unwrap() = Some(e);
                         }
                     }
                 }));
             }
-            for h in hs { let _ = h.join(); }
+            for h in hs {
+                let _ = h.join();
+            }
         });
-        if let Some(e) = bwt_err.into_inner().unwrap() { return Err(e); }
+        if let Some(e) = bwt_err.into_inner().unwrap() {
+            return Err(e);
+        }
     }
 
     let mut tr_buf = Vec::with_capacity(tr_len);
@@ -528,22 +730,31 @@ pub fn unpack_sld1(b: &[u8], sizes: &[usize], expected: usize, workers: usize, l
             let (_, flag, flen) = filt_map[fi];
             fi += 1;
             let end = toff.checked_add(flen).ok_or("SLD1 filt ovf")?;
-            if end > tr_buf.len() { return Err("SLD1 filt range".into()); }
-            if flag == 1 && flen != raw_sz { return Err("SLD1 PE len".into()); }
+            if end > tr_buf.len() {
+                return Err("SLD1 filt range".into());
+            }
+            if flag == 1 && flen != raw_sz {
+                return Err("SLD1 PE len".into());
+            }
             tr_ranges.push((toff, end, flag));
             inv_jobs.push((idx, toff, end, flag, raw_sz));
             toff = end;
         } else {
             let end = toff.checked_add(raw_sz).ok_or("SLD1 raw ovf")?;
-            if end > tr_buf.len() { return Err("SLD1 raw range".into()); }
+            if end > tr_buf.len() {
+                return Err("SLD1 raw range".into());
+            }
             tr_ranges.push((toff, end, 0));
             toff = end;
         }
     }
-    if toff != tr_buf.len() { return Err("SLD1 tail".into()); }
+    if toff != tr_buf.len() {
+        return Err("SLD1 tail".into());
+    }
 
-    let inv_out: Vec<std::sync::Mutex<Option<Vec<u8>>>> =
-        (0..inv_jobs.len()).map(|_| std::sync::Mutex::new(None)).collect();
+    let inv_out: Vec<std::sync::Mutex<Option<Vec<u8>>>> = (0..inv_jobs.len())
+        .map(|_| std::sync::Mutex::new(None))
+        .collect();
     let inv_err: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
     if !inv_jobs.is_empty() {
         let next_j = std::sync::atomic::AtomicUsize::new(0);
@@ -551,37 +762,59 @@ pub fn unpack_sld1(b: &[u8], sizes: &[usize], expected: usize, workers: usize, l
         std::thread::scope(|sc| {
             let mut hs = Vec::with_capacity(nt);
             for _ in 0..nt {
-                let jobs = &inv_jobs; let tb = &tr_buf; let iout = &inv_out; let er = &inv_err; let nxt = &next_j;
-                hs.push(sc.spawn(move || {
-                    loop {
-                        if er.lock().unwrap().is_some() { break; }
-                        let qi = nxt.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                        if qi >= jobs.len() { break; }
-                        let (_, st, en, flag, raw_sz) = jobs[qi];
-                        let slice = &tb[st..en];
-                        let res = match flag {
-                            1 => filters::pe_inverse(slice, raw_sz).ok_or_else(|| "SLD1 PE inverse".to_string()),
-                            2 => typed::fontlane::inverse(slice, raw_sz).ok_or_else(|| "SLD1 FNT inverse".to_string()),
-                            _ => Err("SLD1 flag".into()),
-                        };
-                        match res {
-                            Ok(v) if v.len() == raw_sz => { *iout[qi].lock().unwrap() = Some(v); }
-                            Ok(_) => { *er.lock().unwrap() = Some("SLD1 restored len".into()); }
-                            Err(e) => { *er.lock().unwrap() = Some(e); }
+                let jobs = &inv_jobs;
+                let tb = &tr_buf;
+                let iout = &inv_out;
+                let er = &inv_err;
+                let nxt = &next_j;
+                hs.push(sc.spawn(move || loop {
+                    if er.lock().unwrap().is_some() {
+                        break;
+                    }
+                    let qi = nxt.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    if qi >= jobs.len() {
+                        break;
+                    }
+                    let (_, st, en, flag, raw_sz) = jobs[qi];
+                    let slice = &tb[st..en];
+                    let res = match flag {
+                        1 => filters::pe_inverse(slice, raw_sz)
+                            .ok_or_else(|| "SLD1 PE inverse".to_string()),
+                        2 => typed::fontlane::inverse(slice, raw_sz)
+                            .ok_or_else(|| "SLD1 FNT inverse".to_string()),
+                        _ => Err("SLD1 flag".into()),
+                    };
+                    match res {
+                        Ok(v) if v.len() == raw_sz => {
+                            *iout[qi].lock().unwrap() = Some(v);
+                        }
+                        Ok(_) => {
+                            *er.lock().unwrap() = Some("SLD1 restored len".into());
+                        }
+                        Err(e) => {
+                            *er.lock().unwrap() = Some(e);
                         }
                     }
                 }));
             }
-            for h in hs { let _ = h.join(); }
+            for h in hs {
+                let _ = h.join();
+            }
         });
-        if let Some(e) = inv_err.into_inner().unwrap() { return Err(e); }
+        if let Some(e) = inv_err.into_inner().unwrap() {
+            return Err(e);
+        }
     }
 
     let mut out = Vec::with_capacity(expected);
     let mut ii = 0usize;
     for &(st, en, flag) in &tr_ranges {
         if flag != 0 {
-            let restored = inv_out[ii].lock().unwrap().take().ok_or("SLD1 inv missing")?;
+            let restored = inv_out[ii]
+                .lock()
+                .unwrap()
+                .take()
+                .ok_or("SLD1 inv missing")?;
             ii += 1;
             out.extend_from_slice(&restored);
         } else {
@@ -622,7 +855,9 @@ mod tests {
                 bad[mid] ^= 1;
                 assert!(unpack_sld1(&bad, &sizes, combined.len(), 4, &lean).is_err());
                 // Truncation rejection
-                assert!(unpack_sld1(&enc[..enc.len() - 1], &sizes, combined.len(), 4, &lean).is_err());
+                assert!(
+                    unpack_sld1(&enc[..enc.len() - 1], &sizes, combined.len(), 4, &lean).is_err()
+                );
             }
         }
     }

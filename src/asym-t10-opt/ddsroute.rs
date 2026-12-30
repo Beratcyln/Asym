@@ -10,7 +10,9 @@ const MAX_DDS: usize = 256 << 20;
 
 #[inline]
 fn u32le(d: &[u8], off: usize) -> Option<u32> {
-    Some(u32::from_le_bytes(d.get(off..off.checked_add(4)?)?.try_into().ok()?))
+    Some(u32::from_le_bytes(
+        d.get(off..off.checked_add(4)?)?.try_into().ok()?,
+    ))
 }
 
 #[inline]
@@ -424,8 +426,9 @@ pub fn pack_dds1(
     }
 
     let next_j = AtomicUsize::new(0);
-    let results: Vec<std::sync::Mutex<Option<(u8, Vec<u8>)>>> =
-        (0..jobs.len()).map(|_| std::sync::Mutex::new(None)).collect();
+    let results: Vec<std::sync::Mutex<Option<(u8, Vec<u8>)>>> = (0..jobs.len())
+        .map(|_| std::sync::Mutex::new(None))
+        .collect();
     let nt = workers.max(1).min(jobs.len().max(1));
 
     std::thread::scope(|sc| {
@@ -514,9 +517,13 @@ pub fn unpack_dds1(b: &[u8], expected: usize, workers: usize, lean: &Codec) -> R
         return Err("DDS1 hdr_len".into());
     }
     let mut p = 17usize;
-    let hdr = b.get(p..p.checked_add(hdr_len).ok_or("DDS1 hdr ovf")?).ok_or("DDS1 hdr trunc")?;
+    let hdr = b
+        .get(p..p.checked_add(hdr_len).ok_or("DDS1 hdr ovf")?)
+        .ok_or("DDS1 hdr trunc")?;
     p += hdr_len;
-    let tail = b.get(p..p.checked_add(tail_len).ok_or("DDS1 tail ovf")?).ok_or("DDS1 tail trunc")?;
+    let tail = b
+        .get(p..p.checked_add(tail_len).ok_or("DDS1 tail ovf")?)
+        .ok_or("DDS1 tail trunc")?;
     p += tail_len;
     if p + 3 > b.len() {
         return Err("DDS1 stream hdr trunc".into());
@@ -558,15 +565,21 @@ pub fn unpack_dds1(b: &[u8], expected: usize, workers: usize, lean: &Codec) -> R
         let end = p.checked_add(comp_len).ok_or("DDS1 comp ovf")?;
         let comp = b.get(p..end).ok_or("DDS1 comp trunc")?;
         p = end;
-        jobs.push(DecJob { si, mode, raw_len, comp });
+        jobs.push(DecJob {
+            si,
+            mode,
+            raw_len,
+            comp,
+        });
     }
     if p != b.len() {
         return Err("DDS1 trailing bytes".into());
     }
 
     let next_j = AtomicUsize::new(0);
-    let decs: Vec<std::sync::Mutex<Option<R<Vec<u8>>>>> =
-        (0..jobs.len()).map(|_| std::sync::Mutex::new(None)).collect();
+    let decs: Vec<std::sync::Mutex<Option<R<Vec<u8>>>>> = (0..jobs.len())
+        .map(|_| std::sync::Mutex::new(None))
+        .collect();
     let nt = workers.max(1).min(jobs.len().max(1));
 
     std::thread::scope(|sc| {
@@ -602,7 +615,11 @@ pub fn unpack_dds1(b: &[u8], expected: usize, workers: usize, lean: &Codec) -> R
 
     let mut streams: Vec<Vec<u8>> = vec![Vec::new(); n_streams];
     for (ji, job) in jobs.iter().enumerate() {
-        let chunk = decs[ji].lock().unwrap().take().ok_or("DDS1 missing chunk")??;
+        let chunk = decs[ji]
+            .lock()
+            .unwrap()
+            .take()
+            .ok_or("DDS1 missing chunk")??;
         streams[job.si].extend_from_slice(&chunk);
     }
 

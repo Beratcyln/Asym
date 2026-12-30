@@ -64,7 +64,8 @@ pub fn pack_gzr1(
     if d.len() < 16384 || d.len() > MAX_GZ {
         return None;
     }
-    let fast_bwt = std::env::var_os("ASYM_FAST_BWT").is_some() || std::env::var_os("ASYM_PEB2_FAST_BWT").is_some();
+    let fast_bwt = std::env::var_os("ASYM_FAST_BWT").is_some()
+        || std::env::var_os("ASYM_PEB2_FAST_BWT").is_some();
     let hlen = parse_gz_header(d)?;
     // Skip re-tokenizing already tightly-compressed .gz/.tar.gz in Balanced mode if XFL==2 (gzip -9)
     // and raw deflate saves <2% (avoids 2s pack + 0.8s open overhead for ~0.3% gain).
@@ -88,7 +89,11 @@ pub fn pack_gzr1(
         for bi in 0..nblk {
             let rem = len - off;
             let left = nblk - bi;
-            let ch = if left == 1 { rem } else { (rem + left - 1) / left };
+            let ch = if left == 1 {
+                rem
+            } else {
+                (rem + left - 1) / left
+            };
             jobs.push((ci, off, ch));
             off += ch;
         }
@@ -96,8 +101,9 @@ pub fn pack_gzr1(
     let mut order: Vec<usize> = (0..jobs.len()).collect();
     order.sort_by(|&a, &b| jobs[b].2.cmp(&jobs[a].2));
     let next_i = AtomicUsize::new(0);
-    let res: Vec<std::sync::Mutex<Option<(u8, Vec<u8>)>>> =
-        (0..jobs.len()).map(|_| std::sync::Mutex::new(None)).collect();
+    let res: Vec<std::sync::Mutex<Option<(u8, Vec<u8>)>>> = (0..jobs.len())
+        .map(|_| std::sync::Mutex::new(None))
+        .collect();
     let nthreads = workers.max(1).min(jobs.len().max(1));
 
     std::thread::scope(|sc| {
@@ -108,32 +114,30 @@ pub fn pack_gzr1(
             let sref = &s;
             let nxt = &next_i;
             let rref = &res;
-            hs.push(sc.spawn(move || {
-                loop {
-                    let oi = nxt.fetch_add(1, Ordering::Relaxed);
-                    if oi >= oref.len() {
-                        break;
-                    }
-                    let ji = oref[oi];
-                    let (ci, off, len) = jref[ji];
-                    let sl = &sref[ci + 2][off..off + len];
-                    let mut best_m = 0u8;
-                    let mut best = sl.to_vec();
-                    let nv_res = if fast_bwt {
-                        lean.pack_r12(sl)
-                    } else if ci <= 4 {
-                        lean.pack_bwt(sl)
-                    } else {
-                        lean.pack(full, sl, strong, gate)
-                    };
-                    if let Ok(nv) = nv_res {
-                        if nv.len() < best.len() {
-                            best_m = 2;
-                            best = nv;
-                        }
-                    }
-                    *rref[ji].lock().unwrap() = Some((best_m, best));
+            hs.push(sc.spawn(move || loop {
+                let oi = nxt.fetch_add(1, Ordering::Relaxed);
+                if oi >= oref.len() {
+                    break;
                 }
+                let ji = oref[oi];
+                let (ci, off, len) = jref[ji];
+                let sl = &sref[ci + 2][off..off + len];
+                let mut best_m = 0u8;
+                let mut best = sl.to_vec();
+                let nv_res = if fast_bwt {
+                    lean.pack_r12(sl)
+                } else if ci <= 4 {
+                    lean.pack_bwt(sl)
+                } else {
+                    lean.pack(full, sl, strong, gate)
+                };
+                if let Ok(nv) = nv_res {
+                    if nv.len() < best.len() {
+                        best_m = 2;
+                        best = nv;
+                    }
+                }
+                *rref[ji].lock().unwrap() = Some((best_m, best));
             }));
         }
         for h in hs {
@@ -212,7 +216,12 @@ pub fn unpack_gzr1(b: &[u8], expected: usize, workers: usize, lean: &Codec) -> R
         let m = b[pos + 9];
         let cl = u32le(b, pos + 10).ok_or("GZR1 cl")?;
         pos += 14;
-        if ci >= CH || rl > (16 << 20) || off.checked_add(rl).map_or(true, |e| e > ch_lens[ci]) || pos + cl > b.len() || (m != 0 && m != 2) {
+        if ci >= CH
+            || rl > (16 << 20)
+            || off.checked_add(rl).map_or(true, |e| e > ch_lens[ci])
+            || pos + cl > b.len()
+            || (m != 0 && m != 2)
+        {
             return Err("GZR1 jbounds".into());
         }
         specs.push((ci, off, rl, m, &b[pos..pos + cl]));
@@ -235,35 +244,33 @@ pub fn unpack_gzr1(b: &[u8], expected: usize, workers: usize, lean: &Codec) -> R
             let dref = &dec;
             let er = &err_slot;
             let nxt = &next_i;
-            hs.push(sc.spawn(move || {
-                loop {
-                    if er.lock().unwrap().is_some() {
-                        break;
-                    }
-                    let idx = nxt.fetch_add(1, Ordering::Relaxed);
-                    if idx >= nj {
-                        break;
-                    }
-                    let (_, _, rl, m, comp) = sref[idx];
-                    let r = if m == 0 {
-                        if comp.len() == rl {
-                            Ok(comp.to_vec())
-                        } else {
-                            Err("GZR1 raw len".into())
-                        }
+            hs.push(sc.spawn(move || loop {
+                if er.lock().unwrap().is_some() {
+                    break;
+                }
+                let idx = nxt.fetch_add(1, Ordering::Relaxed);
+                if idx >= nj {
+                    break;
+                }
+                let (_, _, rl, m, comp) = sref[idx];
+                let r = if m == 0 {
+                    if comp.len() == rl {
+                        Ok(comp.to_vec())
                     } else {
-                        lean.decode(comp, rl)
-                    };
-                    match r {
-                        Ok(v) if v.len() == rl => {
-                            *dref[idx].lock().unwrap() = Some(v);
-                        }
-                        Ok(_) => {
-                            *er.lock().unwrap() = Some("GZR1 dec len".into());
-                        }
-                        Err(e) => {
-                            *er.lock().unwrap() = Some(e);
-                        }
+                        Err("GZR1 raw len".into())
+                    }
+                } else {
+                    lean.decode(comp, rl)
+                };
+                match r {
+                    Ok(v) if v.len() == rl => {
+                        *dref[idx].lock().unwrap() = Some(v);
+                    }
+                    Ok(_) => {
+                        *er.lock().unwrap() = Some("GZR1 dec len".into());
+                    }
+                    Err(e) => {
+                        *er.lock().unwrap() = Some(e);
                     }
                 }
             }));
@@ -279,7 +286,11 @@ pub fn unpack_gzr1(b: &[u8], expected: usize, workers: usize, lean: &Codec) -> R
     let mut chs: [Vec<u8>; CH] = std::array::from_fn(|i| vec![0u8; ch_lens[i]]);
     let mut cov = [0usize; CH];
     for (idx, &(ci, off, rl, _, _)) in specs.iter().enumerate() {
-        let v = dec[idx].lock().unwrap().take().ok_or("GZR1 missing chunk")?;
+        let v = dec[idx]
+            .lock()
+            .unwrap()
+            .take()
+            .ok_or("GZR1 missing chunk")?;
         chs[ci][off..off + rl].copy_from_slice(&v);
         cov[ci] += rl;
     }
@@ -302,7 +313,8 @@ pub fn unpack_gzr1(b: &[u8], expected: usize, workers: usize, lean: &Codec) -> R
         &chs[6],
     ];
     let body_len = expected - hlen - 8;
-    let (body, _) = png::raw_deflate_untoken_lim(&refs, body_len, 256 << 20).ok_or("GZR1 untoken")?;
+    let (body, _) =
+        png::raw_deflate_untoken_lim(&refs, body_len, 256 << 20).ok_or("GZR1 untoken")?;
     if body.len() != body_len {
         return Err("GZR1 body len".into());
     }

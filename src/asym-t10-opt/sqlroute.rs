@@ -65,7 +65,11 @@ pub fn pack_sdb1(
         for bi in 0..nb {
             let rem = d.len() - off;
             let left = nb - bi;
-            let ch = if left == 1 { rem } else { (rem + left - 1) / left };
+            let ch = if left == 1 {
+                rem
+            } else {
+                (rem + left - 1) / left
+            };
             ranges.push((off, ch));
             off += ch;
         }
@@ -79,25 +83,23 @@ pub fn pack_sdb1(
                 let rref = &ranges;
                 let oref = &res;
                 let nxt = &next_i;
-                hs.push(sc.spawn(move || {
-                    loop {
-                        let idx = nxt.fetch_add(1, Ordering::Relaxed);
-                        if idx >= rref.len() {
-                            break;
-                        }
-                        let (st, len) = rref[idx];
-                        let sl = &d[st..st + len];
-                        let enc = if fast {
-                            lean.pack_r12(sl)
-                        } else {
-                            lean.pack(full, sl, strong, gate)
-                        };
-                        let item = match enc {
-                            Ok(v) if v.len() < len => (2u8, v),
-                            _ => (0u8, sl.to_vec()),
-                        };
-                        *oref[idx].lock().unwrap() = Some(item);
+                hs.push(sc.spawn(move || loop {
+                    let idx = nxt.fetch_add(1, Ordering::Relaxed);
+                    if idx >= rref.len() {
+                        break;
                     }
+                    let (st, len) = rref[idx];
+                    let sl = &d[st..st + len];
+                    let enc = if fast {
+                        lean.pack_r12(sl)
+                    } else {
+                        lean.pack(full, sl, strong, gate)
+                    };
+                    let item = match enc {
+                        Ok(v) if v.len() < len => (2u8, v),
+                        _ => (0u8, sl.to_vec()),
+                    };
+                    *oref[idx].lock().unwrap() = Some(item);
                 }));
             }
             for h in hs {
@@ -121,7 +123,11 @@ pub fn pack_sdb1(
         for gi in 0..ng {
             let rem = d.len() - off;
             let left = ng - gi;
-            let ch = if left == 1 { rem } else { (rem + left - 1) / left };
+            let ch = if left == 1 {
+                rem
+            } else {
+                (rem + left - 1) / left
+            };
             granges.push((off, ch));
             off += ch;
         }
@@ -145,9 +151,14 @@ pub fn pack_sdb1(
                         }
                         let (gst, glen) = gr[gi];
                         let gslice = &d[gst..gst + glen];
-                        let chain = match9::encode_group_chain_dp(gslice, block_size, hc, 135, use_dp, |b| {
-                            lean.pack(full, b, strong, gate).ok()
-                        });
+                        let chain = match9::encode_group_chain_dp(
+                            gslice,
+                            block_size,
+                            hc,
+                            135,
+                            use_dp,
+                            |b| lean.pack(full, b, strong, gate).ok(),
+                        );
                         let mut local = Vec::with_capacity(chain.len());
                         let mut boff = 0usize;
                         for (bi, (blen, lzm)) in chain.into_iter().enumerate() {
@@ -255,45 +266,43 @@ pub fn unpack_sdb1(b: &[u8], expected: usize, workers: usize, lean: &Codec) -> R
             let rref = &ready;
             let er = &err_slot;
             let nxt = &next_i;
-            hs.push(sc.spawn(move || {
-                loop {
-                    if er.lock().unwrap().is_some() {
-                        break;
+            hs.push(sc.spawn(move || loop {
+                if er.lock().unwrap().is_some() {
+                    break;
+                }
+                let idx = nxt.fetch_add(1, Ordering::Relaxed);
+                if idx >= nb {
+                    break;
+                }
+                let (rl, m, comp) = sref[idx];
+                let res: R<ReadyS> = match m {
+                    0 => {
+                        if comp.len() == rl {
+                            Ok(ReadyS::Raw)
+                        } else {
+                            Err("SDB1 raw len".into())
+                        }
                     }
-                    let idx = nxt.fetch_add(1, Ordering::Relaxed);
-                    if idx >= nb {
-                        break;
+                    1 => {
+                        if idx == 0 {
+                            match9::decode_fast_with(comp, rl, &[], |c, k| lean.decode(c, k))
+                                .map(ReadyS::Bytes)
+                        } else {
+                            match9::prepare_with(comp, rl, |c, k| lean.decode(c, k))
+                                .map(ReadyS::Prepared)
+                        }
                     }
-                    let (rl, m, comp) = sref[idx];
-                    let res: R<ReadyS> = match m {
-                        0 => {
-                            if comp.len() == rl {
-                                Ok(ReadyS::Raw)
-                            } else {
-                                Err("SDB1 raw len".into())
-                            }
-                        }
-                        1 => {
-                            if idx == 0 {
-                                match9::decode_fast_with(comp, rl, &[], |c, k| lean.decode(c, k))
-                                    .map(ReadyS::Bytes)
-                            } else {
-                                match9::prepare_with(comp, rl, |c, k| lean.decode(c, k))
-                                    .map(ReadyS::Prepared)
-                            }
-                        }
-                        2 => lean.decode(comp, rl).map(ReadyS::Bytes),
-                        3 => match9::decode_fast_with(comp, rl, &[], |c, k| lean.decode(c, k))
-                            .map(ReadyS::Bytes),
-                        _ => Err("SDB1 mode".into()),
-                    };
-                    match res {
-                        Ok(item) => {
-                            *rref[idx].lock().unwrap() = Some(item);
-                        }
-                        Err(e) => {
-                            *er.lock().unwrap() = Some(e);
-                        }
+                    2 => lean.decode(comp, rl).map(ReadyS::Bytes),
+                    3 => match9::decode_fast_with(comp, rl, &[], |c, k| lean.decode(c, k))
+                        .map(ReadyS::Bytes),
+                    _ => Err("SDB1 mode".into()),
+                };
+                match res {
+                    Ok(item) => {
+                        *rref[idx].lock().unwrap() = Some(item);
+                    }
+                    Err(e) => {
+                        *er.lock().unwrap() = Some(e);
                     }
                 }
             }));
@@ -309,7 +318,11 @@ pub fn unpack_sdb1(b: &[u8], expected: usize, workers: usize, lean: &Codec) -> R
     let mut out = Vec::with_capacity(expected);
     let mut group_start = 0usize;
     for (idx, &(_, m, comp)) in specs.iter().enumerate() {
-        let item = ready[idx].lock().unwrap().take().ok_or("SDB1 missing blk")?;
+        let item = ready[idx]
+            .lock()
+            .unwrap()
+            .take()
+            .ok_or("SDB1 missing blk")?;
         if m == 3 {
             group_start = out.len();
         }

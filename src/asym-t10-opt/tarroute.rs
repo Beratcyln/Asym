@@ -2,7 +2,7 @@
 // Separates 512-byte tar headers/padding into `meta`, recompresses embedded ZIP/JAR/PDF/JPEG/PNG/PE/ELF
 // members with dedicated lossless codecs, groups remaining members by content type/extension,
 // and compresses/decompresses all buckets and special members in parallel with full CRC32 verification.
-use crate::{codec::Codec, filters, image, match9, peb2, pdfroute, png, ziproute, R};
+use crate::{codec::Codec, filters, image, match9, pdfroute, peb2, png, ziproute, R};
 use std::fs::File;
 use std::io::Read;
 use std::path::Path;
@@ -108,15 +108,28 @@ fn classify_member(name: &str, data: &[u8]) -> (String, u8) {
         _ => String::new(),
     };
     let bucket = match ext.as_str() {
-        "c" | "h" | "cc" | "cpp" | "cxx" | "hpp" | "hh" | "rs" | "go" | "java" | "cs" | "py" | "pyi" | "pxd" | "pyx" | "pl" | "sh" | "s" | "asm" | "m"
-        | "html" | "htm" | "sgml" | "xml" | "xul" | "dtd" | "rdf" | "css" | "js" | "ts" | "json" | "svg" | "xsl" | "xslt"
-        | "txt" | "md" | "rst" | "yml" | "yaml" | "toml" | "bat" | "ps1" | "cmake" | "properties" | "ini" | "cfg" | "conf" | "man" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "tex" | "log" | "csv" | "tsv" | "po" | "in" | "am" | "ac" | "m4" => 2,
-        "so" | "dll" | "exe" | "o" | "a" | "lib" | "dylib" | "xpt" | "bin" | "elf" | "wasm" | "class" => 5,
-        "gif" | "png" | "jpg" | "jpeg" | "ico" | "bmp" | "zip" | "jar" | "gz" | "xz" | "bz2" | "pdf" | "ttf" | "otf" | "woff" => 6,
+        "c" | "h" | "cc" | "cpp" | "cxx" | "hpp" | "hh" | "rs" | "go" | "java" | "cs" | "py"
+        | "pyi" | "pxd" | "pyx" | "pl" | "sh" | "s" | "asm" | "m" | "html" | "htm" | "sgml"
+        | "xml" | "xul" | "dtd" | "rdf" | "css" | "js" | "ts" | "json" | "svg" | "xsl" | "xslt"
+        | "txt" | "md" | "rst" | "yml" | "yaml" | "toml" | "bat" | "ps1" | "cmake"
+        | "properties" | "ini" | "cfg" | "conf" | "man" | "1" | "2" | "3" | "4" | "5" | "6"
+        | "7" | "8" | "tex" | "log" | "csv" | "tsv" | "po" | "in" | "am" | "ac" | "m4" => 2,
+        "so" | "dll" | "exe" | "o" | "a" | "lib" | "dylib" | "xpt" | "bin" | "elf" | "wasm"
+        | "class" => 5,
+        "gif" | "png" | "jpg" | "jpeg" | "ico" | "bmp" | "zip" | "jar" | "gz" | "xz" | "bz2"
+        | "pdf" | "ttf" | "otf" | "woff" => 6,
         _ => {
-            if data.starts_with(b"\x7fELF") || data.starts_with(b"MZ") || data.starts_with(b"\x83\x01") {
+            if data.starts_with(b"\x7fELF")
+                || data.starts_with(b"MZ")
+                || data.starts_with(b"\x83\x01")
+            {
                 5
-            } else if data.starts_with(b"PK\x03\x04") || data.starts_with(b"\x89PNG\r\n\x1a\n") || data.starts_with(b"\xff\xd8\xff") || data.starts_with(b"GIF8") || data.starts_with(b"%PDF-") {
+            } else if data.starts_with(b"PK\x03\x04")
+                || data.starts_with(b"\x89PNG\r\n\x1a\n")
+                || data.starts_with(b"\xff\xd8\xff")
+                || data.starts_with(b"GIF8")
+                || data.starts_with(b"%PDF-")
+            {
                 6
             } else if filters::textish(&data[..data.len().min(4096)]) {
                 2
@@ -178,7 +191,11 @@ fn parse_tar(d: &[u8]) -> Option<Vec<TarMember>> {
                 let base_n = String::from_utf8_lossy(&blk[..nend]);
                 let pend = blk[345..500].iter().position(|&b| b == 0).unwrap_or(155);
                 if pend > 0 && &blk[257..262] == b"ustar" {
-                    format!("{}/{}", String::from_utf8_lossy(&blk[345..345 + pend]), base_n)
+                    format!(
+                        "{}/{}",
+                        String::from_utf8_lossy(&blk[345..345 + pend]),
+                        base_n
+                    )
                 } else {
                     base_n.into_owned()
                 }
@@ -239,9 +256,11 @@ fn try_special_member(
     } else if slice.starts_with(b"\x89PNG\r\n\x1a\n") {
         png::encode(slice).map(|v| (6u8, v))
     } else if n >= (1 << 20) && (slice.starts_with(b"MZ") || slice.starts_with(b"\x7fELF")) {
-        peb2::pack_bytes_to_apeb2(slice, name, 1, lean, full, strong, gate, 2, 1, 16384, 10, 10)
-            .ok()
-            .map(|v| (7u8, v))
+        peb2::pack_bytes_to_apeb2(
+            slice, name, 1, lean, full, strong, gate, 2, 1, 16384, 10, 10,
+        )
+        .ok()
+        .map(|v| (7u8, v))
     } else {
         None
     };
@@ -276,13 +295,15 @@ pub fn pack_tar1(
                     || sl.starts_with(b"%PDF-")
                     || sl.starts_with(b"\xff\xd8\xff")
                     || sl.starts_with(b"\x89PNG\r\n\x1a\n")
-                    || (m.len >= (1 << 20) && (sl.starts_with(b"MZ") || sl.starts_with(b"\x7fELF"))))
+                    || (m.len >= (1 << 20)
+                        && (sl.starts_with(b"MZ") || sl.starts_with(b"\x7fELF"))))
         })
         .map(|(i, _)| i)
         .collect();
 
-    let spec_out: Vec<std::sync::Mutex<Option<(u8, Vec<u8>)>>> =
-        (0..spec_cands.len()).map(|_| std::sync::Mutex::new(None)).collect();
+    let spec_out: Vec<std::sync::Mutex<Option<(u8, Vec<u8>)>>> = (0..spec_cands.len())
+        .map(|_| std::sync::Mutex::new(None))
+        .collect();
     if !spec_cands.is_empty() {
         let next_s = AtomicUsize::new(0);
         let nt = workers.max(1).min(spec_cands.len());
@@ -343,7 +364,11 @@ pub fn pack_tar1(
             let mc = &members[c];
             let (da, ba) = ma.name.rsplit_once('/').unwrap_or(("", &ma.name));
             let (dc, bc) = mc.name.rsplit_once('/').unwrap_or(("", &mc.name));
-            ma.ext.cmp(&mc.ext).then(da.cmp(dc)).then(ba.cmp(bc)).then(a.cmp(&c))
+            ma.ext
+                .cmp(&mc.ext)
+                .then(da.cmp(dc))
+                .then(ba.cmp(bc))
+                .then(a.cmp(&c))
         });
         let total_b: usize = bucket_members[b].iter().map(|&i| members[i].len).sum();
         let mut buf = Vec::with_capacity(total_b);
@@ -383,8 +408,18 @@ pub fn pack_tar1(
     // Large binary bucket (bucket 5, > 8 MiB) uses chained persistent-finder LZM9+DP (with BWT comparison),
     // split into 2 parallel groups in Balanced mode or 1 continuous group (<= 64 MiB) in Max mode!
     enum PlanTask {
-        BwtChunk { bucket: u8, off: usize, len: usize },
-        LzGroup { bucket: u8, off: usize, len: usize, hc: usize, use_dp: bool },
+        BwtChunk {
+            bucket: u8,
+            off: usize,
+            len: usize,
+        },
+        LzGroup {
+            bucket: u8,
+            off: usize,
+            len: usize,
+            hc: usize,
+            use_dp: bool,
+        },
     }
     let mut tasks: Vec<PlanTask> = Vec::new();
     for b in 0..NUM_BUCKETS {
@@ -405,7 +440,11 @@ pub fn pack_tar1(
             for gi in 0..ng {
                 let rem = len - off;
                 let left = ng - gi;
-                let ch = if left == 1 { rem } else { (rem + left - 1) / left };
+                let ch = if left == 1 {
+                    rem
+                } else {
+                    (rem + left - 1) / left
+                };
                 tasks.push(PlanTask::LzGroup {
                     bucket: b as u8,
                     off,
@@ -416,7 +455,11 @@ pub fn pack_tar1(
                 off += ch;
             }
         } else {
-            let bwt_blk = if !fast || (b == 2 && len >= (32 << 20)) { 16 << 20 } else { 8 << 20 };
+            let bwt_blk = if !fast || (b == 2 && len >= (32 << 20)) {
+                16 << 20
+            } else {
+                8 << 20
+            };
             let mut off = 0usize;
             while off < len {
                 let ch = (len - off).min(bwt_blk);
@@ -433,13 +476,18 @@ pub fn pack_tar1(
     // Run largest tasks first in parallel across workers
     let mut order: Vec<usize> = (0..tasks.len()).collect();
     order.sort_by(|&a, &b| {
-        let la = match tasks[a] { PlanTask::BwtChunk { len, .. } | PlanTask::LzGroup { len, .. } => len };
-        let lb = match tasks[b] { PlanTask::BwtChunk { len, .. } | PlanTask::LzGroup { len, .. } => len };
+        let la = match tasks[a] {
+            PlanTask::BwtChunk { len, .. } | PlanTask::LzGroup { len, .. } => len,
+        };
+        let lb = match tasks[b] {
+            PlanTask::BwtChunk { len, .. } | PlanTask::LzGroup { len, .. } => len,
+        };
         lb.cmp(&la)
     });
 
-    let task_res: Vec<std::sync::Mutex<Option<Vec<EncJob>>>> =
-        (0..tasks.len()).map(|_| std::sync::Mutex::new(None)).collect();
+    let task_res: Vec<std::sync::Mutex<Option<Vec<EncJob>>>> = (0..tasks.len())
+        .map(|_| std::sync::Mutex::new(None))
+        .collect();
     let next_t = AtomicUsize::new(0);
     let nt = workers.max(1).min(tasks.len().max(1));
 
@@ -483,15 +531,22 @@ pub fn pack_tar1(
                             bytes: best,
                         }]
                     }
-                    PlanTask::LzGroup { bucket, off, len, hc, use_dp } => {
+                    PlanTask::LzGroup {
+                        bucket,
+                        off,
+                        len,
+                        hc,
+                        use_dp,
+                    } => {
                         let sl = &bref[bucket as usize][off..off + len];
-                        let chain = match9::encode_group_chain_dp(sl, 16 << 20, hc, 135, use_dp, |b| {
-                            if fast {
-                                lean.pack_r12(b).ok()
-                            } else {
-                                lean.pack(full, b, strong, gate).ok()
-                            }
-                        });
+                        let chain =
+                            match9::encode_group_chain_dp(sl, 16 << 20, hc, 135, use_dp, |b| {
+                                if fast {
+                                    lean.pack_r12(b).ok()
+                                } else {
+                                    lean.pack(full, b, strong, gate).ok()
+                                }
+                            });
                         let mut out_jobs = Vec::with_capacity(chain.len());
                         let mut boff = 0usize;
                         for (bi, (blen, lzm)) in chain.into_iter().enumerate() {
@@ -505,7 +560,10 @@ pub fn pack_tar1(
                                     best = v;
                                 }
                             }
-                            if best.len().saturating_mul(100) > blen.saturating_mul(if fast { 42 } else { 36 }) && blen <= (16 << 20) {
+                            if best.len().saturating_mul(100)
+                                > blen.saturating_mul(if fast { 42 } else { 36 })
+                                && blen <= (16 << 20)
+                            {
                                 let nv = if fast {
                                     lean.pack_r12(bsl)
                                 } else {
@@ -611,7 +669,11 @@ pub fn unpack_tar1(b: &[u8], expected: usize, workers: usize, lean: &Codec) -> R
         let raw_len = u32le(b, p + 3).ok_or("TAR1 rlen")?;
         let comp_len = u32le(b, p + 7).ok_or("TAR1 clen")?;
         p += 11;
-        if kind > 1 || raw_len == 0 || raw_len > MAX_TAR || p.checked_add(comp_len).map_or(true, |e| e > b.len()) {
+        if kind > 1
+            || raw_len == 0
+            || raw_len > MAX_TAR
+            || p.checked_add(comp_len).map_or(true, |e| e > b.len())
+        {
             return Err("TAR1 job bounds".into());
         }
         if kind == 0 && (sub_id as usize >= NUM_BUCKETS || enc_mode > 3) {
@@ -636,8 +698,9 @@ pub fn unpack_tar1(b: &[u8], expected: usize, workers: usize, lean: &Codec) -> R
     // 1. Decode/prepare all independent jobs in parallel across workers!
     let mut order: Vec<usize> = (0..jobs.len()).collect();
     order.sort_by(|&a, &c| jobs[c].raw_len.cmp(&jobs[a].raw_len));
-    let ready: Vec<std::sync::Mutex<Option<ReadyT>>> =
-        (0..jobs.len()).map(|_| std::sync::Mutex::new(None)).collect();
+    let ready: Vec<std::sync::Mutex<Option<ReadyT>>> = (0..jobs.len())
+        .map(|_| std::sync::Mutex::new(None))
+        .collect();
     let err_slot: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
     let next_i = AtomicUsize::new(0);
     let nt = workers.max(1).min(jobs.len());
@@ -669,8 +732,10 @@ pub fn unpack_tar1(b: &[u8], expected: usize, workers: usize, lean: &Codec) -> R
                                 Err("TAR1 raw mismatch".into())
                             }
                         }
-                        1 => match9::decode_fast_with(job.comp, job.raw_len, &[], |c, k| lean.decode(c, k))
-                            .map(ReadyT::Bytes),
+                        1 => match9::decode_fast_with(job.comp, job.raw_len, &[], |c, k| {
+                            lean.decode(c, k)
+                        })
+                        .map(ReadyT::Bytes),
                         2 => lean.decode(job.comp, job.raw_len).map(ReadyT::Bytes),
                         3 => match9::prepare_with(job.comp, job.raw_len, |c, k| lean.decode(c, k))
                             .map(ReadyT::Prepared),
@@ -678,9 +743,13 @@ pub fn unpack_tar1(b: &[u8], expected: usize, workers: usize, lean: &Codec) -> R
                     }
                 } else {
                     match job.sub_id {
-                        1 => ziproute::unpack_zip3(job.comp, job.raw_len, 1, lean).map(ReadyT::Bytes),
+                        1 => {
+                            ziproute::unpack_zip3(job.comp, job.raw_len, 1, lean).map(ReadyT::Bytes)
+                        }
                         2 => ziproute::decode(job.comp, job.raw_len).map(ReadyT::Bytes),
-                        3 => pdfroute::unpack_pdf2(job.comp, job.raw_len, 1, lean).map(ReadyT::Bytes),
+                        3 => {
+                            pdfroute::unpack_pdf2(job.comp, job.raw_len, 1, lean).map(ReadyT::Bytes)
+                        }
                         4 => pdfroute::decode(job.comp, job.raw_len).map(ReadyT::Bytes),
                         5 => image::decode(job.comp, job.raw_len).map(ReadyT::Bytes),
                         6 => png::decode(job.comp, job.raw_len).map(ReadyT::Bytes),

@@ -211,7 +211,11 @@ fn stride_score(sample: &[u8], w: usize) -> (u64, u64) {
         let a = sample[i];
         let b = sample[i - w];
         let diff = a.wrapping_sub(b);
-        let mag = if diff <= 128 { diff as u64 } else { (256 - diff as u16) as u64 };
+        let mag = if diff <= 128 {
+            diff as u64
+        } else {
+            (256 - diff as u16) as u64
+        };
         sum_d += mag;
         sum_eq += if a == b { 0 } else { 64 };
         cnt += 1;
@@ -219,7 +223,13 @@ fn stride_score(sample: &[u8], w: usize) -> (u64, u64) {
     (sum_d * 1000 / cnt.max(1), sum_eq * 1000 / cnt.max(1))
 }
 
-fn eval_stride_windows(windows: &[&[u8]], w: usize, pref_op: u8, raw_sizes: &[usize], lean: &Codec) -> Option<(usize, u8)> {
+fn eval_stride_windows(
+    windows: &[&[u8]],
+    w: usize,
+    pref_op: u8,
+    raw_sizes: &[usize],
+    lean: &Codec,
+) -> Option<(usize, u8)> {
     let total_raw: usize = raw_sizes.iter().sum();
     let ops = [pref_op, 1 - pref_op, 2u8, 3u8];
     let mut best: Option<(usize, u8)> = None;
@@ -258,7 +268,9 @@ pub fn has_stride_signal_file(p: &Path, size: u64, lean: &Codec) -> bool {
     if sz < MIN_STR || sz > MAX_STR {
         return false;
     }
-    let Ok(mut f) = File::open(p) else { return false };
+    let Ok(mut f) = File::open(p) else {
+        return false;
+    };
     let mut head = [0u8; 4096];
     if f.read_exact(&mut head).is_err() {
         return false;
@@ -310,9 +322,18 @@ pub fn has_stride_signal_file(p: &Path, size: u64, lean: &Codec) -> bool {
     let wins: Vec<&[u8]> = bufs.iter().map(|b| b.as_slice()).collect();
     let raw_sizes: Vec<usize> = wins
         .iter()
-        .map(|win| lean.pack_r12(win).map(|v| v.len()).unwrap_or(win.len()).min(win.len()))
+        .map(|win| {
+            lean.pack_r12(win)
+                .map(|v| v.len())
+                .unwrap_or(win.len())
+                .min(win.len())
+        })
         .collect();
-    let try_n = if std::env::var_os("ASYM_FAST_PRESET").is_some() { 1 } else { 3 };
+    let try_n = if std::env::var_os("ASYM_FAST_PRESET").is_some() {
+        1
+    } else {
+        3
+    };
     for &(_, w, pref_op) in ranked.iter().take(try_n) {
         if eval_stride_windows(&wins, w, pref_op, &raw_sizes, lean).is_some() {
             return true;
@@ -367,9 +388,18 @@ fn detect_stride(d: &[u8], lean: &Codec) -> Option<(usize, u8)> {
     ranked.sort_unstable();
     let raw_sizes: Vec<usize> = wins
         .iter()
-        .map(|win| lean.pack_r12(win).map(|v| v.len()).unwrap_or(win.len()).min(win.len()))
+        .map(|win| {
+            lean.pack_r12(win)
+                .map(|v| v.len())
+                .unwrap_or(win.len())
+                .min(win.len())
+        })
         .collect();
-    let try_n = if std::env::var_os("ASYM_FAST_PRESET").is_some() { 1 } else { 3 };
+    let try_n = if std::env::var_os("ASYM_FAST_PRESET").is_some() {
+        1
+    } else {
+        3
+    };
     let mut best: Option<(usize, usize, u8)> = None;
     for &(_, w, pref_op) in ranked.iter().take(try_n) {
         if let Some((sz, op)) = eval_stride_windows(&wins, w, pref_op, &raw_sizes, lean) {
@@ -417,7 +447,8 @@ fn pack_str1_params(
     strong: bool,
     gate: Option<i32>,
 ) -> Option<Vec<u8>> {
-    let fast = std::env::var_os("ASYM_FAST_BWT").is_some() || std::env::var_os("ASYM_PEB2_FAST_BWT").is_some();
+    let fast = std::env::var_os("ASYM_FAST_BWT").is_some()
+        || std::env::var_os("ASYM_PEB2_FAST_BWT").is_some();
     let target_blk = if fast {
         let want = (d.len() / workers.max(4)).clamp(2 << 20, 8 << 20);
         (want / w).max(1) * w
@@ -442,8 +473,9 @@ fn pack_str1_params(
     }
 
     let next_i = AtomicUsize::new(0);
-    let res: Vec<std::sync::Mutex<Option<(u8, Vec<u8>)>>> =
-        (0..ranges.len()).map(|_| std::sync::Mutex::new(None)).collect();
+    let res: Vec<std::sync::Mutex<Option<(u8, Vec<u8>)>>> = (0..ranges.len())
+        .map(|_| std::sync::Mutex::new(None))
+        .collect();
     let nthreads = workers.max(1).min(ranges.len().max(1));
     let fast_preset = std::env::var_os("ASYM_FAST_PRESET").is_some();
     let keep_tr = !fast_preset && d.len() >= (2 << 20) && d.len() <= (64 << 20);
@@ -454,37 +486,35 @@ fn pack_str1_params(
             let rref = &ranges;
             let oref = &res;
             let nxt = &next_i;
-            hs.push(sc.spawn(move || {
-                loop {
-                    let idx = nxt.fetch_add(1, Ordering::Relaxed);
-                    if idx >= rref.len() {
-                        break;
-                    }
-                    let (start, len) = rref[idx];
-                    let src_slice = &d[start..start + len];
-                    let tr_owned;
-                    let tr: &[u8] = if w == 1 && op == 0 {
-                        src_slice
-                    } else {
-                        tr_owned = transform_chunk(src_slice, w, op);
-                        &tr_owned
-                    };
-                    let mut best_m = 0u8;
-                    let mut best: Option<Vec<u8>> = None;
-                    let enc = if fast {
-                        lean.pack_r12(tr)
-                    } else {
-                        lean.pack(full, tr, strong, gate)
-                    };
-                    if let Ok(v) = enc {
-                        if v.len() < tr.len() {
-                            best_m = 2;
-                            best = Some(v);
-                        }
-                    }
-                    let final_bytes = best.unwrap_or_else(|| tr.to_vec());
-                    *oref[idx].lock().unwrap() = Some((best_m, final_bytes));
+            hs.push(sc.spawn(move || loop {
+                let idx = nxt.fetch_add(1, Ordering::Relaxed);
+                if idx >= rref.len() {
+                    break;
                 }
+                let (start, len) = rref[idx];
+                let src_slice = &d[start..start + len];
+                let tr_owned;
+                let tr: &[u8] = if w == 1 && op == 0 {
+                    src_slice
+                } else {
+                    tr_owned = transform_chunk(src_slice, w, op);
+                    &tr_owned
+                };
+                let mut best_m = 0u8;
+                let mut best: Option<Vec<u8>> = None;
+                let enc = if fast {
+                    lean.pack_r12(tr)
+                } else {
+                    lean.pack(full, tr, strong, gate)
+                };
+                if let Ok(v) = enc {
+                    if v.len() < tr.len() {
+                        best_m = 2;
+                        best = Some(v);
+                    }
+                }
+                let final_bytes = best.unwrap_or_else(|| tr.to_vec());
+                *oref[idx].lock().unwrap() = Some((best_m, final_bytes));
             }));
         }
         for h in hs {
@@ -526,7 +556,11 @@ fn pack_str1_params(
                         continue;
                     }
                 }
-                if let Ok(nv) = if fast { lean.pack_r12(sl) } else { lean.pack_bwt(sl) } {
+                if let Ok(nv) = if fast {
+                    lean.pack_r12(sl)
+                } else {
+                    lean.pack_bwt(sl)
+                } {
                     if nv.len() < blen {
                         lz_sum += nv.len();
                         lz_blks.push((blen, 2, nv));
@@ -536,10 +570,18 @@ fn pack_str1_params(
                 lz_sum += blen;
                 lz_blks.push((blen, 0, sl.to_vec()));
             }
-            if coff == buf.len() && has_lz_blk { Some((lz_sum, lz_blks)) } else { None }
+            if coff == buf.len() && has_lz_blk {
+                Some((lz_sum, lz_blks))
+            } else {
+                None
+            }
         };
 
-        let tr_all = if w == 1 && op == 0 { d.to_vec() } else { transform_chunk(d, w, op) };
+        let tr_all = if w == 1 && op == 0 {
+            d.to_vec()
+        } else {
+            transform_chunk(d, w, op)
+        };
         let mut best_sum = bwt_sum;
         if let Some((lz_sum, lz_blks)) = run_chain(&tr_all) {
             if lz_sum + 16 < best_sum {
@@ -621,17 +663,25 @@ pub fn unpack_str1(b: &[u8], expected: usize, workers: usize, lean: &Codec) -> R
         for &(rl, m, comp) in &specs {
             match m {
                 0 => {
-                    if comp.len() != rl { return Err("STR1 raw len".into()); }
+                    if comp.len() != rl {
+                        return Err("STR1 raw len".into());
+                    }
                     tr_all.extend_from_slice(comp);
                 }
                 1 => {
-                    let v = crate::match9::decode_fast_with(comp, rl, &tr_all, |c, k| lean.decode(c, k))?;
-                    if v.len() != rl { return Err("STR1 lz len".into()); }
+                    let v = crate::match9::decode_fast_with(comp, rl, &tr_all, |c, k| {
+                        lean.decode(c, k)
+                    })?;
+                    if v.len() != rl {
+                        return Err("STR1 lz len".into());
+                    }
                     tr_all.extend_from_slice(&v);
                 }
                 2 => {
                     let v = lean.decode(comp, rl)?;
-                    if v.len() != rl { return Err("STR1 bwt len".into()); }
+                    if v.len() != rl {
+                        return Err("STR1 bwt len".into());
+                    }
                     tr_all.extend_from_slice(&v);
                 }
                 _ => return Err("STR1 bad m".into()),
@@ -665,36 +715,38 @@ pub fn unpack_str1(b: &[u8], expected: usize, workers: usize, lean: &Codec) -> R
             let dref = &dec;
             let er = &err_slot;
             let nxt = &next_i;
-            hs.push(sc.spawn(move || {
-                loop {
-                    if er.lock().unwrap().is_some() {
-                        break;
-                    }
-                    let idx = nxt.fetch_add(1, Ordering::Relaxed);
-                    if idx >= nb {
-                        break;
-                    }
-                    let (rl, m, comp) = sref[idx];
-                    let r = if m == 0 {
-                        if comp.len() == rl {
-                            Ok(comp.to_vec())
-                        } else {
-                            Err("STR1 raw len".into())
-                        }
+            hs.push(sc.spawn(move || loop {
+                if er.lock().unwrap().is_some() {
+                    break;
+                }
+                let idx = nxt.fetch_add(1, Ordering::Relaxed);
+                if idx >= nb {
+                    break;
+                }
+                let (rl, m, comp) = sref[idx];
+                let r = if m == 0 {
+                    if comp.len() == rl {
+                        Ok(comp.to_vec())
                     } else {
-                        lean.decode(comp, rl)
-                    };
-                    match r {
-                        Ok(v) if v.len() == rl => {
-                            let inv = if w == 1 && op == 0 { v } else { inverse_chunk(&v, w, op) };
-                            *dref[idx].lock().unwrap() = Some(inv);
-                        }
-                        Ok(_) => {
-                            *er.lock().unwrap() = Some("STR1 dec len".into());
-                        }
-                        Err(e) => {
-                            *er.lock().unwrap() = Some(e);
-                        }
+                        Err("STR1 raw len".into())
+                    }
+                } else {
+                    lean.decode(comp, rl)
+                };
+                match r {
+                    Ok(v) if v.len() == rl => {
+                        let inv = if w == 1 && op == 0 {
+                            v
+                        } else {
+                            inverse_chunk(&v, w, op)
+                        };
+                        *dref[idx].lock().unwrap() = Some(inv);
+                    }
+                    Ok(_) => {
+                        *er.lock().unwrap() = Some("STR1 dec len".into());
+                    }
+                    Err(e) => {
+                        *er.lock().unwrap() = Some(e);
                     }
                 }
             }));

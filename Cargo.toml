@@ -1,0 +1,22 @@
+[package]
+name = "asym-archiver"
+version = "1.0.0"
+edition = "2021"
+license = "GPL-3.0-only"
+description = "Independent 100% lossless compression engine (.ayz) & cross-platform archiver with zero third-party compression libraries"
+repository = "https://github.com/Beratcyln/Asym"
+readme = "README.md"
+keywords = ["compression", "archiver", "lossless", "simd", "reed-solomon"]
+categories = ["compression", "command-line-utilities"]
+
+[[bin]]
+name = "asym-cli"
+path = "src/asym-t10-opt/main.rs"
+
+[dependencies]
+# Zero third-party compression crates — 100% self-contained core engine.
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+strip = "symbols"

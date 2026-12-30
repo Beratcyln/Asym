@@ -210,7 +210,16 @@ asym-cli pack archive.ayz HugeFolder --preset balanced --mem-limit 1024
 
 ## Building from Source
 
-See [docs/LINUX_PORT_GUIDE.md](docs/LINUX_PORT_GUIDE.md) and [.github/workflows/ci-build.yml](.github/workflows/ci-build.yml) for single-command builds across Windows (x64/ARM64), Linux (x64/ARM64), and macOS (Apple Silicon).
+```bash
+# 1. Build the C++17 SIMD backend (Windows example; see ci-build.yml for Linux/macOS/ARM64)
+g++ -O3 -std=c++17 -march=x86-64-v3 -shared -s src/native29/native29.cpp -o bin/native29.dll -static-libgcc -static-libstdc++
+
+# 2. Build & test the zero-dependency Rust engine via Cargo
+cargo build --release
+cargo test
+```
+
+See [docs/LINUX_PORT_GUIDE.md](docs/LINUX_PORT_GUIDE.md) and [.github/workflows/ci-build.yml](.github/workflows/ci-build.yml) for all 5 platforms (Windows x64/ARM64, Linux x64/ARM64, macOS Apple Silicon).
 
 ---
 

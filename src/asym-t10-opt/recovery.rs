@@ -2,11 +2,11 @@
 // & Archive Metadata Trailer (ASYM1: Comment + Lock Flag)
 // Zero external dependencies; works transparently on plain & ASYE1 encrypted .ayz archives.
 
+use crate::sha::Sha;
+use crate::{io, need, R};
 use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::Path;
-use crate::sha::Sha;
-use crate::{io, need, R};
 
 // ==================== TRAILER MAGICS ====================
 // Layering order at EOF (inner -> outer):
@@ -208,7 +208,8 @@ pub fn read_meta_end(data: &[u8]) -> Option<(usize, String, bool)> {
     if &data[data.len() - 8..] != META_END {
         return None;
     }
-    let total_len = u32::from_le_bytes(data[data.len() - 12..data.len() - 8].try_into().ok()?) as usize;
+    let total_len =
+        u32::from_le_bytes(data[data.len() - 12..data.len() - 8].try_into().ok()?) as usize;
     if total_len < 37 || total_len > data.len() {
         return None;
     }
@@ -292,7 +293,8 @@ struct RecHeader {
 
 impl RecHeader {
     fn encode(&self) -> Vec<u8> {
-        let mut out = Vec::with_capacity(68 + (self.sector_tags.len() + self.parity_tags.len()) * 8);
+        let mut out =
+            Vec::with_capacity(68 + (self.sector_tags.len() + self.parity_tags.len()) * 8);
         out.extend_from_slice(REC_MAGIC);
         out.push(2u8); // v2 includes parity_tags so damaged parity sectors are skipped automatically
         out.push(self.recovery_pct);
@@ -329,10 +331,19 @@ impl RecHeader {
         let k_data = u16::from_le_bytes(buf[26..28].try_into().ok()?) as usize;
         let m_parity = u16::from_le_bytes(buf[28..30].try_into().ok()?) as usize;
         let num_stripes = u32::from_le_bytes(buf[30..34].try_into().ok()?) as usize;
-        if sector_size < 512 || sector_size > 1048576 || k_data == 0 || m_parity == 0 || k_data + m_parity > 255 {
+        if sector_size < 512
+            || sector_size > 1048576
+            || k_data == 0
+            || m_parity == 0
+            || k_data + m_parity > 255
+        {
             return None;
         }
-        let pcount = if ver >= 2 { num_stripes.checked_mul(m_parity)? } else { 0 };
+        let pcount = if ver >= 2 {
+            num_stripes.checked_mul(m_parity)?
+        } else {
+            0
+        };
         let hdr_len = 66 + num_sectors.checked_add(pcount)?.checked_mul(8)? + 4;
         if buf.len() < hdr_len {
             return None;
@@ -385,14 +396,27 @@ fn choose_rs_params(data_len: usize, pct: u8) -> (usize, usize, usize) {
         65536
     };
     let num_sectors = (data_len + sector_size - 1) / sector_size;
-    let k_target = if p <= 2 { 64 } else if p <= 5 { 60 } else if p <= 10 { 50 } else { 40 };
+    let k_target = if p <= 2 {
+        64
+    } else if p <= 5 {
+        60
+    } else if p <= 10 {
+        50
+    } else {
+        40
+    };
     let k = num_sectors.max(1).min(k_target);
     let m = ((k * p + 99) / 100).max(1).min(24);
     (sector_size, k, m)
 }
 
 #[inline]
-fn get_sector<'a>(data: &'a [u8], idx: usize, sector_size: usize, scratch: &'a mut [u8]) -> &'a [u8] {
+fn get_sector<'a>(
+    data: &'a [u8],
+    idx: usize,
+    sector_size: usize,
+    scratch: &'a mut [u8],
+) -> &'a [u8] {
     let off = idx * sector_size;
     if off + sector_size <= data.len() {
         &data[off..off + sector_size]
@@ -409,7 +433,10 @@ fn get_sector<'a>(data: &'a [u8], idx: usize, sector_size: usize, scratch: &'a m
 pub fn append_recovery_record(archive_path: &Path, pct: u8) -> R<()> {
     let p = pct.clamp(1, 20);
     let data = io(fs::read(archive_path))?;
-    need(!data.is_empty(), "cannot add recovery record to empty archive")?;
+    need(
+        !data.is_empty(),
+        "cannot add recovery record to empty archive",
+    )?;
     // Ensure we don't double-append recovery
     let base_len = find_recovery_offset(&data).unwrap_or(data.len());
     let payload = &data[..base_len];
@@ -446,7 +473,9 @@ pub fn append_recovery_record(archive_path: &Path, pct: u8) -> R<()> {
     }
     let mut parity_tags = Vec::with_capacity(num_stripes * m);
     for pi in 0..(num_stripes * m) {
-        parity_tags.push(sector_tag8(&parity_all[pi * sector_size..(pi + 1) * sector_size]));
+        parity_tags.push(sector_tag8(
+            &parity_all[pi * sector_size..(pi + 1) * sector_size],
+        ));
     }
 
     let hdr = RecHeader {
@@ -473,7 +502,11 @@ pub fn append_recovery_record(archive_path: &Path, pct: u8) -> R<()> {
     footer.extend_from_slice(REC_END);
 
     // Rewrite cleanly (handles case where old recovery record was replaced)
-    let mut f = io(OpenOptions::new().write(true).create(true).truncate(true).open(archive_path))?;
+    let mut f = io(OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .open(archive_path))?;
     io(f.write_all(payload))?;
     io(f.write_all(&hdr_bytes))?;
     io(f.write_all(&parity_all))?;
@@ -559,12 +592,17 @@ pub fn inspect_archive_trailers(path: &Path) -> ArchiveMeta {
                         let mut blk = vec![0u8; tlen as usize];
                         if f.read_exact(&mut blk).is_ok() {
                             if blk.len() >= 37 && &blk[0..8] == META_MAGIC {
-                                let stored_crc = u32::from_le_bytes(blk[blk.len() - 16..blk.len() - 12].try_into().unwrap());
+                                let stored_crc = u32::from_le_bytes(
+                                    blk[blk.len() - 16..blk.len() - 12].try_into().unwrap(),
+                                );
                                 if crc32(&blk[..blk.len() - 16]) == stored_crc {
                                     meta.locked = (blk[8] & 1) != 0;
-                                    let clen = u32::from_le_bytes(blk[9..13].try_into().unwrap()) as usize;
+                                    let clen =
+                                        u32::from_le_bytes(blk[9..13].try_into().unwrap()) as usize;
                                     if clen <= 65536 && 13 + clen + 24 == blk.len() {
-                                        if let Ok(c) = String::from_utf8(blk[13..13 + clen].to_vec()) {
+                                        if let Ok(c) =
+                                            String::from_utf8(blk[13..13 + clen].to_vec())
+                                        {
                                             meta.comment = c;
                                         }
                                     }
@@ -595,9 +633,13 @@ pub fn raw_archive_len(path: &Path) -> Option<u64> {
                 if f.seek(SeekFrom::Start(end_pos - tlen)).is_ok() {
                     let mut blk = vec![0u8; tlen as usize];
                     if f.read_exact(&mut blk).is_ok() && &blk[0..8] == META_MAGIC {
-                        let stored_crc = u32::from_le_bytes(blk[blk.len() - 16..blk.len() - 12].try_into().unwrap());
+                        let stored_crc = u32::from_le_bytes(
+                            blk[blk.len() - 16..blk.len() - 12].try_into().unwrap(),
+                        );
                         if crc32(&blk[..blk.len() - 16]) == stored_crc {
-                            let core_len = u64::from_le_bytes(blk[blk.len() - 24..blk.len() - 16].try_into().unwrap());
+                            let core_len = u64::from_le_bytes(
+                                blk[blk.len() - 24..blk.len() - 16].try_into().unwrap(),
+                            );
                             if core_len == end_pos - tlen {
                                 end_pos = core_len;
                             }
@@ -607,11 +649,19 @@ pub fn raw_archive_len(path: &Path) -> Option<u64> {
             }
         }
     }
-    if end_pos < flen { Some(end_pos) } else { None }
+    if end_pos < flen {
+        Some(end_pos)
+    } else {
+        None
+    }
 }
 
 // Set or update comment / lock flag on an existing .ayz archive (re-sealing recovery record if present!)
-pub fn set_archive_meta(archive_path: &Path, new_comment: Option<&str>, set_locked: Option<bool>) -> R<()> {
+pub fn set_archive_meta(
+    archive_path: &Path,
+    new_comment: Option<&str>,
+    set_locked: Option<bool>,
+) -> R<()> {
     let old = inspect_archive_trailers(archive_path);
     if old.locked {
         return Err("Archive is locked (read-only) and cannot be modified.".into());
@@ -697,7 +747,10 @@ pub fn repair_archive(damaged_path: &Path, output_path: &Path) -> R<RepairStats>
     let nsec = hdr.num_sectors;
     let nstr = hdr.num_stripes;
     let parity_len = nstr * m * ssz;
-    need(parity_off + parity_len <= raw.len(), "Recovery parity data truncated")?;
+    need(
+        parity_off + parity_len <= raw.len(),
+        "Recovery parity data truncated",
+    )?;
 
     // Copy available damaged data into mutable buffer padded to data_len
     let mut repaired = vec![0u8; data_len];

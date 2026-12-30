@@ -53,7 +53,9 @@ fn parse_ttc(d: &[u8]) -> Option<TtcMeta> {
             return None;
         }
         face_offsets.reserve(nfonts);
-        for fi in 0..nfonts { face_offsets.push(u32b(d, 12 + fi * 4)?); }
+        for fi in 0..nfonts {
+            face_offsets.push(u32b(d, 12 + fi * 4)?);
+        }
     } else {
         face_offsets.push(0);
     }
@@ -81,8 +83,12 @@ fn parse_ttc(d: &[u8]) -> Option<TtcMeta> {
                 return None;
             }
             match tag {
-                b"glyf" if len > 0 => { glyf_set.insert((off, len)); }
-                b"loca" if len > 0 => { loca_set.insert((off, len)); }
+                b"glyf" if len > 0 => {
+                    glyf_set.insert((off, len));
+                }
+                b"loca" if len > 0 => {
+                    loca_set.insert((off, len));
+                }
                 b"head" if head_first.is_none() => head_first = Some((off, len)),
                 b"maxp" if maxp_first.is_none() => maxp_first = Some((off, len)),
                 b"GPOS" | b"GSUB" | b"hmtx" | b"vmtx" | b"kern" | b"cmap" if len >= 1024 => {
@@ -111,7 +117,11 @@ fn parse_ttc(d: &[u8]) -> Option<TtcMeta> {
     }
     let form = u16b(d, ho + 50)?;
     let nglyph = u16b(d, mo + 4)?;
-    let w = match form { 0 => 2, 1 => 4, _ => return None };
+    let w = match form {
+        0 => 2,
+        1 => 4,
+        _ => return None,
+    };
     if nglyph == 0 || (nglyph + 1).checked_mul(w)? > ll {
         return None;
     }
@@ -139,7 +149,16 @@ fn parse_ttc(d: &[u8]) -> Option<TtcMeta> {
             prev_end = pe;
         }
     }
-    Some(TtcMeta { go, gl, lo, _ll: ll, loca_w: w, nglyph, loca, planes })
+    Some(TtcMeta {
+        go,
+        gl,
+        lo,
+        _ll: ll,
+        loca_w: w,
+        nglyph,
+        loca,
+        planes,
+    })
 }
 
 fn flags_len(d: &[u8], points: usize) -> Option<(usize, usize, usize)> {
@@ -158,13 +177,31 @@ fn flags_len(d: &[u8], points: usize) -> Option<(usize, usize, usize)> {
             return None;
         }
         seen += count;
-        xs += count * if a & 2 != 0 { 1 } else if a & 16 != 0 { 0 } else { 2 };
-        ys += count * if a & 4 != 0 { 1 } else if a & 32 != 0 { 0 } else { 2 };
+        xs += count
+            * if a & 2 != 0 {
+                1
+            } else if a & 16 != 0 {
+                0
+            } else {
+                2
+            };
+        ys += count
+            * if a & 4 != 0 {
+                1
+            } else if a & 32 != 0 {
+                0
+            } else {
+                2
+            };
     }
     Some((p, xs, ys))
 }
 
-fn coord_runs(mut d: &[u8], mut points: usize, mut f: impl FnMut(u8, usize) -> Option<()>) -> Option<()> {
+fn coord_runs(
+    mut d: &[u8],
+    mut points: usize,
+    mut f: impl FnMut(u8, usize) -> Option<()>,
+) -> Option<()> {
     while points > 0 {
         let a = *d.first()?;
         d = &d[1..];
@@ -187,7 +224,13 @@ fn coord_runs(mut d: &[u8], mut points: usize, mut f: impl FnMut(u8, usize) -> O
 #[inline]
 fn cw(a: u8, axis: usize) -> usize {
     let (short, same) = if axis == 0 { (2, 16) } else { (4, 32) };
-    if a & short != 0 { 1 } else if a & same != 0 { 0 } else { 2 }
+    if a & short != 0 {
+        1
+    } else if a & same != 0 {
+        0
+    } else {
+        2
+    }
 }
 
 fn take<'a>(lane: &mut &'a [u8], n: usize) -> Option<&'a [u8]> {
@@ -196,7 +239,13 @@ fn take<'a>(lane: &mut &'a [u8], n: usize) -> Option<&'a [u8]> {
     Some(a)
 }
 
-fn coord_split(flag: &[u8], points: usize, axis: usize, mut bytes: &[u8], out: &mut [Vec<u8>; 3]) -> Option<()> {
+fn coord_split(
+    flag: &[u8],
+    points: usize,
+    axis: usize,
+    mut bytes: &[u8],
+    out: &mut [Vec<u8>; 3],
+) -> Option<()> {
     coord_runs(flag, points, |a, n| {
         match cw(a, axis) {
             1 => out[0].extend_from_slice(take(&mut bytes, n)?),
@@ -211,17 +260,26 @@ fn coord_split(flag: &[u8], points: usize, axis: usize, mut bytes: &[u8], out: &
         }
         Some(())
     })?;
-    if !bytes.is_empty() { return None; }
+    if !bytes.is_empty() {
+        return None;
+    }
     Some(())
 }
 
-fn coord_restore(flag: &[u8], points: usize, axis: usize, lanes: &mut [&[u8]; 3], out: &mut [u8]) -> Option<()> {
+fn coord_restore(
+    flag: &[u8],
+    points: usize,
+    axis: usize,
+    lanes: &mut [&[u8]; 3],
+    out: &mut [u8],
+) -> Option<()> {
     let mut p = 0usize;
     coord_runs(flag, points, |a, n| {
         match cw(a, axis) {
             1 => {
                 let end = p.checked_add(n)?;
-                out.get_mut(p..end)?.copy_from_slice(take(&mut lanes[0], n)?);
+                out.get_mut(p..end)?
+                    .copy_from_slice(take(&mut lanes[0], n)?);
                 p = end;
             }
             2 => {
@@ -238,7 +296,9 @@ fn coord_restore(flag: &[u8], points: usize, axis: usize, lanes: &mut [&[u8]; 3]
         }
         Some(())
     })?;
-    if p != out.len() { return None; }
+    if p != out.len() {
+        return None;
+    }
     Some(())
 }
 
@@ -265,16 +325,26 @@ fn loca_delta(buf: &mut [u8], n: usize, w: usize, inv: bool) {
     for i in 0..n {
         if !inv {
             let mut val = 0u32;
-            for j in 0..w { val = (val << 8) | buf[i * w + j] as u32; }
+            for j in 0..w {
+                val = (val << 8) | buf[i * w + j] as u32;
+            }
             let delta = val.wrapping_sub(prev);
             prev = val;
-            for j in 0..w { tmp[j * n + i] = (delta >> ((w - 1 - j) * 8)) as u8; }
+            for j in 0..w {
+                tmp[j * n + i] = (delta >> ((w - 1 - j) * 8)) as u8;
+            }
         } else {
             let mut delta = 0u32;
-            for j in 0..w { delta = (delta << 8) | buf[j * n + i] as u32; }
+            for j in 0..w {
+                delta = (delta << 8) | buf[j * n + i] as u32;
+            }
             prev = prev.wrapping_add(delta);
-            if w == 2 { prev &= 0xffff; }
-            for j in 0..w { tmp[i * w + j] = (prev >> ((w - 1 - j) * 8)) as u8; }
+            if w == 2 {
+                prev &= 0xffff;
+            }
+            for j in 0..w {
+                tmp[i * w + j] = (prev >> ((w - 1 - j) * 8)) as u8;
+            }
         }
     }
     buf[..count].copy_from_slice(&tmp);
@@ -287,7 +357,9 @@ fn forward_lanes(d: &[u8]) -> Option<(usize, usize, [Vec<u8>; NUM_LANES])> {
     let g = &d[m.go..m.go + m.gl];
     for w in m.loca.windows(2) {
         let b = &g[w[0]..w[1]];
-        if b.is_empty() { continue; }
+        if b.is_empty() {
+            continue;
+        }
         let head = b.get(..10)?;
         glanes[0].extend_from_slice(head);
         let nc = u16b(b, 0)? as u16 as i16;
@@ -313,7 +385,9 @@ fn forward_lanes(d: &[u8]) -> Option<(usize, usize, [Vec<u8>; NUM_LANES])> {
     }
     glanes[5].extend_from_slice(g.get(*m.loca.last()?..)?);
     for axis in 0..2 {
-        for c in &coord[axis] { glanes[3 + axis].extend_from_slice(c); }
+        for c in &coord[axis] {
+            glanes[3 + axis].extend_from_slice(c);
+        }
     }
     plane2(&mut glanes[0], false);
     if glanes.iter().map(|v| v.len()).sum::<usize>() != m.gl {
@@ -323,7 +397,12 @@ fn forward_lanes(d: &[u8]) -> Option<(usize, usize, [Vec<u8>; NUM_LANES])> {
     // Build non-glyf rest buffer (transform loca + 2B planes in a copy of d excluding glyf)
     let mut raw = d.to_vec();
     let loca_cnt = (m.nglyph + 1) * m.loca_w;
-    loca_delta(&mut raw[m.lo..m.lo + loca_cnt], m.nglyph + 1, m.loca_w, false);
+    loca_delta(
+        &mut raw[m.lo..m.lo + loca_cnt],
+        m.nglyph + 1,
+        m.loca_w,
+        false,
+    );
     for &(po, pl) in &m.planes {
         plane2(&mut raw[po..po + pl], false);
     }
@@ -335,7 +414,12 @@ fn forward_lanes(d: &[u8]) -> Option<(usize, usize, [Vec<u8>; NUM_LANES])> {
     Some((m.go, m.gl, [rest, l0, l1, l2, l3, l4, l5]))
 }
 
-fn inverse_lanes(expected: usize, go: usize, gl: usize, lanes: &[Vec<u8>; NUM_LANES]) -> R<Vec<u8>> {
+fn inverse_lanes(
+    expected: usize,
+    go: usize,
+    gl: usize,
+    lanes: &[Vec<u8>; NUM_LANES],
+) -> R<Vec<u8>> {
     let ge = go.checked_add(gl).ok_or("TTC2 glyf ovf")?;
     if ge > expected || lanes[0].len() != expected - gl {
         return Err("TTC2 rest len".into());
@@ -355,7 +439,9 @@ fn inverse_lanes(expected: usize, go: usize, gl: usize, lanes: &[Vec<u8>; NUM_LA
         if nfonts == 0 || nfonts > 64 || 12 + nfonts * 4 > expected {
             return Err("TTC2 nfonts bounds".into());
         }
-        for fi in 0..nfonts { face_offsets.push(u32b(&out, 12 + fi * 4).ok_or("TTC2 fo")?); }
+        for fi in 0..nfonts {
+            face_offsets.push(u32b(&out, 12 + fi * 4).ok_or("TTC2 fo")?);
+        }
     } else {
         face_offsets.push(0);
     }
@@ -387,21 +473,35 @@ fn inverse_lanes(expected: usize, go: usize, gl: usize, lanes: &[Vec<u8>; NUM_LA
     let (lo, ll) = loca_span.ok_or("TTC2 missing loca")?;
     let (ho, hl) = head_span.ok_or("TTC2 missing head")?;
     let (mo, ml) = maxp_span.ok_or("TTC2 missing maxp")?;
-    if hl < 54 || ml < 6 { return Err("TTC2 head/maxp".into()); }
+    if hl < 54 || ml < 6 {
+        return Err("TTC2 head/maxp".into());
+    }
     let form = u16b(&out, ho + 50).ok_or("TTC2 form")?;
     let nglyph = u16b(&out, mo + 4).ok_or("TTC2 nglyph")?;
-    let w = match form { 0 => 2, 1 => 4, _ => return Err("TTC2 loca fmt".into()) };
+    let w = match form {
+        0 => 2,
+        1 => 4,
+        _ => return Err("TTC2 loca fmt".into()),
+    };
     let loca_cnt = (nglyph + 1).checked_mul(w).ok_or("TTC2 loca ovf")?;
-    if loca_cnt > ll { return Err("TTC2 loca len".into()); }
+    if loca_cnt > ll {
+        return Err("TTC2 loca len".into());
+    }
     loca_delta(&mut out[lo..lo + loca_cnt], nglyph + 1, w, true);
 
     let m = parse_ttc(&out).ok_or("TTC2 reparse")?;
-    if m.go != go || m.gl != gl { return Err("TTC2 glyf mismatch".into()); }
+    if m.go != go || m.gl != gl {
+        return Err("TTC2 glyf mismatch".into());
+    }
 
     let mut hdr_raw = lanes[1].clone();
-    if hdr_raw.len() % 2 != 0 { return Err("TTC2 hdr odd".into()); }
+    if hdr_raw.len() % 2 != 0 {
+        return Err("TTC2 hdr odd".into());
+    }
     plane2(&mut hdr_raw, true);
-    let mut gl: [&[u8]; 6] = [&hdr_raw, &lanes[2], &lanes[3], &lanes[4], &lanes[5], &lanes[6]];
+    let mut gl: [&[u8]; 6] = [
+        &hdr_raw, &lanes[2], &lanes[3], &lanes[4], &lanes[5], &lanes[6],
+    ];
 
     // Compute coord counts for splitting x/y into [short, hi, lo]
     let mut counts = [[0usize; 3]; 2];
@@ -409,12 +509,20 @@ fn inverse_lanes(expected: usize, go: usize, gl: usize, lanes: &[Vec<u8>; NUM_LA
         let mut h = gl[0];
         let mut fs = gl[2];
         for wv in m.loca.windows(2) {
-            if wv[0] == wv[1] { continue; }
+            if wv[0] == wv[1] {
+                continue;
+            }
             let head = take(&mut h, 10).ok_or("TTC2 chdr")?;
             let nc = u16b(head, 0).ok_or("TTC2 nc")? as u16 as i16;
-            if nc < 0 { continue; }
+            if nc < 0 {
+                continue;
+            }
             let rest = take(&mut h, nc as usize * 2 + 2).ok_or("TTC2 crest")?;
-            let points = if nc == 0 { 0 } else { u16b(rest, nc as usize * 2 - 2).ok_or("TTC2 pts")? + 1 };
+            let points = if nc == 0 {
+                0
+            } else {
+                u16b(rest, nc as usize * 2 - 2).ok_or("TTC2 pts")? + 1
+            };
             let (fl, _, _) = flags_len(fs, points).ok_or("TTC2 cfl")?;
             let flg = take(&mut fs, fl).ok_or("TTC2 cflg")?;
             coord_runs(flg, points, |a, n| {
@@ -429,16 +537,21 @@ fn inverse_lanes(expected: usize, go: usize, gl: usize, lanes: &[Vec<u8>; NUM_LA
                     }
                 }
                 Some(())
-            }).ok_or("TTC2 cruns")?;
+            })
+            .ok_or("TTC2 cruns")?;
         }
-        if !h.is_empty() || !fs.is_empty() { return Err("TTC2 coord tail".into()); }
+        if !h.is_empty() || !fs.is_empty() {
+            return Err("TTC2 coord tail".into());
+        }
     }
     let mut coord: [[&[u8]; 3]; 2] = [[&[]; 3]; 2];
     for axis in 0..2 {
         for j in 0..3 {
             coord[axis][j] = take(&mut gl[3 + axis], counts[axis][j]).ok_or("TTC2 coord slice")?;
         }
-        if !gl[3 + axis].is_empty() { return Err("TTC2 coord extra".into()); }
+        if !gl[3 + axis].is_empty() {
+            return Err("TTC2 coord extra".into());
+        }
     }
 
     let g = &mut out[go..ge];
@@ -450,7 +563,9 @@ fn inverse_lanes(expected: usize, go: usize, gl: usize, lanes: &[Vec<u8>; NUM_LA
     };
     for wv in m.loca.windows(2) {
         let b = &mut g[wv[0]..wv[1]];
-        if b.is_empty() { continue; }
+        if b.is_empty() {
+            continue;
+        }
         let mut pos = 0usize;
         transfer(&mut gl[0], b, &mut pos, 10).ok_or("TTC2 ghdr")?;
         let nc = u16b(b, 0).ok_or("TTC2 gnc")? as u16 as i16;
@@ -461,15 +576,33 @@ fn inverse_lanes(expected: usize, go: usize, gl: usize, lanes: &[Vec<u8>; NUM_LA
         }
         transfer(&mut gl[0], b, &mut pos, nc as usize * 2 + 2).ok_or("TTC2 gcont")?;
         let il = u16b(b, pos - 2).ok_or("TTC2 gil")?;
-        let points = if nc == 0 { 0 } else { u16b(b, pos - 4).ok_or("TTC2 gpts")? + 1 };
+        let points = if nc == 0 {
+            0
+        } else {
+            u16b(b, pos - 4).ok_or("TTC2 gpts")? + 1
+        };
         transfer(&mut gl[1], b, &mut pos, il).ok_or("TTC2 ginst")?;
         let (fl, xl, yl) = flags_len(gl[2], points).ok_or("TTC2 gfl")?;
         let flg = gl[2].get(..fl).ok_or("TTC2 gflg")?;
         transfer(&mut gl[2], b, &mut pos, fl).ok_or("TTC2 gfl2")?;
         let x = pos.checked_add(xl).ok_or("TTC2 gx")?;
         let y = x.checked_add(yl).ok_or("TTC2 gy")?;
-        coord_restore(flg, points, 0, &mut coord[0], b.get_mut(pos..x).ok_or("TTC2 gxb")?).ok_or("TTC2 gxr")?;
-        coord_restore(flg, points, 1, &mut coord[1], b.get_mut(x..y).ok_or("TTC2 gyb")?).ok_or("TTC2 gyr")?;
+        coord_restore(
+            flg,
+            points,
+            0,
+            &mut coord[0],
+            b.get_mut(pos..x).ok_or("TTC2 gxb")?,
+        )
+        .ok_or("TTC2 gxr")?;
+        coord_restore(
+            flg,
+            points,
+            1,
+            &mut coord[1],
+            b.get_mut(x..y).ok_or("TTC2 gyb")?,
+        )
+        .ok_or("TTC2 gyr")?;
         pos = y;
         let rem = b.len().checked_sub(pos).ok_or("TTC2 grem")?;
         transfer(&mut gl[5], b, &mut pos, rem).ok_or("TTC2 gtail")?;
@@ -505,8 +638,9 @@ pub fn pack_ttc2(
     order.sort_by(|&a, &b| lanes[b].len().cmp(&lanes[a].len()));
     let next_i = AtomicUsize::new(0);
     // Each lane stores Vec<(raw_len, mode, comp_bytes)> where mode: 0=Raw, 1=LZM9, 2=Native29
-    let encoded: Vec<std::sync::Mutex<Vec<(usize, u8, Vec<u8>)>>> =
-        (0..NUM_LANES).map(|_| std::sync::Mutex::new(Vec::new())).collect();
+    let encoded: Vec<std::sync::Mutex<Vec<(usize, u8, Vec<u8>)>>> = (0..NUM_LANES)
+        .map(|_| std::sync::Mutex::new(Vec::new()))
+        .collect();
     let nthreads = workers.max(1).min(order.len().max(1));
 
     std::thread::scope(|sc| {
@@ -519,13 +653,17 @@ pub fn pack_ttc2(
             hs.push(sc.spawn(move || {
                 loop {
                     let oi = nxt.fetch_add(1, Ordering::Relaxed);
-                    if oi >= ord.len() { break; }
+                    if oi >= ord.len() {
+                        break;
+                    }
                     let lid = ord[oi];
                     let data = &lref[lid];
                     let mut blks = Vec::new();
                     // Structured glyf lanes (1=headers, 3=flags, 4=x, 5=y) compress best & 5x faster with native29 BWT in Balanced;
                     // in Max mode (use_dp), also allow chained LZM9+DP on flags/x/y if smaller!
-                    let bwt_only = matches!(lid, 1 | 3 | 4 | 5) && data.len() <= (16 << 20) && (!use_dp || lid == 1);
+                    let bwt_only = matches!(lid, 1 | 3 | 4 | 5)
+                        && data.len() <= (16 << 20)
+                        && (!use_dp || lid == 1);
                     if bwt_only {
                         let mut best_mode = 0u8;
                         let mut best = data.to_vec();
@@ -538,9 +676,10 @@ pub fn pack_ttc2(
                         }
                         blks.push((data.len(), best_mode, best));
                     } else {
-                        let chain = match9::encode_group_chain_dp(data, block_size, hc, 135, use_dp, |b| {
-                            lean.pack(full, b, strong, gate).ok()
-                        });
+                        let chain =
+                            match9::encode_group_chain_dp(data, block_size, hc, 135, use_dp, |b| {
+                                lean.pack(full, b, strong, gate).ok()
+                            });
                         let mut boff = 0usize;
                         for (blen, lzm) in chain {
                             let bslice = &data[boff..boff + blen];
@@ -568,7 +707,9 @@ pub fn pack_ttc2(
                 }
             }));
         }
-        for h in hs { let _ = h.join(); }
+        for h in hs {
+            let _ = h.join();
+        }
     });
 
     let mut out = Vec::with_capacity(src.len() / 2);
@@ -589,7 +730,11 @@ pub fn pack_ttc2(
             out.extend_from_slice(bytes);
         }
     }
-    if out.len() < src.len() { Some(out) } else { None }
+    if out.len() < src.len() {
+        Some(out)
+    } else {
+        None
+    }
 }
 
 pub fn unpack_ttc2(b: &[u8], expected: usize, workers: usize, lean: &Codec) -> R<Vec<u8>> {
@@ -606,7 +751,9 @@ pub fn unpack_ttc2(b: &[u8], expected: usize, workers: usize, lean: &Codec) -> R
     let mut lane_lens = [0usize; NUM_LANES];
     for l in 0..NUM_LANES {
         lane_lens[l] = u32l(b, 16 + l * 4).ok_or("TTC2 lane len")?;
-        if lane_lens[l] > orig { return Err("TTC2 lane bounds".into()); }
+        if lane_lens[l] > orig {
+            return Err("TTC2 lane bounds".into());
+        }
     }
     let mut p = hdr_len;
     let mut parsed: Vec<Vec<(usize, u8, &[u8])>> = Vec::with_capacity(NUM_LANES);
@@ -616,25 +763,35 @@ pub fn unpack_ttc2(b: &[u8], expected: usize, workers: usize, lean: &Codec) -> R
         let mut blks = Vec::with_capacity(nb);
         let mut sum = 0usize;
         for _ in 0..nb {
-            if p + 9 > b.len() { return Err("TTC2 blk hdr".into()); }
+            if p + 9 > b.len() {
+                return Err("TTC2 blk hdr".into());
+            }
             let rlen = u32l(b, p).unwrap();
             let mode = b[p + 4];
             let clen = u32l(b, p + 5).unwrap();
             p += 9;
-            if p + clen > b.len() || mode > 2 { return Err("TTC2 blk bounds".into()); }
+            if p + clen > b.len() || mode > 2 {
+                return Err("TTC2 blk bounds".into());
+            }
             blks.push((rlen, mode, &b[p..p + clen]));
             p += clen;
             sum = sum.checked_add(rlen).ok_or("TTC2 sum")?;
         }
-        if sum != lane_lens[l] { return Err("TTC2 lane sum".into()); }
+        if sum != lane_lens[l] {
+            return Err("TTC2 lane sum".into());
+        }
         parsed.push(blks);
     }
-    if p != b.len() { return Err("TTC2 trailing".into()); }
+    if p != b.len() {
+        return Err("TTC2 trailing".into());
+    }
 
     let mut order: Vec<usize> = (0..NUM_LANES).filter(|&i| lane_lens[i] > 0).collect();
     order.sort_by(|&a, &b| lane_lens[b].cmp(&lane_lens[a]));
     let next_i = AtomicUsize::new(0);
-    let decoded: Vec<std::sync::Mutex<Option<Vec<u8>>>> = (0..NUM_LANES).map(|_| std::sync::Mutex::new(None)).collect();
+    let decoded: Vec<std::sync::Mutex<Option<Vec<u8>>>> = (0..NUM_LANES)
+        .map(|_| std::sync::Mutex::new(None))
+        .collect();
     let nthreads = workers.max(1).min(order.len().max(1));
 
     std::thread::scope(|sc| -> R<()> {
@@ -648,17 +805,23 @@ pub fn unpack_ttc2(b: &[u8], expected: usize, workers: usize, lean: &Codec) -> R
             hs.push(sc.spawn(move || -> R<()> {
                 loop {
                     let oi = nxt.fetch_add(1, Ordering::Relaxed);
-                    if oi >= ord.len() { break; }
+                    if oi >= ord.len() {
+                        break;
+                    }
                     let lid = ord[oi];
                     let mut buf = Vec::with_capacity(lref[lid]);
                     for &(rlen, mode, comp) in &pref[lid] {
                         match mode {
                             0 => {
-                                if comp.len() != rlen { return Err("TTC2 raw len".into()); }
+                                if comp.len() != rlen {
+                                    return Err("TTC2 raw len".into());
+                                }
                                 buf.extend_from_slice(comp);
                             }
                             1 => {
-                                let dec = match9::decode_fast_with(comp, rlen, &buf, |c, k| lean.decode(c, k))?;
+                                let dec = match9::decode_fast_with(comp, rlen, &buf, |c, k| {
+                                    lean.decode(c, k)
+                                })?;
                                 buf.extend_from_slice(&dec);
                             }
                             2 => {
@@ -679,8 +842,7 @@ pub fn unpack_ttc2(b: &[u8], expected: usize, workers: usize, lean: &Codec) -> R
         Ok(())
     })?;
 
-    let lanes: [Vec<u8>; NUM_LANES] = std::array::from_fn(|i| {
-        decoded[i].lock().unwrap().take().unwrap_or_default()
-    });
+    let lanes: [Vec<u8>; NUM_LANES] =
+        std::array::from_fn(|i| decoded[i].lock().unwrap().take().unwrap_or_default());
     inverse_lanes(expected, go, gl, &lanes)
 }

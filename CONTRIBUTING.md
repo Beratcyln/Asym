@@ -10,10 +10,11 @@ Thank you for your interest in contributing to **Asym**!
 5. **Extensible Architecture:** The compression core remains intentionally modular and versioned so new specialist filters can plug in without breaking older `.ayz` / `.asyc` archives.
 
 ## Building From Source
-- **Engine (Windows x64, universal `x86-64-v3`):**
+- **Engine (Cargo — zero external crates):**
   ```powershell
   g++ -O3 -std=c++17 -march=x86-64-v3 -shared -s src\native29\native29.cpp -o bin\native29.dll -static-libgcc -static-libstdc++
-  rustc --edition 2021 -C opt-level=3 -C lto=thin -C strip=symbols -C target-cpu=x86-64-v3 -o bin\asym-cli.exe src\asym-t10-opt\main.rs
+  cargo build --release
+  cargo test
   ```
 - **Desktop GUI (Windows, zero external SDKs — uses built-in .NET 4.8 WPF):**
   ```powershell

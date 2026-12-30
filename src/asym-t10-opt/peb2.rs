@@ -42,9 +42,15 @@ const INTERESTING: [u8; 256] = {
 
 const REX_RIP_OP1: [u8; 256] = {
     let mut t = [0u8; 256];
-    let ops = [0x8bu8, 0x8d, 0x89, 0x8a, 0x88, 0x3b, 0x39, 0x85, 0x31, 0x33, 0x29, 0x2b, 0x01, 0x03, 0x21, 0x23, 0x09, 0x0b, 0xff];
+    let ops = [
+        0x8bu8, 0x8d, 0x89, 0x8a, 0x88, 0x3b, 0x39, 0x85, 0x31, 0x33, 0x29, 0x2b, 0x01, 0x03, 0x21,
+        0x23, 0x09, 0x0b, 0xff,
+    ];
     let mut i = 0;
-    while i < ops.len() { t[ops[i] as usize] = 1; i += 1; }
+    while i < ops.len() {
+        t[ops[i] as usize] = 1;
+        i += 1;
+    }
     t
 };
 
@@ -52,15 +58,23 @@ const REX_0F_RIP_OP2: [u8; 256] = {
     let mut t = [0u8; 256];
     let ops = [0xb6u8, 0xb7, 0xbe, 0xbf, 0x10, 0x11, 0x28, 0x29, 0x6f, 0x7f];
     let mut i = 0;
-    while i < ops.len() { t[ops[i] as usize] = 1; i += 1; }
+    while i < ops.len() {
+        t[ops[i] as usize] = 1;
+        i += 1;
+    }
     t
 };
 
 const SSE_0F_RIP_OP2: [u8; 256] = {
     let mut t = [0u8; 256];
-    let ops = [0x10u8, 0x11, 0x28, 0x29, 0x2e, 0x2f, 0x58, 0x59, 0x5c, 0x5e, 0x6f, 0x7f];
+    let ops = [
+        0x10u8, 0x11, 0x28, 0x29, 0x2e, 0x2f, 0x58, 0x59, 0x5c, 0x5e, 0x6f, 0x7f,
+    ];
     let mut i = 0;
-    while i < ops.len() { t[ops[i] as usize] = 1; i += 1; }
+    while i < ops.len() {
+        t[ops[i] as usize] = 1;
+        i += 1;
+    }
     t
 };
 
@@ -93,15 +107,21 @@ fn read_var(b: &[u8], p: &mut usize) -> R<u32> {
 
 #[inline(always)]
 fn get16(b: &[u8], p: usize) -> Option<u16> {
-    Some(u16::from_le_bytes(b.get(p..p.checked_add(2)?)?.try_into().ok()?))
+    Some(u16::from_le_bytes(
+        b.get(p..p.checked_add(2)?)?.try_into().ok()?,
+    ))
 }
 #[inline(always)]
 fn get32(b: &[u8], p: usize) -> Option<u32> {
-    Some(u32::from_le_bytes(b.get(p..p.checked_add(4)?)?.try_into().ok()?))
+    Some(u32::from_le_bytes(
+        b.get(p..p.checked_add(4)?)?.try_into().ok()?,
+    ))
 }
 #[inline(always)]
 fn get64(b: &[u8], p: usize) -> Option<u64> {
-    Some(u64::from_le_bytes(b.get(p..p.checked_add(8)?)?.try_into().ok()?))
+    Some(u64::from_le_bytes(
+        b.get(p..p.checked_add(8)?)?.try_into().ok()?,
+    ))
 }
 
 #[derive(Clone, Copy)]
@@ -192,13 +212,28 @@ impl Pe {
             .map(|(off, end, va, flags)| Sec {
                 off,
                 end,
-                rva: if va >= min_vaddr { (va - min_vaddr) as u32 } else { 0 },
+                rva: if va >= min_vaddr {
+                    (va - min_vaddr) as u32
+                } else {
+                    0
+                },
                 flags,
             })
             .collect();
         let image = (max_vaddr - min_vaddr) as u32;
-        let mach = if e_machine == 183 { 0x00b7u16 } else { 0x8664u16 };
-        Some(Self { machine: mach, base: 0, image, secs, exc_dir: (0, 0), reloc_dir: (0, 0) })
+        let mach = if e_machine == 183 {
+            0x00b7u16
+        } else {
+            0x8664u16
+        };
+        Some(Self {
+            machine: mach,
+            base: 0,
+            image,
+            secs,
+            exc_dir: (0, 0),
+            reloc_dir: (0, 0),
+        })
     }
 
     fn parse(b: &[u8]) -> Option<Self> {
@@ -267,13 +302,25 @@ impl Pe {
             if off < end || e > b.len() {
                 return None;
             }
-            secs.push(Sec { off, end: e, rva, flags });
+            secs.push(Sec {
+                off,
+                end: e,
+                rva,
+                flags,
+            });
         }
         secs.sort_by_key(|x| x.off);
         if secs.windows(2).any(|x| x[0].end > x[1].off) {
             return None;
         }
-        Some(Self { machine, base, image, secs, exc_dir, reloc_dir })
+        Some(Self {
+            machine,
+            base,
+            image,
+            secs,
+            exc_dir,
+            reloc_dir,
+        })
     }
 
     fn map(&self, rva: u32, len: usize) -> Option<usize> {
@@ -296,7 +343,11 @@ struct BitWriter {
 }
 impl BitWriter {
     fn new() -> Self {
-        Self { buf: Vec::with_capacity(65536), acc: 0, bits: 0 }
+        Self {
+            buf: Vec::with_capacity(65536),
+            acc: 0,
+            bits: 0,
+        }
     }
     #[inline(always)]
     fn push(&mut self, bit: bool) {
@@ -325,7 +376,11 @@ struct BitReader<'a> {
 }
 impl<'a> BitReader<'a> {
     fn new(buf: &'a [u8]) -> Self {
-        Self { buf, byte_pos: 0, bit_pos: 0 }
+        Self {
+            buf,
+            byte_pos: 0,
+            bit_pos: 0,
+        }
     }
     #[inline(always)]
     fn next(&mut self) -> R<bool> {
@@ -355,7 +410,10 @@ fn match_rip_hdr_sse(b: &[u8], i: usize, end: usize) -> Option<usize> {
         }
         if p + 7 <= end
             && b[p] == 0x0f
-            && matches!(b[p + 1], 0x10 | 0x11 | 0x28 | 0x29 | 0x2e | 0x2f | 0x58 | 0x59 | 0x5c | 0x5e | 0x6f | 0x7f)
+            && matches!(
+                b[p + 1],
+                0x10 | 0x11 | 0x28 | 0x29 | 0x2e | 0x2f | 0x58 | 0x59 | 0x5c | 0x5e | 0x6f | 0x7f
+            )
             && b[p + 2] & 0xc7 == 0x05
         {
             return Some(p + 3 - i);
@@ -366,7 +424,24 @@ fn match_rip_hdr_sse(b: &[u8], i: usize, end: usize) -> Option<usize> {
         let op = b[i + 1];
         if matches!(
             op,
-            0x8b | 0x8d | 0x89 | 0x8a | 0x88 | 0x3b | 0x39 | 0x85 | 0x31 | 0x33 | 0x29 | 0x2b | 0x01 | 0x03 | 0x21 | 0x23 | 0x09 | 0x0b | 0xff
+            0x8b | 0x8d
+                | 0x89
+                | 0x8a
+                | 0x88
+                | 0x3b
+                | 0x39
+                | 0x85
+                | 0x31
+                | 0x33
+                | 0x29
+                | 0x2b
+                | 0x01
+                | 0x03
+                | 0x21
+                | 0x23
+                | 0x09
+                | 0x0b
+                | 0xff
         ) {
             if b[i + 2] & 0xc7 == 0x05 {
                 return Some(3);
@@ -374,7 +449,11 @@ fn match_rip_hdr_sse(b: &[u8], i: usize, end: usize) -> Option<usize> {
         }
         if op == 0x0f && i + 8 <= end {
             let op2 = b[i + 2];
-            if matches!(op2, 0xb6 | 0xb7 | 0xbe | 0xbf | 0x10 | 0x11 | 0x28 | 0x29 | 0x6f | 0x7f) && b[i + 3] & 0xc7 == 0x05 {
+            if matches!(
+                op2,
+                0xb6 | 0xb7 | 0xbe | 0xbf | 0x10 | 0x11 | 0x28 | 0x29 | 0x6f | 0x7f
+            ) && b[i + 3] & 0xc7 == 0x05
+            {
                 return Some(4);
             }
         }
@@ -432,7 +511,9 @@ fn collect_nonexec_relocs_slice(
                         let in_exec = exec_ranges.iter().any(|&(a, e)| x >= a && x + width <= e);
                         let in_reloc = x < reloc_end && x + width > reloc_off;
                         if !in_exec && !in_reloc {
-                            if x < prev { sorted = false; }
+                            if x < prev {
+                                sorted = false;
+                            }
                             prev = x;
                             offs.push(x);
                         }
@@ -484,7 +565,9 @@ fn collect_exec_relocs_x86(
                         let in_exec = exec_ranges.iter().any(|&(a, e)| x >= a && x + 4 <= e);
                         let in_reloc = x < reloc_end && x + 4 > reloc_off;
                         if in_exec && !in_reloc {
-                            if x < prev { sorted = false; }
+                            if x < prev {
+                                sorted = false;
+                            }
                             prev = x;
                             offs.push(x);
                         }
@@ -517,8 +600,20 @@ fn collect_nonexec_relocs(b: &[u8], pe: &Pe) -> Vec<usize> {
         return Vec::new();
     };
     let reloc_end = reloc_off + size as usize;
-    let exec_ranges: Vec<(usize, usize)> = pe.secs.iter().filter(|s| (s.flags & 0x2000_0000) != 0).map(|s| (s.off, s.end)).collect();
-    collect_nonexec_relocs_slice(&b[reloc_off..reloc_end], reloc_off, reloc_end, &pe.secs, &exec_ranges, pe.machine)
+    let exec_ranges: Vec<(usize, usize)> = pe
+        .secs
+        .iter()
+        .filter(|s| (s.flags & 0x2000_0000) != 0)
+        .map(|s| (s.off, s.end))
+        .collect();
+    collect_nonexec_relocs_slice(
+        &b[reloc_off..reloc_end],
+        reloc_off,
+        reloc_end,
+        &pe.secs,
+        &exec_ranges,
+        pe.machine,
+    )
 }
 
 fn encode_reloc_table(slice: &[u8], default_typ: u16) -> Vec<u8> {
@@ -623,7 +718,8 @@ fn encode_pdata(slice: &[u8]) -> Vec<u8> {
         prev_b = b;
         prev_u = u;
     }
-    let mut out = Vec::with_capacity(16 + b_deltas.len() + flens.len() + u_deltas.len() + tail.len());
+    let mut out =
+        Vec::with_capacity(16 + b_deltas.len() + flens.len() + u_deltas.len() + tail.len());
     out.extend_from_slice(&(slice.len() as u32).to_le_bytes());
     out.extend_from_slice(&(b_deltas.len() as u32).to_le_bytes());
     out.extend_from_slice(&(flens.len() as u32).to_le_bytes());
@@ -645,7 +741,13 @@ fn decode_pdata(enc: &[u8]) -> R<Vec<u8>> {
     let ul = u32::from_le_bytes(enc[12..16].try_into().unwrap()) as usize;
     let n = raw_len / 12;
     let tail_len = raw_len - n * 12;
-    if 16usize.saturating_add(bl).saturating_add(fl).saturating_add(ul).saturating_add(tail_len) != enc.len() {
+    if 16usize
+        .saturating_add(bl)
+        .saturating_add(fl)
+        .saturating_add(ul)
+        .saturating_add(tail_len)
+        != enc.len()
+    {
         return Err("PEB2 pdata bounds".into());
     }
     let bs = &enc[16..16 + bl];
@@ -746,43 +848,58 @@ fn encode_mem(mut b: Vec<u8>) -> R<Peb2Encoded> {
         && pe.reloc_dir == (0, 0)
         && pe.secs.iter().any(|s| s.flags == 1 || s.flags == 2);
 
-    let pdata_range: Option<(usize, usize)> = if !is_elf_split && pe.machine == 0x8664 && pe.exc_dir.0 != 0 && pe.exc_dir.1 >= 24 {
-        pe.map(pe.exc_dir.0, pe.exc_dir.1 as usize).map(|off| (off, off + pe.exc_dir.1 as usize))
-    } else {
-        None
-    };
-    let reltab_range: Option<(usize, usize)> = if !is_elf_split && pe.reloc_dir.0 != 0 && pe.reloc_dir.1 >= 8 {
-        pe.map(pe.reloc_dir.0, pe.reloc_dir.1 as usize).map(|off| (off, off + pe.reloc_dir.1 as usize))
-    } else {
-        None
-    };
+    let pdata_range: Option<(usize, usize)> =
+        if !is_elf_split && pe.machine == 0x8664 && pe.exc_dir.0 != 0 && pe.exc_dir.1 >= 24 {
+            pe.map(pe.exc_dir.0, pe.exc_dir.1 as usize)
+                .map(|off| (off, off + pe.exc_dir.1 as usize))
+        } else {
+            None
+        };
+    let reltab_range: Option<(usize, usize)> =
+        if !is_elf_split && pe.reloc_dir.0 != 0 && pe.reloc_dir.1 >= 8 {
+            pe.map(pe.reloc_dir.0, pe.reloc_dir.1 as usize)
+                .map(|off| (off, off + pe.reloc_dir.1 as usize))
+        } else {
+            None
+        };
 
-    let (pdata_bytes, reltab_bytes, mut skips): (Vec<u8>, Vec<u8>, Vec<(usize, usize)>) = if is_elf_split {
-        let mut str_buf = Vec::new();
-        let mut sym_raw = Vec::new();
-        let mut sk = Vec::new();
-        for s in &pe.secs {
-            if s.flags == 1 {
-                str_buf.extend_from_slice(&b[s.off..s.end]);
-                sk.push((s.off, s.end));
-            } else if s.flags == 2 {
-                sym_raw.extend_from_slice(&b[s.off..s.end]);
-                sk.push((s.off, s.end));
+    let (pdata_bytes, reltab_bytes, mut skips): (Vec<u8>, Vec<u8>, Vec<(usize, usize)>) =
+        if is_elf_split {
+            let mut str_buf = Vec::new();
+            let mut sym_raw = Vec::new();
+            let mut sk = Vec::new();
+            for s in &pe.secs {
+                if s.flags == 1 {
+                    str_buf.extend_from_slice(&b[s.off..s.end]);
+                    sk.push((s.off, s.end));
+                } else if s.flags == 2 {
+                    sym_raw.extend_from_slice(&b[s.off..s.end]);
+                    sk.push((s.off, s.end));
+                }
             }
-        }
-        sk.sort_unstable_by_key(|r| r.0);
-        let sym_enc = if !sym_raw.is_empty() { encode_elf_syms24(&sym_raw) } else { Vec::new() };
-        (str_buf, sym_enc, sk)
-    } else {
-        let pd = pdata_range.map_or_else(Vec::new, |(a, z)| encode_pdata(&b[a..z]));
-        let default_rel_typ = if pe.machine == 0x8664 { 10u16 } else { 3u16 };
-        let rt = reltab_range.map_or_else(Vec::new, |(a, z)| encode_reloc_table(&b[a..z], default_rel_typ));
-        let mut sk: Vec<(usize, usize)> = Vec::with_capacity(2);
-        if let Some(r) = pdata_range { sk.push(r); }
-        if let Some(r) = reltab_range { sk.push(r); }
-        sk.sort_unstable_by_key(|r| r.0);
-        (pd, rt, sk)
-    };
+            sk.sort_unstable_by_key(|r| r.0);
+            let sym_enc = if !sym_raw.is_empty() {
+                encode_elf_syms24(&sym_raw)
+            } else {
+                Vec::new()
+            };
+            (str_buf, sym_enc, sk)
+        } else {
+            let pd = pdata_range.map_or_else(Vec::new, |(a, z)| encode_pdata(&b[a..z]));
+            let default_rel_typ = if pe.machine == 0x8664 { 10u16 } else { 3u16 };
+            let rt = reltab_range.map_or_else(Vec::new, |(a, z)| {
+                encode_reloc_table(&b[a..z], default_rel_typ)
+            });
+            let mut sk: Vec<(usize, usize)> = Vec::with_capacity(2);
+            if let Some(r) = pdata_range {
+                sk.push(r);
+            }
+            if let Some(r) = reltab_range {
+                sk.push(r);
+            }
+            sk.sort_unstable_by_key(|r| r.0);
+            (pd, rt, sk)
+        };
     let _ = &mut skips;
 
     let copy_nonexec = |from: usize, to: usize, dst: &mut Vec<u8>| {
@@ -815,7 +932,12 @@ fn encode_mem(mut b: Vec<u8>) -> R<Peb2Encoded> {
     let mut f_jcc = BitWriter::new();
     let mut f_rip = BitWriter::new();
 
-    let exec_secs: Vec<Sec> = pe.secs.iter().copied().filter(|s| (s.flags & 0x2000_0000) != 0).collect();
+    let exec_secs: Vec<Sec> = pe
+        .secs
+        .iter()
+        .copied()
+        .filter(|s| (s.flags & 0x2000_0000) != 0)
+        .collect();
     let exec_ranges: Vec<(usize, usize)> = exec_secs.iter().map(|s| (s.off, s.end)).collect();
     let exec_relocs_x86: Vec<usize> = if pe.machine == 0x14c {
         if let Some((ra, rz)) = reltab_range {
@@ -867,7 +989,11 @@ fn encode_mem(mut b: Vec<u8>) -> R<Peb2Encoded> {
             while er_idx < exec_relocs_x86.len() && exec_relocs_x86[er_idx] < i {
                 er_idx += 1;
             }
-            let next_er = if er_idx < exec_relocs_x86.len() { exec_relocs_x86[er_idx] } else { usize::MAX };
+            let next_er = if er_idx < exec_relocs_x86.len() {
+                exec_relocs_x86[er_idx]
+            } else {
+                usize::MAX
+            };
             if i == next_er && i + 4 <= s.end {
                 let v = get32(&b, i).unwrap();
                 rip_bytes.extend_from_slice(&v.wrapping_sub(base32).to_be_bytes());
@@ -1027,7 +1153,11 @@ fn decode_mem(head: &[u8], lanes: &[Vec<u8>; NUM_LANES]) -> R<Vec<u8>> {
     let machine = u16::from_le_bytes(head[21..23].try_into().unwrap());
     let _image = u32::from_le_bytes(head[23..27].try_into().unwrap());
     let nsec = u32::from_le_bytes(head[27..31].try_into().unwrap()) as usize;
-    let need_head = 31usize.checked_add(nsec.checked_mul(24).ok_or("PEB2 nsec ovf")?).ok_or("PEB2 head ovf")?.checked_add(24).ok_or("PEB2 tail ovf")?;
+    let need_head = 31usize
+        .checked_add(nsec.checked_mul(24).ok_or("PEB2 nsec ovf")?)
+        .ok_or("PEB2 head ovf")?
+        .checked_add(24)
+        .ok_or("PEB2 tail ovf")?;
     if head.len() != need_head {
         return Err("PEB2 header length mismatch".into());
     }
@@ -1042,7 +1172,12 @@ fn decode_mem(head: &[u8], lanes: &[Vec<u8>; NUM_LANES]) -> R<Vec<u8>> {
         if off > end || end > orig_len {
             return Err("PEB2 sec bounds".into());
         }
-        secs.push(Sec { off, end, rva, flags });
+        secs.push(Sec {
+            off,
+            end,
+            rva,
+            flags,
+        });
     }
     let pd_off = u64::from_le_bytes(head[hp..hp + 8].try_into().unwrap()) as usize;
     let pd_len = u32::from_le_bytes(head[hp + 8..hp + 12].try_into().unwrap()) as usize;
@@ -1062,12 +1197,20 @@ fn decode_mem(head: &[u8], lanes: &[Vec<u8>; NUM_LANES]) -> R<Vec<u8>> {
     if call_bytes.len() % 4 != 0 || jmp_bytes.len() % 4 != 0 || rip_bytes.len() % 4 != 0 {
         return Err("PEB2 u32 lane alignment".into());
     }
-    let pdata_raw = if !is_elf_split && pd_len > 0 { decode_pdata(pdata_enc)? } else { Vec::new() };
+    let pdata_raw = if !is_elf_split && pd_len > 0 {
+        decode_pdata(pdata_enc)?
+    } else {
+        Vec::new()
+    };
     if !is_elf_split && pd_len > 0 && pdata_raw.len() != pd_len {
         return Err("PEB2 pdata len".into());
     }
     let default_rel_typ = if machine == 0x8664 { 10u16 } else { 3u16 };
-    let reltab_raw = if !is_elf_split && rt_len > 0 { decode_reloc_table(reltab_enc, default_rel_typ)? } else { Vec::new() };
+    let reltab_raw = if !is_elf_split && rt_len > 0 {
+        decode_reloc_table(reltab_enc, default_rel_typ)?
+    } else {
+        Vec::new()
+    };
     if !is_elf_split && rt_len > 0 && reltab_raw.len() != rt_len {
         return Err("PEB2 reltab len".into());
     }
@@ -1101,7 +1244,13 @@ fn decode_mem(head: &[u8], lanes: &[Vec<u8>; NUM_LANES]) -> R<Vec<u8>> {
     let l1 = u32::from_le_bytes(flag_bytes[4..8].try_into().unwrap()) as usize;
     let l2 = u32::from_le_bytes(flag_bytes[8..12].try_into().unwrap()) as usize;
     let l3 = u32::from_le_bytes(flag_bytes[12..16].try_into().unwrap()) as usize;
-    if 16usize.saturating_add(l0).saturating_add(l1).saturating_add(l2).saturating_add(l3) != flag_bytes.len() {
+    if 16usize
+        .saturating_add(l0)
+        .saturating_add(l1)
+        .saturating_add(l2)
+        .saturating_add(l3)
+        != flag_bytes.len()
+    {
         return Err("PEB2 sep_flags bounds".into());
     }
     let o1 = 16 + l0;
@@ -1112,7 +1261,11 @@ fn decode_mem(head: &[u8], lanes: &[Vec<u8>; NUM_LANES]) -> R<Vec<u8>> {
     let mut fr_jcc = BitReader::new(&flag_bytes[o2..o3]);
     let mut fr_rip = BitReader::new(&flag_bytes[o3..]);
 
-    let exec_secs: Vec<Sec> = secs.iter().copied().filter(|s| (s.flags & 0x2000_0000) != 0).collect();
+    let exec_secs: Vec<Sec> = secs
+        .iter()
+        .copied()
+        .filter(|s| (s.flags & 0x2000_0000) != 0)
+        .collect();
 
     let mut out = Vec::with_capacity(orig_len);
     let mut mp = 0usize;
@@ -1125,7 +1278,12 @@ fn decode_mem(head: &[u8], lanes: &[Vec<u8>; NUM_LANES]) -> R<Vec<u8>> {
     let mut reltab_done = rt_len == 0;
     let is_x64 = machine == 0x8664;
 
-    let mut emit_nonexec = |target_end: usize, out: &mut Vec<u8>, sp: &mut usize, pdata_done: &mut bool, reltab_done: &mut bool| -> R<()> {
+    let mut emit_nonexec = |target_end: usize,
+                            out: &mut Vec<u8>,
+                            sp: &mut usize,
+                            pdata_done: &mut bool,
+                            reltab_done: &mut bool|
+     -> R<()> {
         if is_elf_split {
             while out.len() < target_end {
                 if elf_skip_idx < elf_skips.len() && elf_skips[elf_skip_idx].0 < target_end {
@@ -1135,17 +1293,23 @@ fn decode_mem(head: &[u8], lanes: &[Vec<u8>; NUM_LANES]) -> R<Vec<u8>> {
                     }
                     let gap = sa - out.len();
                     if gap > 0 {
-                        let slice = nonexec_buf.get(*sp..*sp + gap).ok_or("PEB2 nonexec short")?;
+                        let slice = nonexec_buf
+                            .get(*sp..*sp + gap)
+                            .ok_or("PEB2 nonexec short")?;
                         out.extend_from_slice(slice);
                         *sp += gap;
                     }
                     let slen = sb - sa;
                     if kind == 1 {
-                        let slice = pdata_enc.get(elf_str_pos..elf_str_pos + slen).ok_or("PEB2 elf str short")?;
+                        let slice = pdata_enc
+                            .get(elf_str_pos..elf_str_pos + slen)
+                            .ok_or("PEB2 elf str short")?;
                         out.extend_from_slice(slice);
                         elf_str_pos += slen;
                     } else {
-                        let slice = elf_sym_raw.get(elf_sym_pos..elf_sym_pos + slen).ok_or("PEB2 elf sym short")?;
+                        let slice = elf_sym_raw
+                            .get(elf_sym_pos..elf_sym_pos + slen)
+                            .ok_or("PEB2 elf sym short")?;
                         out.extend_from_slice(slice);
                         elf_sym_pos += slen;
                     }
@@ -1153,7 +1317,9 @@ fn decode_mem(head: &[u8], lanes: &[Vec<u8>; NUM_LANES]) -> R<Vec<u8>> {
                 } else {
                     let gap = target_end - out.len();
                     if gap > 0 {
-                        let slice = nonexec_buf.get(*sp..*sp + gap).ok_or("PEB2 nonexec short")?;
+                        let slice = nonexec_buf
+                            .get(*sp..*sp + gap)
+                            .ok_or("PEB2 nonexec short")?;
                         out.extend_from_slice(slice);
                         *sp += gap;
                     }
@@ -1177,7 +1343,9 @@ fn decode_mem(head: &[u8], lanes: &[Vec<u8>; NUM_LANES]) -> R<Vec<u8>> {
             }
             let gap = best_off - out.len();
             if gap > 0 {
-                let slice = nonexec_buf.get(*sp..*sp + gap).ok_or("PEB2 nonexec short")?;
+                let slice = nonexec_buf
+                    .get(*sp..*sp + gap)
+                    .ok_or("PEB2 nonexec short")?;
                 out.extend_from_slice(slice);
                 *sp += gap;
             }
@@ -1261,7 +1429,9 @@ fn decode_mem(head: &[u8], lanes: &[Vec<u8>; NUM_LANES]) -> R<Vec<u8>> {
                 }
                 let op = unsafe { *mptr.add(mp) };
                 if INTERESTING[op as usize] == 0 {
-                    unsafe { *dst.add(cur) = op; }
+                    unsafe {
+                        *dst.add(cur) = op;
+                    }
                     cur += 1;
                     mp += 1;
                     continue;
@@ -1272,14 +1442,22 @@ fn decode_mem(head: &[u8], lanes: &[Vec<u8>; NUM_LANES]) -> R<Vec<u8>> {
                         if (b2 & 0xc7) == 0x05 {
                             let op1 = unsafe { *mptr.add(mp + 1) };
                             if REX_RIP_OP1[op1 as usize] != 0 {
-                                unsafe { std::ptr::copy_nonoverlapping(mptr.add(mp), dst.add(cur), 3); }
+                                unsafe {
+                                    std::ptr::copy_nonoverlapping(mptr.add(mp), dst.add(cur), 3);
+                                }
                                 mp += 3;
                                 cur += 3;
                                 if fr_rip.next()? {
                                     let target = read_be32(rip_bytes, &mut rp)?;
                                     let next_rva = sec_rva.wrapping_add((cur + 4 - sec_off) as u32);
                                     let disp = target.wrapping_sub(next_rva).to_le_bytes();
-                                    unsafe { std::ptr::copy_nonoverlapping(disp.as_ptr(), dst.add(cur), 4); }
+                                    unsafe {
+                                        std::ptr::copy_nonoverlapping(
+                                            disp.as_ptr(),
+                                            dst.add(cur),
+                                            4,
+                                        );
+                                    }
                                     cur += 4;
                                 }
                                 continue;
@@ -1290,29 +1468,41 @@ fn decode_mem(head: &[u8], lanes: &[Vec<u8>; NUM_LANES]) -> R<Vec<u8>> {
                             && (unsafe { *mptr.add(mp + 3) } & 0xc7) == 0x05
                             && REX_0F_RIP_OP2[b2 as usize] != 0
                         {
-                            unsafe { std::ptr::copy_nonoverlapping(mptr.add(mp), dst.add(cur), 4); }
+                            unsafe {
+                                std::ptr::copy_nonoverlapping(mptr.add(mp), dst.add(cur), 4);
+                            }
                             mp += 4;
                             cur += 4;
                             if fr_rip.next()? {
                                 let target = read_be32(rip_bytes, &mut rp)?;
                                 let next_rva = sec_rva.wrapping_add((cur + 4 - sec_off) as u32);
                                 let disp = target.wrapping_sub(next_rva).to_le_bytes();
-                                unsafe { std::ptr::copy_nonoverlapping(disp.as_ptr(), dst.add(cur), 4); }
+                                unsafe {
+                                    std::ptr::copy_nonoverlapping(disp.as_ptr(), dst.add(cur), 4);
+                                }
                                 cur += 4;
                             }
                             continue;
                         }
                     }
-                    unsafe { *dst.add(cur) = op; }
+                    unsafe {
+                        *dst.add(cur) = op;
+                    }
                     cur += 1;
                     mp += 1;
                     continue;
                 }
                 if (op == 0xe8 || op == 0xe9) && cur + 5 <= sec_end {
-                    unsafe { *dst.add(cur) = op; }
+                    unsafe {
+                        *dst.add(cur) = op;
+                    }
                     cur += 1;
                     mp += 1;
-                    let bit = if op == 0xe8 { fr_call.next()? } else { fr_jmp.next()? };
+                    let bit = if op == 0xe8 {
+                        fr_call.next()?
+                    } else {
+                        fr_jmp.next()?
+                    };
                     if bit {
                         let disp_le = if op == 0xe8 {
                             let target = read_be32(call_bytes, &mut cp)?;
@@ -1329,12 +1519,18 @@ fn decode_mem(head: &[u8], lanes: &[Vec<u8>; NUM_LANES]) -> R<Vec<u8>> {
                                 (sdisp as u32).to_le_bytes()
                             }
                         };
-                        unsafe { std::ptr::copy_nonoverlapping(disp_le.as_ptr(), dst.add(cur), 4); }
+                        unsafe {
+                            std::ptr::copy_nonoverlapping(disp_le.as_ptr(), dst.add(cur), 4);
+                        }
                         cur += 4;
                     }
                     continue;
                 }
-                if op == 0x0f && cur + 6 <= sec_end && mp + 1 < mlen && (unsafe { *mptr.add(mp + 1) } & 0xf0) == 0x80 {
+                if op == 0x0f
+                    && cur + 6 <= sec_end
+                    && mp + 1 < mlen
+                    && (unsafe { *mptr.add(mp + 1) } & 0xf0) == 0x80
+                {
                     unsafe {
                         *dst.add(cur) = 0x0f;
                         *dst.add(cur + 1) = *mptr.add(mp + 1);
@@ -1351,7 +1547,9 @@ fn decode_mem(head: &[u8], lanes: &[Vec<u8>; NUM_LANES]) -> R<Vec<u8>> {
                             let sdisp = ((zz >> 1) as i32) ^ -((zz & 1) as i32);
                             (sdisp as u32).to_le_bytes()
                         };
-                        unsafe { std::ptr::copy_nonoverlapping(disp_le.as_ptr(), dst.add(cur), 4); }
+                        unsafe {
+                            std::ptr::copy_nonoverlapping(disp_le.as_ptr(), dst.add(cur), 4);
+                        }
                         cur += 4;
                     }
                     continue;
@@ -1361,14 +1559,22 @@ fn decode_mem(head: &[u8], lanes: &[Vec<u8>; NUM_LANES]) -> R<Vec<u8>> {
                     if rem_orig >= 7 {
                         if matches!(op, 0x8b | 0x8d | 0x89 | 0xff) {
                             if mp + 2 <= mlen && (unsafe { *mptr.add(mp + 1) } & 0xc7) == 0x05 {
-                                unsafe { std::ptr::copy_nonoverlapping(mptr.add(mp), dst.add(cur), 2); }
+                                unsafe {
+                                    std::ptr::copy_nonoverlapping(mptr.add(mp), dst.add(cur), 2);
+                                }
                                 cur += 2;
                                 mp += 2;
                                 if fr_rip.next()? {
                                     let target = read_be32(rip_bytes, &mut rp)?;
                                     let next_rva = sec_rva.wrapping_add((cur + 4 - sec_off) as u32);
                                     let disp = target.wrapping_sub(next_rva).to_le_bytes();
-                                    unsafe { std::ptr::copy_nonoverlapping(disp.as_ptr(), dst.add(cur), 4); }
+                                    unsafe {
+                                        std::ptr::copy_nonoverlapping(
+                                            disp.as_ptr(),
+                                            dst.add(cur),
+                                            4,
+                                        );
+                                    }
                                     cur += 4;
                                 }
                                 continue;
@@ -1386,14 +1592,22 @@ fn decode_mem(head: &[u8], lanes: &[Vec<u8>; NUM_LANES]) -> R<Vec<u8>> {
                                 && SSE_0F_RIP_OP2[unsafe { *mptr.add(p + 1) } as usize] != 0
                             {
                                 let hl = hdr + 3;
-                                unsafe { std::ptr::copy_nonoverlapping(mptr.add(mp), dst.add(cur), hl); }
+                                unsafe {
+                                    std::ptr::copy_nonoverlapping(mptr.add(mp), dst.add(cur), hl);
+                                }
                                 cur += hl;
                                 mp += hl;
                                 if fr_rip.next()? {
                                     let target = read_be32(rip_bytes, &mut rp)?;
                                     let next_rva = sec_rva.wrapping_add((cur + 4 - sec_off) as u32);
                                     let disp = target.wrapping_sub(next_rva).to_le_bytes();
-                                    unsafe { std::ptr::copy_nonoverlapping(disp.as_ptr(), dst.add(cur), 4); }
+                                    unsafe {
+                                        std::ptr::copy_nonoverlapping(
+                                            disp.as_ptr(),
+                                            dst.add(cur),
+                                            4,
+                                        );
+                                    }
                                     cur += 4;
                                 }
                                 continue;
@@ -1401,7 +1615,9 @@ fn decode_mem(head: &[u8], lanes: &[Vec<u8>; NUM_LANES]) -> R<Vec<u8>> {
                         }
                     }
                 }
-                unsafe { *dst.add(cur) = op; }
+                unsafe {
+                    *dst.add(cur) = op;
+                }
                 cur += 1;
                 mp += 1;
             }
@@ -1410,11 +1626,17 @@ fn decode_mem(head: &[u8], lanes: &[Vec<u8>; NUM_LANES]) -> R<Vec<u8>> {
                 while er_idx < exec_relocs_x86.len() && exec_relocs_x86[er_idx] < cur {
                     er_idx += 1;
                 }
-                let next_er = if er_idx < exec_relocs_x86.len() { exec_relocs_x86[er_idx] } else { usize::MAX };
+                let next_er = if er_idx < exec_relocs_x86.len() {
+                    exec_relocs_x86[er_idx]
+                } else {
+                    usize::MAX
+                };
                 if cur == next_er && cur + 4 <= sec_end {
                     let rva = read_be32(rip_bytes, &mut rp)?;
                     let v = rva.wrapping_add(base32).to_le_bytes();
-                    unsafe { std::ptr::copy_nonoverlapping(v.as_ptr(), dst.add(cur), 4); }
+                    unsafe {
+                        std::ptr::copy_nonoverlapping(v.as_ptr(), dst.add(cur), 4);
+                    }
                     cur += 4;
                     er_idx += 1;
                     continue;
@@ -1425,16 +1647,24 @@ fn decode_mem(head: &[u8], lanes: &[Vec<u8>; NUM_LANES]) -> R<Vec<u8>> {
                 }
                 let op = unsafe { *mptr.add(mp) };
                 if INTERESTING[op as usize] == 0 {
-                    unsafe { *dst.add(cur) = op; }
+                    unsafe {
+                        *dst.add(cur) = op;
+                    }
                     cur += 1;
                     mp += 1;
                     continue;
                 }
                 if (op == 0xe8 || op == 0xe9) && cur + 5 <= stop {
-                    unsafe { *dst.add(cur) = op; }
+                    unsafe {
+                        *dst.add(cur) = op;
+                    }
                     cur += 1;
                     mp += 1;
-                    let bit = if op == 0xe8 { fr_call.next()? } else { fr_jmp.next()? };
+                    let bit = if op == 0xe8 {
+                        fr_call.next()?
+                    } else {
+                        fr_jmp.next()?
+                    };
                     if bit {
                         let disp_le = if op == 0xe8 {
                             let target = read_be32(call_bytes, &mut cp)?;
@@ -1451,12 +1681,18 @@ fn decode_mem(head: &[u8], lanes: &[Vec<u8>; NUM_LANES]) -> R<Vec<u8>> {
                                 (sdisp as u32).to_le_bytes()
                             }
                         };
-                        unsafe { std::ptr::copy_nonoverlapping(disp_le.as_ptr(), dst.add(cur), 4); }
+                        unsafe {
+                            std::ptr::copy_nonoverlapping(disp_le.as_ptr(), dst.add(cur), 4);
+                        }
                         cur += 4;
                     }
                     continue;
                 }
-                if op == 0x0f && cur + 6 <= stop && mp + 1 < mlen && (unsafe { *mptr.add(mp + 1) } & 0xf0) == 0x80 {
+                if op == 0x0f
+                    && cur + 6 <= stop
+                    && mp + 1 < mlen
+                    && (unsafe { *mptr.add(mp + 1) } & 0xf0) == 0x80
+                {
                     unsafe {
                         *dst.add(cur) = 0x0f;
                         *dst.add(cur + 1) = *mptr.add(mp + 1);
@@ -1473,25 +1709,44 @@ fn decode_mem(head: &[u8], lanes: &[Vec<u8>; NUM_LANES]) -> R<Vec<u8>> {
                             let sdisp = ((zz >> 1) as i32) ^ -((zz & 1) as i32);
                             (sdisp as u32).to_le_bytes()
                         };
-                        unsafe { std::ptr::copy_nonoverlapping(disp_le.as_ptr(), dst.add(cur), 4); }
+                        unsafe {
+                            std::ptr::copy_nonoverlapping(disp_le.as_ptr(), dst.add(cur), 4);
+                        }
                         cur += 4;
                     }
                     continue;
                 }
-                unsafe { *dst.add(cur) = op; }
+                unsafe {
+                    *dst.add(cur) = op;
+                }
                 cur += 1;
                 mp += 1;
             }
         }
-        unsafe { out.set_len(cur); }
+        unsafe {
+            out.set_len(cur);
+        }
     }
     if out.len() < orig_len {
-        emit_nonexec(orig_len, &mut out, &mut np, &mut pdata_done, &mut reltab_done)?;
+        emit_nonexec(
+            orig_len,
+            &mut out,
+            &mut np,
+            &mut pdata_done,
+            &mut reltab_done,
+        )?;
     }
 
     // Restore in-place reloc64 (x64) / reloc32 (x86) base directly from reltab_raw + secs!
     if rt_len >= 8 {
-        let roffs = collect_nonexec_relocs_slice(&reltab_raw, rt_off, rt_off + rt_len, &secs, &exec_ranges, machine);
+        let roffs = collect_nonexec_relocs_slice(
+            &reltab_raw,
+            rt_off,
+            rt_off + rt_len,
+            &secs,
+            &exec_ranges,
+            machine,
+        );
         if machine == 0x8664 {
             for &x in &roffs {
                 let d = get64(&out, x).unwrap();
@@ -1517,7 +1772,10 @@ fn decode_mem(head: &[u8], lanes: &[Vec<u8>; NUM_LANES]) -> R<Vec<u8>> {
         || jcc_pos != jcc_bytes.len()
         || !pdata_done
         || !reltab_done
-        || (is_elf_split && (elf_skip_idx != elf_skips.len() || elf_str_pos != pdata_enc.len() || elf_sym_pos != elf_sym_raw.len()))
+        || (is_elf_split
+            && (elf_skip_idx != elf_skips.len()
+                || elf_str_pos != pdata_enc.len()
+                || elf_sym_pos != elf_sym_raw.len()))
     {
         return Err(format!(
             "PEB2 terminal mismatch out={}/{} mp={}/{} np={}/{} cp={}/{} jp={}/{} rp={}/{} jcc={}/{}",
@@ -1541,7 +1799,9 @@ fn decode_mem(head: &[u8], lanes: &[Vec<u8>; NUM_LANES]) -> R<Vec<u8>> {
 }
 
 pub fn is_apeb2(path: &Path) -> bool {
-    let Ok(mut f) = File::open(path) else { return false };
+    let Ok(mut f) = File::open(path) else {
+        return false;
+    };
     let mut m = [0u8; 8];
     f.read_exact(&mut m).is_ok() && &m == MAGIC
 }
@@ -1551,15 +1811,30 @@ pub fn is_pe_header(b: &[u8]) -> bool {
 }
 
 pub fn is_pe_file(path: &Path) -> bool {
-    let Ok(mut f) = File::open(path) else { return false };
+    let Ok(mut f) = File::open(path) else {
+        return false;
+    };
     let mut head = [0u8; 4096];
-    let Ok(n) = f.read(&mut head) else { return false };
-    if n >= 64 && &head[..4] == b"\x7fELF" && head[4] == 2 && head[5] == 1 && matches!(get16(&head[..n], 18), Some(62 | 183)) {
+    let Ok(n) = f.read(&mut head) else {
+        return false;
+    };
+    if n >= 64
+        && &head[..4] == b"\x7fELF"
+        && head[4] == 2
+        && head[5] == 1
+        && matches!(get16(&head[..n], 18), Some(62 | 183))
+    {
         return true;
     }
-    if n < 128 || &head[..2] != b"MZ" { return false; }
-    let Some(p) = get32(&head[..n], 0x3c).map(|v| v as usize) else { return false };
-    if p < 64 || p + 26 > n || &head[p..p + 4] != b"PE\0\0" { return false; }
+    if n < 128 || &head[..2] != b"MZ" {
+        return false;
+    }
+    let Some(p) = get32(&head[..n], 0x3c).map(|v| v as usize) else {
+        return false;
+    };
+    if p < 64 || p + 26 > n || &head[p..p + 4] != b"PE\0\0" {
+        return false;
+    }
     matches!(get16(&head[..n], p + 4), Some(0x14c | 0x8664))
 }
 
@@ -1636,7 +1911,13 @@ fn is_lz_preferred_main(slice: &[u8]) -> bool {
     }
     let thresh = if max_mode { 28 } else { 44 };
     if std::env::var_os("ASYM_DETAIL_PROFILE").is_some() {
-        eprintln!("PEB2_MAIN_PROBE len={} cc00={:.1}% cov16={:.1}% thresh={}%", slice.len(), 100.0 * cc00 as f64 / tot as f64, 100.0 * cov16 as f64 / tot as f64, thresh);
+        eprintln!(
+            "PEB2_MAIN_PROBE len={} cc00={:.1}% cov16={:.1}% thresh={}%",
+            slice.len(),
+            100.0 * cc00 as f64 / tot as f64,
+            100.0 * cov16 as f64 / tot as f64,
+            thresh
+        );
     }
     cov16 * 100 >= tot * thresh
 }
@@ -1701,7 +1982,9 @@ pub fn pack_bytes_to_apeb2(
             let mut h = Sha::new()?;
             h.update(raw)?;
             let hex = h.finish()?;
-            hex.as_bytes().try_into().map_err(|_| "sha hex len".to_string())
+            hex.as_bytes()
+                .try_into()
+                .map_err(|_| "sha hex len".to_string())
         });
         let enc = encode_mem(raw.to_vec())?;
         let sha = sha_h.join().map_err(|_| "sha thread panic")??;
@@ -1715,17 +1998,28 @@ pub fn pack_bytes_to_apeb2(
     let fast_bwt_env = std::env::var_os("ASYM_PEB2_FAST_BWT").is_some();
     for lane_id in 0..NUM_LANES {
         let len = encoded.lanes[lane_id].len();
-        if len == 0 { continue; }
+        if len == 0 {
+            continue;
+        }
         let elf_bwt_lane = is_elf && (lane_id == 7 || lane_id == 8);
-        let main_is_bwt = (lane_id == 0 && !is_lz_preferred_main(&encoded.lanes[0])) || elf_bwt_lane;
+        let main_is_bwt =
+            (lane_id == 0 && !is_lz_preferred_main(&encoded.lanes[0])) || elf_bwt_lane;
         let requested_g = if main_is_bwt {
-            let bwt_cap = if fast_bwt_env { block_size.min(6 << 20) } else { block_size.min(16 << 20) };
+            let bwt_cap = if fast_bwt_env {
+                block_size.min(6 << 20)
+            } else {
+                block_size.min(16 << 20)
+            };
             len.div_ceil(bwt_cap).max(1)
         } else {
             match lane_id {
                 0 => {
                     let div = if is_elf {
-                        if fast_bwt_env { 14 << 20 } else { 18 << 20 }
+                        if fast_bwt_env {
+                            14 << 20
+                        } else {
+                            18 << 20
+                        }
                     } else {
                         10 << 20
                     };
@@ -1750,21 +2044,54 @@ pub fn pack_bytes_to_apeb2(
         let g = requested_g.max(min_g).min(len.div_ceil(256 * 1024).max(1));
         let fast_preset = std::env::var_os("ASYM_FAST_PRESET").is_some();
         let hc = match lane_id {
-            0 => if fast_preset { hc_main.min(2) } else if fast_bwt_env { hc_main.min(6) } else if use_dp { hc_main.min(12) } else { hc_main },
-            1 => if fast_preset { hc_main.min(2) } else if fast_bwt_env { hc_main.min(6) } else if len >= (24 << 20) { hc_main.min(10) } else { hc_main.min(12) },
-            _ => if fast_preset { hc_side.min(2) } else if fast_bwt_env { hc_side.min(4) } else { hc_side.min(12) },
+            0 => {
+                if fast_preset {
+                    hc_main.min(2)
+                } else if fast_bwt_env {
+                    hc_main.min(6)
+                } else if use_dp {
+                    hc_main.min(12)
+                } else {
+                    hc_main
+                }
+            }
+            1 => {
+                if fast_preset {
+                    hc_main.min(2)
+                } else if fast_bwt_env {
+                    hc_main.min(6)
+                } else if len >= (24 << 20) {
+                    hc_main.min(10)
+                } else {
+                    hc_main.min(12)
+                }
+            }
+            _ => {
+                if fast_preset {
+                    hc_side.min(2)
+                } else if fast_bwt_env {
+                    hc_side.min(4)
+                } else {
+                    hc_side.min(12)
+                }
+            }
         };
         let lane_dp = use_dp && !(fast_bwt_env && len >= (12 << 20));
         let mut off = 0usize;
         for gi in 0..g {
             let rem = len - off;
             let left = g - gi;
-            let chunk = if left == 1 { rem } else { (rem + left - 1) / left };
-            let chunk_bwt = if lane_id == 0 && !main_is_bwt && !force_both && chunk <= (16 << 20) && g >= 2 {
-                !is_lz_preferred_main(&encoded.lanes[0][off..off + chunk])
+            let chunk = if left == 1 {
+                rem
             } else {
-                main_is_bwt && !force_both
+                (rem + left - 1) / left
             };
+            let chunk_bwt =
+                if lane_id == 0 && !main_is_bwt && !force_both && chunk <= (16 << 20) && g >= 2 {
+                    !is_lz_preferred_main(&encoded.lanes[0][off..off + chunk])
+                } else {
+                    main_is_bwt && !force_both
+                };
             jobs.push(GroupJob {
                 lane_id: lane_id as u8,
                 lane_off: off,
@@ -1781,7 +2108,9 @@ pub fn pack_bytes_to_apeb2(
     let mut order: Vec<usize> = (0..jobs.len()).collect();
     order.sort_by(|&a, &b| jobs[b].raw_len.cmp(&jobs[a].raw_len));
     let next_idx = AtomicUsize::new(0);
-    let results: Vec<std::sync::Mutex<Option<EncodedGroup>>> = (0..jobs.len()).map(|_| std::sync::Mutex::new(None)).collect();
+    let results: Vec<std::sync::Mutex<Option<EncodedGroup>>> = (0..jobs.len())
+        .map(|_| std::sync::Mutex::new(None))
+        .collect();
     let nthreads = workers.max(1).min(jobs.len().max(1));
     std::thread::scope(|sc| -> R<()> {
         let mut handles = Vec::with_capacity(nthreads);
@@ -1794,27 +2123,43 @@ pub fn pack_bytes_to_apeb2(
             handles.push(sc.spawn(move || -> R<()> {
                 loop {
                     let oi = next_ref.fetch_add(1, Ordering::Relaxed);
-                    if oi >= order_ref.len() { break; }
+                    if oi >= order_ref.len() {
+                        break;
+                    }
                     let ji = order_ref[oi];
                     let job = &jobs_ref[ji];
-                    let slice = &enc_ref.lanes[job.lane_id as usize][job.lane_off..job.lane_off + job.raw_len];
+                    let slice = &enc_ref.lanes[job.lane_id as usize]
+                        [job.lane_off..job.lane_off + job.raw_len];
                     let mut blocks = Vec::new();
                     if job.prefer_bwt && slice.len() <= (16 << 20) {
                         let mut best_mode = 0u8;
                         let mut best_bytes = slice.to_vec();
                         let fast_bwt = std::env::var_os("ASYM_PEB2_FAST_BWT").is_some();
-                        let nv_res = if fast_bwt { lean.pack_r12(slice) } else { lean.pack(full, slice, strong, gate) };
+                        let nv_res = if fast_bwt {
+                            lean.pack_r12(slice)
+                        } else {
+                            lean.pack(full, slice, strong, gate)
+                        };
                         if let Ok(nv) = nv_res {
                             if nv.len() < best_bytes.len() {
                                 best_mode = 2;
                                 best_bytes = nv;
                             }
                         }
-                        blocks.push(EncodedBlock { raw_len: slice.len(), mode: best_mode, bytes: best_bytes });
-                    } else {
-                        let chain = match9::encode_group_chain_dp(slice, job.block_size, job.hc_depth, 135, job.use_dp, |b| {
-                            lean.pack(full, b, strong, gate).ok()
+                        blocks.push(EncodedBlock {
+                            raw_len: slice.len(),
+                            mode: best_mode,
+                            bytes: best_bytes,
                         });
+                    } else {
+                        let chain = match9::encode_group_chain_dp(
+                            slice,
+                            job.block_size,
+                            job.hc_depth,
+                            135,
+                            job.use_dp,
+                            |b| lean.pack(full, b, strong, gate).ok(),
+                        );
                         blocks.reserve(chain.len());
                         let mut boff = 0usize;
                         for (blen, lzm) in chain {
@@ -1823,24 +2168,43 @@ pub fn pack_bytes_to_apeb2(
                             let mut best_mode = 0u8;
                             let mut best_bytes = bslice.to_vec();
                             if let Some(v) = lzm {
-                                if v.len() < best_bytes.len() { best_mode = 1; best_bytes = v; }
-                            }
-                            if (job.try_both && blen <= (16 << 20)) || (blen <= (16 << 20) && job.lane_id != 0 && job.raw_len <= (24 << 20)) {
-                                if let Ok(nv) = lean.pack(full, bslice, strong, gate) {
-                                    if nv.len() < best_bytes.len() { best_mode = 2; best_bytes = nv; }
+                                if v.len() < best_bytes.len() {
+                                    best_mode = 1;
+                                    best_bytes = v;
                                 }
                             }
-                            blocks.push(EncodedBlock { raw_len: blen, mode: best_mode, bytes: best_bytes });
+                            if (job.try_both && blen <= (16 << 20))
+                                || (blen <= (16 << 20)
+                                    && job.lane_id != 0
+                                    && job.raw_len <= (24 << 20))
+                            {
+                                if let Ok(nv) = lean.pack(full, bslice, strong, gate) {
+                                    if nv.len() < best_bytes.len() {
+                                        best_mode = 2;
+                                        best_bytes = nv;
+                                    }
+                                }
+                            }
+                            blocks.push(EncodedBlock {
+                                raw_len: blen,
+                                mode: best_mode,
+                                bytes: best_bytes,
+                            });
                         }
                     }
                     *res_ref[ji].lock().unwrap() = Some(EncodedGroup {
-                        lane_id: job.lane_id, lane_off: job.lane_off, raw_len: job.raw_len, blocks,
+                        lane_id: job.lane_id,
+                        lane_off: job.lane_off,
+                        raw_len: job.raw_len,
+                        blocks,
                     });
                 }
                 Ok(())
             }));
         }
-        for h in handles { h.join().map_err(|_| "APEB2 pack worker panic")??; }
+        for h in handles {
+            h.join().map_err(|_| "APEB2 pack worker panic")??;
+        }
         Ok(())
     })?;
     let mut w: Vec<u8> = Vec::with_capacity(orig_len / 3);
@@ -1849,7 +2213,11 @@ pub fn pack_bytes_to_apeb2(
     w.extend_from_slice(&(orig_len as u64).to_le_bytes());
     w.extend_from_slice(&orig_sha);
     let safe_name = orig_name.rsplit(['/', '\\']).next().unwrap_or("pe.bin");
-    let nb = if safe_name.is_empty() || safe_name.len() > 250 { b"pe.bin".as_slice() } else { safe_name.as_bytes() };
+    let nb = if safe_name.is_empty() || safe_name.len() > 250 {
+        b"pe.bin".as_slice()
+    } else {
+        safe_name.as_bytes()
+    };
     w.extend_from_slice(&(nb.len() as u16).to_le_bytes());
     w.extend_from_slice(nb);
     w.extend_from_slice(&(encoded.head.len() as u32).to_le_bytes());
@@ -1880,7 +2248,11 @@ enum ReadyBlk {
     Prepared(match9::PreparedMatch),
 }
 
-fn decode_groups_parallel(groups: &[ParsedGroup<'_>], workers: usize, lean: &Codec) -> R<Vec<Vec<u8>>> {
+fn decode_groups_parallel(
+    groups: &[ParsedGroup<'_>],
+    workers: usize,
+    lean: &Codec,
+) -> R<Vec<Vec<u8>>> {
     let mut flat: Vec<(usize, usize, usize)> = Vec::new();
     let mut group_offsets: Vec<usize> = Vec::with_capacity(groups.len());
     for (gi, g) in groups.iter().enumerate() {
@@ -1893,7 +2265,9 @@ fn decode_groups_parallel(groups: &[ParsedGroup<'_>], workers: usize, lean: &Cod
     let mut order: Vec<usize> = (0..total_blks).collect();
     order.sort_by(|&a, &b| flat[b].2.cmp(&flat[a].2));
     let next_idx = AtomicUsize::new(0);
-    let ready: Vec<std::sync::Mutex<Option<ReadyBlk>>> = (0..total_blks).map(|_| std::sync::Mutex::new(None)).collect();
+    let ready: Vec<std::sync::Mutex<Option<ReadyBlk>>> = (0..total_blks)
+        .map(|_| std::sync::Mutex::new(None))
+        .collect();
     let nthreads = workers.max(1).min(total_blks.max(1));
 
     std::thread::scope(|sc| -> R<()> {
@@ -1907,22 +2281,33 @@ fn decode_groups_parallel(groups: &[ParsedGroup<'_>], workers: usize, lean: &Cod
             handles.push(sc.spawn(move || -> R<()> {
                 loop {
                     let oi = next_ref.fetch_add(1, Ordering::Relaxed);
-                    if oi >= order_ref.len() { break; }
+                    if oi >= order_ref.len() {
+                        break;
+                    }
                     let fi = order_ref[oi];
                     let (gi, bi, _) = flat_ref[fi];
                     let g = &groups_ref[gi];
                     let blk = &g.blocks[bi];
                     let item = match blk.mode {
                         0 => {
-                            if blk.comp.len() != blk.raw_len { return Err("APEB2 raw block len".into()); }
+                            if blk.comp.len() != blk.raw_len {
+                                return Err("APEB2 raw block len".into());
+                            }
                             ReadyBlk::Raw
                         }
                         1 => {
                             if g.blocks.len() == 1 {
-                                let dec = match9::decode_fast_with(blk.comp, blk.raw_len, &[], |c, k| lean.decode(c, k))?;
+                                let dec = match9::decode_fast_with(
+                                    blk.comp,
+                                    blk.raw_len,
+                                    &[],
+                                    |c, k| lean.decode(c, k),
+                                )?;
                                 ReadyBlk::Bytes(dec)
                             } else {
-                                let pm = match9::prepare_with(blk.comp, blk.raw_len, |c, k| lean.decode(c, k))?;
+                                let pm = match9::prepare_with(blk.comp, blk.raw_len, |c, k| {
+                                    lean.decode(c, k)
+                                })?;
                                 ReadyBlk::Prepared(pm)
                             }
                         }
@@ -1937,16 +2322,23 @@ fn decode_groups_parallel(groups: &[ParsedGroup<'_>], workers: usize, lean: &Cod
                 Ok(())
             }));
         }
-        for h in handles { h.join().map_err(|_| "APEB2 decode worker panic")??; }
+        for h in handles {
+            h.join().map_err(|_| "APEB2 decode worker panic")??;
+        }
         Ok(())
     })?;
 
     let mut out_groups: Vec<Vec<u8>> = Vec::with_capacity(groups.len());
-    let multi_ids: Vec<usize> = (0..groups.len()).filter(|&gi| groups[gi].blocks.len() > 1).collect();
-    let mut ready_taken: Vec<Option<ReadyBlk>> = ready.into_iter().map(|m| m.into_inner().unwrap()).collect();
+    let multi_ids: Vec<usize> = (0..groups.len())
+        .filter(|&gi| groups[gi].blocks.len() > 1)
+        .collect();
+    let mut ready_taken: Vec<Option<ReadyBlk>> =
+        ready.into_iter().map(|m| m.into_inner().unwrap()).collect();
 
     if multi_ids.len() >= 2 && workers > 1 {
-        let results: Vec<std::sync::Mutex<Option<Vec<u8>>>> = (0..groups.len()).map(|_| std::sync::Mutex::new(None)).collect();
+        let results: Vec<std::sync::Mutex<Option<Vec<u8>>>> = (0..groups.len())
+            .map(|_| std::sync::Mutex::new(None))
+            .collect();
         let mut group_items: Vec<Vec<ReadyBlk>> = Vec::with_capacity(groups.len());
         for (gi, g) in groups.iter().enumerate() {
             let base = group_offsets[gi];
@@ -1958,7 +2350,8 @@ fn decode_groups_parallel(groups: &[ParsedGroup<'_>], workers: usize, lean: &Cod
         }
         let next_g = AtomicUsize::new(0);
         let gt = workers.max(1).min(groups.len().max(1));
-        let gitems_mut: Vec<std::sync::Mutex<Vec<ReadyBlk>>> = group_items.into_iter().map(std::sync::Mutex::new).collect();
+        let gitems_mut: Vec<std::sync::Mutex<Vec<ReadyBlk>>> =
+            group_items.into_iter().map(std::sync::Mutex::new).collect();
         std::thread::scope(|sc| -> R<()> {
             let mut hs = Vec::with_capacity(gt);
             let gm_ref = &gitems_mut;
@@ -1968,7 +2361,9 @@ fn decode_groups_parallel(groups: &[ParsedGroup<'_>], workers: usize, lean: &Cod
                 hs.push(sc.spawn(move || -> R<()> {
                     loop {
                         let gi = ng_ref.fetch_add(1, Ordering::Relaxed);
-                        if gi >= groups.len() { break; }
+                        if gi >= groups.len() {
+                            break;
+                        }
                         let g = &groups[gi];
                         let items = std::mem::take(&mut *gm_ref[gi].lock().unwrap());
                         let gbuf = assemble_group(g, items)?;
@@ -1977,7 +2372,9 @@ fn decode_groups_parallel(groups: &[ParsedGroup<'_>], workers: usize, lean: &Cod
                     Ok(())
                 }));
             }
-            for h in hs { h.join().map_err(|_| "APEB2 replay panic")??; }
+            for h in hs {
+                h.join().map_err(|_| "APEB2 replay panic")??;
+            }
             Ok(())
         })?;
         for r in results {
@@ -2003,7 +2400,9 @@ fn assemble_group(g: &ParsedGroup<'_>, mut items: Vec<ReadyBlk>) -> R<Vec<u8>> {
             ReadyBlk::Bytes(b) => b,
             ReadyBlk::Prepared(pm) => match9::finish_prepared(pm, &[])?,
         };
-        if gbuf.len() != g.raw_len { return Err("APEB2 decoded group len".into()); }
+        if gbuf.len() != g.raw_len {
+            return Err("APEB2 decoded group len".into());
+        }
         return Ok(gbuf);
     }
     let mut gbuf = Vec::with_capacity(g.raw_len);
@@ -2017,13 +2416,25 @@ fn assemble_group(g: &ParsedGroup<'_>, mut items: Vec<ReadyBlk>) -> R<Vec<u8>> {
             }
         }
     }
-    if gbuf.len() != g.raw_len { return Err("APEB2 decoded group len".into()); }
+    if gbuf.len() != g.raw_len {
+        return Err("APEB2 decoded group len".into());
+    }
     Ok(gbuf)
 }
 
-pub fn unpack_apeb2_to_bytes(arc: &[u8], expected_len: usize, workers: usize, lean: &Codec, verify_sha: bool) -> R<Vec<u8>> {
-    if arc.len() < 8 + 1 + 8 + 64 + 2 || &arc[..8] != MAGIC { return Err("APEB2 bad magic".into()); }
-    if arc[8] != 1 { return Err("APEB2 unsupported version".into()); }
+pub fn unpack_apeb2_to_bytes(
+    arc: &[u8],
+    expected_len: usize,
+    workers: usize,
+    lean: &Codec,
+    verify_sha: bool,
+) -> R<Vec<u8>> {
+    if arc.len() < 8 + 1 + 8 + 64 + 2 || &arc[..8] != MAGIC {
+        return Err("APEB2 bad magic".into());
+    }
+    if arc[8] != 1 {
+        return Err("APEB2 unsupported version".into());
+    }
     let mut p = 9usize;
     fn take<'a>(arc: &'a [u8], p: &mut usize, n: usize) -> R<&'a [u8]> {
         let end = p.checked_add(n).ok_or("APEB2 offset overflow")?;
@@ -2032,72 +2443,123 @@ pub fn unpack_apeb2_to_bytes(arc: &[u8], expected_len: usize, workers: usize, le
         Ok(s)
     }
     let orig_len = u64::from_le_bytes(take(arc, &mut p, 8)?.try_into().unwrap()) as usize;
-    if orig_len != expected_len { return Err("APEB2 expected len mismatch".into()); }
+    if orig_len != expected_len {
+        return Err("APEB2 expected len mismatch".into());
+    }
     let mut orig_sha = [0u8; 64];
     orig_sha.copy_from_slice(take(arc, &mut p, 64)?);
     let name_len = u16::from_le_bytes(take(arc, &mut p, 2)?.try_into().unwrap()) as usize;
-    if name_len == 0 || name_len > 260 { return Err("APEB2 invalid filename length".into()); }
-    let _name = std::str::from_utf8(take(arc, &mut p, name_len)?).map_err(|_| "APEB2 invalid UTF-8 filename")?;
+    if name_len == 0 || name_len > 260 {
+        return Err("APEB2 invalid filename length".into());
+    }
+    let _name = std::str::from_utf8(take(arc, &mut p, name_len)?)
+        .map_err(|_| "APEB2 invalid UTF-8 filename")?;
     let head_len = u32::from_le_bytes(take(arc, &mut p, 4)?.try_into().unwrap()) as usize;
-    if head_len < 31 || head_len > 1 << 20 { return Err("APEB2 bad head len".into()); }
+    if head_len < 31 || head_len > 1 << 20 {
+        return Err("APEB2 bad head len".into());
+    }
     let head = take(arc, &mut p, head_len)?;
     let mut lane_lens = [0usize; NUM_LANES];
     for l in 0..NUM_LANES {
         lane_lens[l] = u64::from_le_bytes(take(arc, &mut p, 8)?.try_into().unwrap()) as usize;
-        if lane_lens[l] > orig_len.saturating_add(16 << 20) { return Err("APEB2 lane length out of bounds".into()); }
+        if lane_lens[l] > orig_len.saturating_add(16 << 20) {
+            return Err("APEB2 lane length out of bounds".into());
+        }
     }
     let ngroups = u32::from_le_bytes(take(arc, &mut p, 4)?.try_into().unwrap()) as usize;
-    if ngroups == 0 || ngroups > 4096 { return Err("APEB2 bad group count".into()); }
+    if ngroups == 0 || ngroups > 4096 {
+        return Err("APEB2 bad group count".into());
+    }
     let mut groups: Vec<ParsedGroup<'_>> = Vec::with_capacity(ngroups);
     let mut lane_cov: [Vec<(usize, usize)>; NUM_LANES] = std::array::from_fn(|_| Vec::new());
     for _ in 0..ngroups {
         let lane_id = take(arc, &mut p, 1)?[0] as usize;
-        if lane_id >= NUM_LANES { return Err("APEB2 bad lane_id".into()); }
+        if lane_id >= NUM_LANES {
+            return Err("APEB2 bad lane_id".into());
+        }
         let lane_off = u64::from_le_bytes(take(arc, &mut p, 8)?.try_into().unwrap()) as usize;
         let raw_len = u32::from_le_bytes(take(arc, &mut p, 4)?.try_into().unwrap()) as usize;
         let nblocks = u16::from_le_bytes(take(arc, &mut p, 2)?.try_into().unwrap()) as usize;
-        if nblocks == 0 || lane_off.checked_add(raw_len).map_or(true, |e| e > lane_lens[lane_id]) { return Err("APEB2 group bounds".into()); }
+        if nblocks == 0
+            || lane_off
+                .checked_add(raw_len)
+                .map_or(true, |e| e > lane_lens[lane_id])
+        {
+            return Err("APEB2 group bounds".into());
+        }
         let mut blocks = Vec::with_capacity(nblocks);
         let mut sum_b = 0usize;
         for _ in 0..nblocks {
             let blen = u32::from_le_bytes(take(arc, &mut p, 4)?.try_into().unwrap()) as usize;
             let mode = take(arc, &mut p, 1)?[0];
             let clen = u32::from_le_bytes(take(arc, &mut p, 4)?.try_into().unwrap()) as usize;
-            if blen == 0 || mode > 2 { return Err("APEB2 block header".into()); }
+            if blen == 0 || mode > 2 {
+                return Err("APEB2 block header".into());
+            }
             let comp = take(arc, &mut p, clen)?;
             sum_b = sum_b.checked_add(blen).ok_or("APEB2 block sum ovf")?;
-            blocks.push(ParsedBlock { raw_len: blen, mode, comp });
+            blocks.push(ParsedBlock {
+                raw_len: blen,
+                mode,
+                comp,
+            });
         }
-        if sum_b != raw_len { return Err("APEB2 group raw_len mismatch".into()); }
+        if sum_b != raw_len {
+            return Err("APEB2 group raw_len mismatch".into());
+        }
         lane_cov[lane_id].push((lane_off, lane_off + raw_len));
-        groups.push(ParsedGroup { lane_id, lane_off, raw_len, blocks });
+        groups.push(ParsedGroup {
+            lane_id,
+            lane_off,
+            raw_len,
+            blocks,
+        });
     }
-    if p != arc.len() { return Err("APEB2 trailing bytes".into()); }
+    if p != arc.len() {
+        return Err("APEB2 trailing bytes".into());
+    }
     for l in 0..NUM_LANES {
         lane_cov[l].sort_unstable_by_key(|x| x.0);
         let mut cur = 0usize;
         for &(a, b) in &lane_cov[l] {
-            if a != cur { return Err("APEB2 lane coverage gap/overlap".into()); }
+            if a != cur {
+                return Err("APEB2 lane coverage gap/overlap".into());
+            }
             cur = b;
         }
-        if cur != lane_lens[l] { return Err("APEB2 lane coverage incomplete".into()); }
+        if cur != lane_lens[l] {
+            return Err("APEB2 lane coverage incomplete".into());
+        }
     }
     let mut decoded_groups = decode_groups_parallel(&groups, workers, lean)?;
     let mut lanes: [Vec<u8>; NUM_LANES] = std::array::from_fn(|_| Vec::new());
     let mut group_counts = [0usize; NUM_LANES];
-    for g in &groups { group_counts[g.lane_id] += 1; }
-    for l in 0..NUM_LANES { if group_counts[l] > 1 { lanes[l] = vec![0u8; lane_lens[l]]; } }
+    for g in &groups {
+        group_counts[g.lane_id] += 1;
+    }
+    for l in 0..NUM_LANES {
+        if group_counts[l] > 1 {
+            lanes[l] = vec![0u8; lane_lens[l]];
+        }
+    }
     for (gi, g) in groups.iter().enumerate() {
         let buf = std::mem::take(&mut decoded_groups[gi]);
-        if group_counts[g.lane_id] == 1 { lanes[g.lane_id] = buf; }
-        else { lanes[g.lane_id][g.lane_off..g.lane_off + g.raw_len].copy_from_slice(&buf); }
+        if group_counts[g.lane_id] == 1 {
+            lanes[g.lane_id] = buf;
+        } else {
+            lanes[g.lane_id][g.lane_off..g.lane_off + g.raw_len].copy_from_slice(&buf);
+        }
     }
     let out = decode_mem(head, &lanes)?;
-    if out.len() != orig_len { return Err("APEB2 decoded length mismatch".into()); }
+    if out.len() != orig_len {
+        return Err("APEB2 decoded length mismatch".into());
+    }
     if verify_sha {
         let mut h = Sha::new()?;
         h.update(&out)?;
-        if h.finish()?.as_bytes() != orig_sha { return Err("APEB2 SHA-256 mismatch".into()); }
+        if h.finish()?.as_bytes() != orig_sha {
+            return Err("APEB2 SHA-256 mismatch".into());
+        }
     }
     Ok(out)
 }
@@ -2134,7 +2596,9 @@ pub fn pack_file(
             let mut h = Sha::new()?;
             h.update(&raw)?;
             let hex = h.finish()?;
-            hex.as_bytes().try_into().map_err(|_| "sha hex len".to_string())
+            hex.as_bytes()
+                .try_into()
+                .map_err(|_| "sha hex len".to_string())
         });
         let enc = encode_mem(raw.clone())?;
         let sha = sha_h.join().map_err(|_| "sha thread panic")??;
@@ -2161,11 +2625,16 @@ pub fn pack_file(
         } else {
             match lane_id {
                 0 => {
-                    let div = if std::env::var_os("ASYM_PEB2_FAST_BWT").is_some() { 9 << 20 } else { 10 << 20 };
+                    let div = if std::env::var_os("ASYM_PEB2_FAST_BWT").is_some() {
+                        9 << 20
+                    } else {
+                        10 << 20
+                    };
                     main_groups.max(1).min((len / div).max(1))
                 }
                 1 => {
-                    let smart_dg = if (len >= (32 << 20) && len <= encoded.lanes[0].len().saturating_mul(2))
+                    let smart_dg = if (len >= (32 << 20)
+                        && len <= encoded.lanes[0].len().saturating_mul(2))
                         || is_bwt_preferred_data(&encoded.lanes[1])
                     {
                         data_groups.max(2)
@@ -2181,21 +2650,53 @@ pub fn pack_file(
         let g = requested_g.max(min_g).min(len.div_ceil(256 * 1024).max(1));
         let fast_preset = std::env::var_os("ASYM_FAST_PRESET").is_some();
         let hc = match lane_id {
-            0 => if fast_preset { hc_main.min(2) } else if use_dp { hc_main.min(12) } else { hc_main },
-            1 => if fast_preset { hc_main.min(2) } else if len >= (24 << 20) { if std::env::var_os("ASYM_PEB2_FAST_BWT").is_some() { hc_main.min(8) } else { hc_main.min(10) } } else { hc_main.min(12) },
-            _ => if fast_preset { hc_side.min(2) } else { hc_side.min(12) },
+            0 => {
+                if fast_preset {
+                    hc_main.min(2)
+                } else if use_dp {
+                    hc_main.min(12)
+                } else {
+                    hc_main
+                }
+            }
+            1 => {
+                if fast_preset {
+                    hc_main.min(2)
+                } else if len >= (24 << 20) {
+                    if std::env::var_os("ASYM_PEB2_FAST_BWT").is_some() {
+                        hc_main.min(8)
+                    } else {
+                        hc_main.min(10)
+                    }
+                } else {
+                    hc_main.min(12)
+                }
+            }
+            _ => {
+                if fast_preset {
+                    hc_side.min(2)
+                } else {
+                    hc_side.min(12)
+                }
+            }
         };
-        let lane_dp = use_dp && !(std::env::var_os("ASYM_PEB2_FAST_BWT").is_some() && len >= (12 << 20));
+        let lane_dp =
+            use_dp && !(std::env::var_os("ASYM_PEB2_FAST_BWT").is_some() && len >= (12 << 20));
         let mut off = 0usize;
         for gi in 0..g {
             let rem = len - off;
             let left = g - gi;
-            let chunk = if left == 1 { rem } else { (rem + left - 1) / left };
-            let chunk_bwt = if lane_id == 0 && !main_is_bwt && !force_both && chunk <= (16 << 20) && g >= 2 {
-                !is_lz_preferred_main(&encoded.lanes[0][off..off + chunk])
+            let chunk = if left == 1 {
+                rem
             } else {
-                main_is_bwt && !force_both
+                (rem + left - 1) / left
             };
+            let chunk_bwt =
+                if lane_id == 0 && !main_is_bwt && !force_both && chunk <= (16 << 20) && g >= 2 {
+                    !is_lz_preferred_main(&encoded.lanes[0][off..off + chunk])
+                } else {
+                    main_is_bwt && !force_both
+                };
             jobs.push(GroupJob {
                 lane_id: lane_id as u8,
                 lane_off: off,
@@ -2215,7 +2716,9 @@ pub fn pack_file(
     order.sort_by(|&a, &b| jobs[b].raw_len.cmp(&jobs[a].raw_len));
 
     let next_idx = AtomicUsize::new(0);
-    let results: Vec<std::sync::Mutex<Option<EncodedGroup>>> = (0..jobs.len()).map(|_| std::sync::Mutex::new(None)).collect();
+    let results: Vec<std::sync::Mutex<Option<EncodedGroup>>> = (0..jobs.len())
+        .map(|_| std::sync::Mutex::new(None))
+        .collect();
     let nthreads = workers.max(1).min(jobs.len().max(1));
 
     std::thread::scope(|sc| -> R<()> {
@@ -2234,13 +2737,18 @@ pub fn pack_file(
                     }
                     let ji = order_ref[oi];
                     let job = &jobs_ref[ji];
-                    let slice = &enc_ref.lanes[job.lane_id as usize][job.lane_off..job.lane_off + job.raw_len];
+                    let slice = &enc_ref.lanes[job.lane_id as usize]
+                        [job.lane_off..job.lane_off + job.raw_len];
                     let mut blocks = Vec::new();
                     if job.prefer_bwt && slice.len() <= (16 << 20) {
                         let mut best_mode = 0u8;
                         let mut best_bytes = slice.to_vec();
                         let fast_bwt = std::env::var_os("ASYM_PEB2_FAST_BWT").is_some();
-                        let nv_res = if fast_bwt { lean.pack_r12(slice) } else { lean.pack(full, slice, strong, gate) };
+                        let nv_res = if fast_bwt {
+                            lean.pack_r12(slice)
+                        } else {
+                            lean.pack(full, slice, strong, gate)
+                        };
                         if let Ok(nv) = nv_res {
                             if nv.len() < best_bytes.len() {
                                 best_mode = 2;
@@ -2253,9 +2761,14 @@ pub fn pack_file(
                             bytes: best_bytes,
                         });
                     } else {
-                        let chain = match9::encode_group_chain_dp(slice, job.block_size, job.hc_depth, 135, job.use_dp, |b| {
-                            lean.pack(full, b, strong, gate).ok()
-                        });
+                        let chain = match9::encode_group_chain_dp(
+                            slice,
+                            job.block_size,
+                            job.hc_depth,
+                            135,
+                            job.use_dp,
+                            |b| lean.pack(full, b, strong, gate).ok(),
+                        );
                         blocks.reserve(chain.len());
                         let mut boff = 0usize;
                         for (blen, lzm) in chain {
@@ -2270,7 +2783,11 @@ pub fn pack_file(
                                 }
                             }
                             // Let native29 (ASB1 BWT) compete directly on side/small blocks (<=4 MiB) or when try_both
-                            if (job.try_both && blen <= (16 << 20)) || (blen <= (16 << 20) && job.lane_id != 0 && job.raw_len <= (24 << 20)) {
+                            if (job.try_both && blen <= (16 << 20))
+                                || (blen <= (16 << 20)
+                                    && job.lane_id != 0
+                                    && job.raw_len <= (24 << 20))
+                            {
                                 if let Ok(nv) = lean.pack(full, bslice, strong, gate) {
                                     if nv.len() < best_bytes.len() {
                                         best_mode = 2;
@@ -2306,35 +2823,49 @@ pub fn pack_file(
             fs::create_dir_all(parent).map_err(|e| e.to_string())?;
         }
     }
-    let f = OpenOptions::new().write(true).create_new(true).open(archive).map_err(|e| e.to_string())?;
+    let f = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(archive)
+        .map_err(|e| e.to_string())?;
     let mut w = BufWriter::with_capacity(1 << 20, f);
     let write_res: R<()> = (|| {
         w.write_all(MAGIC).map_err(|e| e.to_string())?;
         w.write_all(&[1u8]).map_err(|e| e.to_string())?; // version 1
-        w.write_all(&(orig_len as u64).to_le_bytes()).map_err(|e| e.to_string())?;
+        w.write_all(&(orig_len as u64).to_le_bytes())
+            .map_err(|e| e.to_string())?;
         w.write_all(&orig_sha).map_err(|e| e.to_string())?;
         let nb = orig_name.as_bytes();
         if nb.len() > 65535 {
             return Err("filename too long".into());
         }
-        w.write_all(&(nb.len() as u16).to_le_bytes()).map_err(|e| e.to_string())?;
+        w.write_all(&(nb.len() as u16).to_le_bytes())
+            .map_err(|e| e.to_string())?;
         w.write_all(nb).map_err(|e| e.to_string())?;
-        w.write_all(&(encoded.head.len() as u32).to_le_bytes()).map_err(|e| e.to_string())?;
+        w.write_all(&(encoded.head.len() as u32).to_le_bytes())
+            .map_err(|e| e.to_string())?;
         w.write_all(&encoded.head).map_err(|e| e.to_string())?;
         for l in 0..NUM_LANES {
-            w.write_all(&(encoded.lanes[l].len() as u64).to_le_bytes()).map_err(|e| e.to_string())?;
+            w.write_all(&(encoded.lanes[l].len() as u64).to_le_bytes())
+                .map_err(|e| e.to_string())?;
         }
-        w.write_all(&(results.len() as u32).to_le_bytes()).map_err(|e| e.to_string())?;
+        w.write_all(&(results.len() as u32).to_le_bytes())
+            .map_err(|e| e.to_string())?;
         for r in results {
             let g = r.into_inner().unwrap().ok_or("missing group result")?;
             w.write_all(&[g.lane_id]).map_err(|e| e.to_string())?;
-            w.write_all(&(g.lane_off as u64).to_le_bytes()).map_err(|e| e.to_string())?;
-            w.write_all(&(g.raw_len as u32).to_le_bytes()).map_err(|e| e.to_string())?;
-            w.write_all(&(g.blocks.len() as u16).to_le_bytes()).map_err(|e| e.to_string())?;
+            w.write_all(&(g.lane_off as u64).to_le_bytes())
+                .map_err(|e| e.to_string())?;
+            w.write_all(&(g.raw_len as u32).to_le_bytes())
+                .map_err(|e| e.to_string())?;
+            w.write_all(&(g.blocks.len() as u16).to_le_bytes())
+                .map_err(|e| e.to_string())?;
             for b in g.blocks {
-                w.write_all(&(b.raw_len as u32).to_le_bytes()).map_err(|e| e.to_string())?;
+                w.write_all(&(b.raw_len as u32).to_le_bytes())
+                    .map_err(|e| e.to_string())?;
                 w.write_all(&[b.mode]).map_err(|e| e.to_string())?;
-                w.write_all(&(b.bytes.len() as u32).to_le_bytes()).map_err(|e| e.to_string())?;
+                w.write_all(&(b.bytes.len() as u32).to_le_bytes())
+                    .map_err(|e| e.to_string())?;
                 w.write_all(&b.bytes).map_err(|e| e.to_string())?;
             }
         }
@@ -2350,8 +2881,16 @@ pub fn pack_file(
     if std::env::var_os("ASYM_DETAIL_PROFILE").is_some() {
         eprintln!(
             "APEB2 pack {} ({} B -> {} B) pre={:.3}s total={:.3}s groups={}/{} b={}K hc={}/{}",
-            orig_name, orig_len, out_sz, t_pre, t0.elapsed().as_secs_f64(),
-            main_groups, data_groups, block_kib, hc_main, hc_side
+            orig_name,
+            orig_len,
+            out_sz,
+            t_pre,
+            t0.elapsed().as_secs_f64(),
+            main_groups,
+            data_groups,
+            block_kib,
+            hc_main,
+            hc_side
         );
     }
     Ok(())
@@ -2393,8 +2932,14 @@ pub fn unpack_file(archive: &Path, dest: &Path, workers: usize, lean: &Codec) ->
     if name_len == 0 || name_len > 260 {
         return Err("APEB2 invalid filename length".into());
     }
-    let name = std::str::from_utf8(take(&arc, &mut p, name_len)?).map_err(|_| "APEB2 invalid UTF-8 filename")?;
-    if name.contains('/') || name.contains('\\') || name == "." || name == ".." || name.contains('\0') {
+    let name = std::str::from_utf8(take(&arc, &mut p, name_len)?)
+        .map_err(|_| "APEB2 invalid UTF-8 filename")?;
+    if name.contains('/')
+        || name.contains('\\')
+        || name == "."
+        || name == ".."
+        || name.contains('\0')
+    {
         return Err("APEB2 unsafe filename".into());
     }
     let head_len = u32::from_le_bytes(take(&arc, &mut p, 4)?.try_into().unwrap()) as usize;
@@ -2424,7 +2969,11 @@ pub fn unpack_file(archive: &Path, dest: &Path, workers: usize, lean: &Codec) ->
         let lane_off = u64::from_le_bytes(take(&arc, &mut p, 8)?.try_into().unwrap()) as usize;
         let raw_len = u32::from_le_bytes(take(&arc, &mut p, 4)?.try_into().unwrap()) as usize;
         let nblocks = u16::from_le_bytes(take(&arc, &mut p, 2)?.try_into().unwrap()) as usize;
-        if nblocks == 0 || lane_off.checked_add(raw_len).map_or(true, |e| e > lane_lens[lane_id]) {
+        if nblocks == 0
+            || lane_off
+                .checked_add(raw_len)
+                .map_or(true, |e| e > lane_lens[lane_id])
+        {
             return Err("APEB2 group bounds".into());
         }
         let mut blocks = Vec::with_capacity(nblocks);
@@ -2438,7 +2987,11 @@ pub fn unpack_file(archive: &Path, dest: &Path, workers: usize, lean: &Codec) ->
             }
             let comp = take(&arc, &mut p, clen)?;
             sum_b = sum_b.checked_add(blen).ok_or("APEB2 block sum ovf")?;
-            blocks.push(ParsedBlock { raw_len: blen, mode, comp });
+            blocks.push(ParsedBlock {
+                raw_len: blen,
+                mode,
+                comp,
+            });
         }
         if sum_b != raw_len {
             return Err("APEB2 group raw_len mismatch".into());
@@ -2528,7 +3081,12 @@ pub fn unpack_file(archive: &Path, dest: &Path, workers: usize, lean: &Codec) ->
     if std::env::var_os("ASYM_DETAIL_PROFILE").is_some() {
         eprintln!(
             "APEB2 unpack {} ({} B) lanes={:.3}s peb2={:.3}s io+sha={:.3}s total={:.3}s",
-            name, orig_len, t_dec_lanes, t_peb, t_io, t0.elapsed().as_secs_f64()
+            name,
+            orig_len,
+            t_dec_lanes,
+            t_peb,
+            t_io,
+            t0.elapsed().as_secs_f64()
         );
     }
     Ok(())

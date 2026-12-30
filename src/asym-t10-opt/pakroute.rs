@@ -72,7 +72,9 @@ fn parse_offsets(d: &[u8]) -> Option<Vec<usize>> {
             }
             let rcnt = u16le(d, 8)?;
             let acnt = u16le(d, 10)?;
-            let te = 12usize.checked_add((rcnt + 1).checked_mul(6)?)?.checked_add(acnt.checked_mul(4)?)?;
+            let te = 12usize
+                .checked_add((rcnt + 1).checked_mul(6)?)?
+                .checked_add(acnt.checked_mul(4)?)?;
             (rcnt, 12usize, te)
         }
         4 => {
@@ -136,7 +138,9 @@ fn tokenize(d: &[u8]) -> Option<[Vec<u8>; N]> {
                     var(&mut lanes[0], tok.ls[k].len());
                     lanes[k + 1].extend_from_slice(&tok.ls[k]);
                 }
-                if lanes.iter().any(|v| v.len() > LANE_CAP) || lanes.iter().map(Vec::len).sum::<usize>() > SUM_CAP {
+                if lanes.iter().any(|v| v.len() > LANE_CAP)
+                    || lanes.iter().map(Vec::len).sum::<usize>() > SUM_CAP
+                {
                     return None;
                 }
                 continue;
@@ -205,7 +209,13 @@ fn untoken(s: &[Vec<u8>; N], expected: usize) -> Option<Vec<u8>> {
     Some(out)
 }
 
-pub fn encode(d: &[u8], lean: &Codec, full: &Codec, strong: bool, gate: Option<i32>) -> Option<Vec<u8>> {
+pub fn encode(
+    d: &[u8],
+    lean: &Codec,
+    full: &Codec,
+    strong: bool,
+    gate: Option<i32>,
+) -> Option<Vec<u8>> {
     if !hint(d) {
         return None;
     }
@@ -219,7 +229,9 @@ pub fn encode(d: &[u8], lean: &Codec, full: &Codec, strong: bool, gate: Option<i
         let mut best: Option<(u8, Vec<u8>)> = None;
         if x.len() >= 32 {
             // 1. Ultra fast LZ
-            if let Some(v) = ultra::encode_mode(x, if i == 2 && x.len() >= 1 << 20 { 13 } else { 2 }) {
+            if let Some(v) =
+                ultra::encode_mode(x, if i == 2 && x.len() >= 1 << 20 { 13 } else { 2 })
+            {
                 if v.len() < x.len() {
                     best = Some((1, v));
                 }
@@ -243,7 +255,9 @@ pub fn encode(d: &[u8], lean: &Codec, full: &Codec, strong: bool, gate: Option<i
             // 4. LZM9+RLC1+JAR1 on large literal/raw lanes (often beats BWT on structured JS/CSS/mixed!)
             if matches!(i, 2 | 11) && x.len() >= 16384 && x.len() <= match9::MAX_DATA {
                 let lim = best.as_ref().map_or(x.len(), |(_, q)| q.len());
-                if let Some(v) = match9::encode_pe_routed(x, &[], 1, lim, 9, 135, |b| lean.pack(full, b, strong, gate).ok()) {
+                if let Some(v) = match9::encode_pe_routed(x, &[], 1, lim, 9, 135, |b| {
+                    lean.pack(full, b, strong, gate).ok()
+                }) {
                     if v.len() < lim {
                         best = Some((4, v));
                     }

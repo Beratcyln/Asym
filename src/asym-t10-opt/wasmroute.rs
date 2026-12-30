@@ -93,44 +93,42 @@ pub fn pack_wasm(
             let lref = &lanes;
             let rref = &lane_res;
             let nxt = &next_i;
-            hs.push(sc.spawn(move || {
-                loop {
-                    let lid = nxt.fetch_add(1, Ordering::Relaxed);
-                    if lid >= 2 {
-                        break;
-                    }
-                    let data = &lref[lid];
-                    if data.is_empty() {
-                        continue;
-                    }
-                    let chain = match9::encode_group_chain_dp(data, block_size, hc, 135, use_dp, |b| {
-                        lean.pack(full, b, strong, gate).ok()
-                    });
-                    let mut blks = Vec::with_capacity(chain.len());
-                    let mut boff = 0usize;
-                    for (blen, lzm) in chain {
-                        let bslice = &data[boff..boff + blen];
-                        boff += blen;
-                        let mut best_m = 0u8;
-                        let mut best = bslice.to_vec();
-                        if let Some(v) = lzm {
-                            if v.len() < best.len() {
-                                best_m = 1;
-                                best = v;
-                            }
-                        }
-                        if blen <= (16 << 20) && (lid == 1 || !fast) {
-                            if let Ok(nv) = lean.pack(full, bslice, strong, gate) {
-                                if nv.len() < best.len() {
-                                    best_m = 2;
-                                    best = nv;
-                                }
-                            }
-                        }
-                        blks.push((blen, best_m, best));
-                    }
-                    *rref[lid].lock().unwrap() = blks;
+            hs.push(sc.spawn(move || loop {
+                let lid = nxt.fetch_add(1, Ordering::Relaxed);
+                if lid >= 2 {
+                    break;
                 }
+                let data = &lref[lid];
+                if data.is_empty() {
+                    continue;
+                }
+                let chain = match9::encode_group_chain_dp(data, block_size, hc, 135, use_dp, |b| {
+                    lean.pack(full, b, strong, gate).ok()
+                });
+                let mut blks = Vec::with_capacity(chain.len());
+                let mut boff = 0usize;
+                for (blen, lzm) in chain {
+                    let bslice = &data[boff..boff + blen];
+                    boff += blen;
+                    let mut best_m = 0u8;
+                    let mut best = bslice.to_vec();
+                    if let Some(v) = lzm {
+                        if v.len() < best.len() {
+                            best_m = 1;
+                            best = v;
+                        }
+                    }
+                    if blen <= (16 << 20) && (lid == 1 || !fast) {
+                        if let Ok(nv) = lean.pack(full, bslice, strong, gate) {
+                            if nv.len() < best.len() {
+                                best_m = 2;
+                                best = nv;
+                            }
+                        }
+                    }
+                    blks.push((blen, best_m, best));
+                }
+                *rref[lid].lock().unwrap() = blks;
             }));
         }
         for h in hs {
@@ -177,7 +175,10 @@ pub fn unpack_wasm(b: &[u8], expected: usize, workers: usize, lean: &Codec) -> R
     let want_crc = u32le(b, 8).ok_or("WSM1 crc")? as u32;
     let code_off = u32le(b, 12).ok_or("WSM1 coff")?;
     let code_len = u32le(b, 16).ok_or("WSM1 clen")?;
-    if code_off.checked_add(code_len).map_or(true, |e| e > expected) {
+    if code_off
+        .checked_add(code_len)
+        .map_or(true, |e| e > expected)
+    {
         return Err("WSM1 code bounds".into());
     }
 
@@ -224,8 +225,9 @@ pub fn unpack_wasm(b: &[u8], expected: usize, workers: usize, lean: &Codec) -> R
     }
 
     let total_blks = flat.len();
-    let ready: Vec<std::sync::Mutex<Option<ReadyW>>> =
-        (0..total_blks).map(|_| std::sync::Mutex::new(None)).collect();
+    let ready: Vec<std::sync::Mutex<Option<ReadyW>>> = (0..total_blks)
+        .map(|_| std::sync::Mutex::new(None))
+        .collect();
     let err_slot: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
     let next_i = AtomicUsize::new(0);
     let nthreads = workers.max(1).min(total_blks.max(1));
@@ -238,43 +240,41 @@ pub fn unpack_wasm(b: &[u8], expected: usize, workers: usize, lean: &Codec) -> R
             let er = &err_slot;
             let nxt = &next_i;
             let lc = lane_counts;
-            hs.push(sc.spawn(move || {
-                loop {
-                    if er.lock().unwrap().is_some() {
-                        break;
+            hs.push(sc.spawn(move || loop {
+                if er.lock().unwrap().is_some() {
+                    break;
+                }
+                let idx = nxt.fetch_add(1, Ordering::Relaxed);
+                if idx >= total_blks {
+                    break;
+                }
+                let (lid, _, rl, m, comp) = fref[idx];
+                let res: R<ReadyW> = match m {
+                    0 => {
+                        if comp.len() == rl {
+                            Ok(ReadyW::Raw)
+                        } else {
+                            Err("WSM1 raw len".into())
+                        }
                     }
-                    let idx = nxt.fetch_add(1, Ordering::Relaxed);
-                    if idx >= total_blks {
-                        break;
+                    1 => {
+                        if lc[lid] == 1 {
+                            match9::decode_fast_with(comp, rl, &[], |c, k| lean.decode(c, k))
+                                .map(ReadyW::Bytes)
+                        } else {
+                            match9::prepare_with(comp, rl, |c, k| lean.decode(c, k))
+                                .map(ReadyW::Prepared)
+                        }
                     }
-                    let (lid, _, rl, m, comp) = fref[idx];
-                    let res: R<ReadyW> = match m {
-                        0 => {
-                            if comp.len() == rl {
-                                Ok(ReadyW::Raw)
-                            } else {
-                                Err("WSM1 raw len".into())
-                            }
-                        }
-                        1 => {
-                            if lc[lid] == 1 {
-                                match9::decode_fast_with(comp, rl, &[], |c, k| lean.decode(c, k))
-                                    .map(ReadyW::Bytes)
-                            } else {
-                                match9::prepare_with(comp, rl, |c, k| lean.decode(c, k))
-                                    .map(ReadyW::Prepared)
-                            }
-                        }
-                        2 => lean.decode(comp, rl).map(ReadyW::Bytes),
-                        _ => Err("WSM1 mode".into()),
-                    };
-                    match res {
-                        Ok(item) => {
-                            *rref[idx].lock().unwrap() = Some(item);
-                        }
-                        Err(e) => {
-                            *er.lock().unwrap() = Some(e);
-                        }
+                    2 => lean.decode(comp, rl).map(ReadyW::Bytes),
+                    _ => Err("WSM1 mode".into()),
+                };
+                match res {
+                    Ok(item) => {
+                        *rref[idx].lock().unwrap() = Some(item);
+                    }
+                    Err(e) => {
+                        *er.lock().unwrap() = Some(e);
                     }
                 }
             }));
@@ -287,9 +287,16 @@ pub fn unpack_wasm(b: &[u8], expected: usize, workers: usize, lean: &Codec) -> R
         return Err(e);
     }
 
-    let mut decoded: [Vec<u8>; 2] = [Vec::with_capacity(lane_lens[0]), Vec::with_capacity(lane_lens[1])];
+    let mut decoded: [Vec<u8>; 2] = [
+        Vec::with_capacity(lane_lens[0]),
+        Vec::with_capacity(lane_lens[1]),
+    ];
     for (idx, &(lid, _, _, _, comp)) in flat.iter().enumerate() {
-        let item = ready[idx].lock().unwrap().take().ok_or("WSM1 missing blk")?;
+        let item = ready[idx]
+            .lock()
+            .unwrap()
+            .take()
+            .ok_or("WSM1 missing blk")?;
         match item {
             ReadyW::Raw => decoded[lid].extend_from_slice(comp),
             ReadyW::Bytes(v) => decoded[lid].extend_from_slice(&v),
