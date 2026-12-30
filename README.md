@@ -33,6 +33,10 @@
   <a href="COMMERCIAL-LICENSE.md">Commercial License</a>
 </p>
 
+<p align="center">
+  <img src="docs/screenshots/asym-demo.gif" width="88%" alt="Asym Archiver v1.0.0 — Benchmark & Desktop App Demo" />
+</p>
+
 ---
 
 ## Why Asym?

@@ -32,6 +32,10 @@
   <a href="COMMERCIAL-LICENSE.md">GPL-3.0 + Ticari Lisans</a>
 </p>
 
+<p align="center">
+  <img src="docs/screenshots/asym-demo.gif" width="88%" alt="Asym Archiver v1.0.0 — Kıyaslama & Masaüstü Uygulama Demosu" />
+</p>
+
 ---
 
 ## Neden Asym?
