@@ -53,7 +53,19 @@ namespace AsymApp
 
             // ==================== WINRAR-STYLE MINI PROGRESS WINDOWS FOR RIGHT-CLICK ACTIONS ====================
             // Never opens the full main window when user runs quick pack / extract / test from Windows Explorer!
-            // Multi-select invocations from Explorer are automatically coalesced into ONE single archive!
+            // Native AsymShell.dll passes all selected paths via --list-file in ONE process (zero security warnings, zero race).
+            if (args.Length >= 4 && args[0] == "--quick-pack" && args[2] == "--list-file")
+            {
+                var batch = ReadAndDeleteListFile(args[3]);
+                if (batch != null && batch.Count > 0) RunQuickPackStandalone(app, pal, args[1], batch);
+                return 0;
+            }
+            if (args.Length >= 3 && args[0] == "--pack-dialog" && args[1] == "--list-file")
+            {
+                var batch = ReadAndDeleteListFile(args[2]);
+                if (batch != null && batch.Count > 0) RunPackDialogStandalone(app, pal, batch);
+                return 0;
+            }
             if (args.Length >= 3 && args[0] == "--quick-pack")
             {
                 var batch = CollectMultiSelectBatch("qp_" + args[1], args[2]);
@@ -127,7 +139,26 @@ namespace AsymApp
             return 0;
         }
 
-        // Coalesces simultaneous Windows Explorer MultiSelectModel=Player invocations into ONE batch!
+        private static List<string> ReadAndDeleteListFile(string listPath)
+        {
+            if (string.IsNullOrEmpty(listPath) || !File.Exists(listPath)) return null;
+            try
+            {
+                var lines = File.ReadAllLines(listPath, System.Text.Encoding.UTF8)
+                    .Select(x => x.Trim().TrimEnd('\\', '/'))
+                    .Where(x => !string.IsNullOrEmpty(x) && (File.Exists(x) || Directory.Exists(x)))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+                return lines;
+            }
+            catch { return null; }
+            finally
+            {
+                try { File.Delete(listPath); } catch { }
+            }
+        }
+
+        // Coalesces simultaneous Windows Explorer MultiSelectModel=Player invocations into ONE batch (fallback if AsymShell.dll absent)!
         private static List<string> CollectMultiSelectBatch(string actionKey, string firstPath)
         {
             string clean = (firstPath ?? "").Trim().TrimEnd('\\', '/');

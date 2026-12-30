@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using Microsoft.Win32;
@@ -13,6 +14,7 @@ namespace AsymApp
         private static extern void SHChangeNotify(uint wEventId, uint uFlags, IntPtr dwItem1, IntPtr dwItem2);
 
         private const string ProgId = "Asym.Archive";
+        private const string ShellExtClsid = "{7A59E101-A57A-4C9B-9E21-4153594D5348}";
 
         public static readonly string[] AllArchiveExts = new[]
         {
@@ -98,7 +100,10 @@ namespace AsymApp
             using (var ra = Registry.CurrentUser.CreateSubKey(@"Software\RegisteredApplications"))
                 ra.SetValue("Asym", @"Software\Asym\Capabilities");
 
-            // 3. Associate selected extensions + ONE clean cascading "Asym Arşiv ▶" submenu per archive type (ZERO duplicates!)
+            string shellDll = Path.Combine(Path.GetDirectoryName(exePath) ?? "", "AsymShell.dll");
+            bool useNativeShellExt = File.Exists(shellDll);
+
+            // 3. Associate selected extensions (icon + double-click open)
             var selectedSet = new HashSet<string>(exts, StringComparer.OrdinalIgnoreCase);
             foreach (var ext in AllArchiveExts)
             {
@@ -109,7 +114,8 @@ namespace AsymApp
                         ek.SetValue("", ProgId);
                         using (var ow = ek.CreateSubKey("OpenWithProgids")) ow.SetValue(ProgId, "");
                     }
-                    InstallArchiveSubmenu(@"Software\Classes\SystemFileAssociations\" + ext + @"\shell\AsymArchiveMenu", q, icon);
+                    if (!useNativeShellExt)
+                        InstallArchiveSubmenu(@"Software\Classes\SystemFileAssociations\" + ext + @"\shell\AsymArchiveMenu", q, icon);
                 }
                 else
                 {
@@ -126,9 +132,29 @@ namespace AsymApp
                 }
             }
 
-            // 4. ONE clean cascading "Asym ile Sıkıştır ▶" submenu covering single files, folders,
-            //    AND multi-file / mixed file+folder selections (AllFilesystemObjects + MultiSelectModel=Player)!
-            InstallPackMenu(@"Software\Classes\AllFilesystemObjects\shell\AsymPackMenu", q, icon);
+            // 4. Context Menu Integration:
+            //    Prefer native AsymShell.dll (IContextMenu + IShellExtInit) under HKCU (zero UAC):
+            //    - Compresses 1 to 10,000+ selected items in ONE single Asym.exe process via --list-file
+            //    - Never triggers Windows "Open File - Security Warning" prompts on downloaded .exe/.msi files
+            //    - Unified cascading "Asym Archiver ▸" menu for both files/folders and archives (zero duplicates!)
+            if (useNativeShellExt)
+            {
+                using (var clsid = Registry.CurrentUser.CreateSubKey(@"Software\Classes\CLSID\" + ShellExtClsid))
+                {
+                    clsid.SetValue("", "Asym Archiver Shell Extension");
+                    using (var inproc = clsid.CreateSubKey("InprocServer32"))
+                    {
+                        inproc.SetValue("", shellDll);
+                        inproc.SetValue("ThreadingModel", "Apartment");
+                    }
+                }
+                using (var h = Registry.CurrentUser.CreateSubKey(@"Software\Classes\AllFilesystemObjects\shellex\ContextMenuHandlers\AsymArchiver"))
+                    h.SetValue("", ShellExtClsid);
+            }
+            else
+            {
+                InstallPackMenu(@"Software\Classes\AllFilesystemObjects\shell\AsymPackMenu", q, icon);
+            }
 
             SHChangeNotify(0x08000000, 0x3000, IntPtr.Zero, IntPtr.Zero);
         }
@@ -141,6 +167,8 @@ namespace AsymApp
             TryDeleteTree(@"Software\Classes\*\shell\AsymPackMenu");
             TryDeleteTree(@"Software\Classes\Directory\shell\AsymPackMenu");
             TryDeleteTree(@"Software\Classes\AllFilesystemObjects\shell\AsymPackMenu");
+            TryDeleteTree(@"Software\Classes\AllFilesystemObjects\shellex\ContextMenuHandlers\AsymArchiver");
+            TryDeleteTree(@"Software\Classes\CLSID\" + ShellExtClsid);
             foreach (var ext in AllArchiveExts)
             {
                 TryDeleteTree(@"Software\Classes\SystemFileAssociations\" + ext + @"\shell\AsymOpen");

@@ -36,13 +36,14 @@ jobs:
         shell: pwsh
         run: |
           rustc --edition 2021 -C opt-level=3 -C lto=thin -C codegen-units=8 -C strip=symbols -C target-cpu=x86-64-v3 -o bin/asym-cli.exe src/asym-t10-opt/main.rs
-      - name: Build Asym.exe Desktop App & SFX Stub
+      - name: Build Asym.exe Desktop App, AsymShell.dll & SFX Stub
         shell: pwsh
         run: |
+          rustc --edition 2021 --crate-type cdylib -C opt-level=3 -C lto=thin -C strip=symbols -o app/AsymShell.dll src/shell-ext/asym_shell.rs
           powershell -ExecutionPolicy Bypass -File app/build-gui.ps1
           powershell -ExecutionPolicy Bypass -File app/build-sfx.ps1
           New-Item -ItemType Directory -Path dist/Asym-Win64 -Force | Out-Null
-          Copy-Item app/Asym.exe, app/AsymSfxStub.exe, bin/asym-cli.exe, bin/native29.dll, LICENSE, COMMERCIAL-LICENSE.md, README.md dist/Asym-Win64/
+          Copy-Item app/Asym.exe, app/AsymShell.dll, app/AsymSfxStub.exe, bin/asym-cli.exe, bin/native29.dll, LICENSE, COMMERCIAL-LICENSE.md, README.md dist/Asym-Win64/
       - name: Smoke Test Pack/Test/Unpack (Fast, Balanced & Max)
         shell: pwsh
         run: |
@@ -73,10 +74,11 @@ jobs:
           New-Item -ItemType Directory -Path bin -Force | Out-Null
           cl /O2 /std:c++17 /LD /EHsc src/native29/native29.cpp /Fe:bin/native29-win-arm64.dll
           rustc --edition 2021 -C opt-level=3 -C codegen-units=8 -C strip=symbols -o bin/asym-cli-win-arm64.exe src/asym-t10-opt/main.rs
+          rustc --edition 2021 --crate-type cdylib -C opt-level=3 -C lto=thin -C strip=symbols -o app/AsymShell.dll src/shell-ext/asym_shell.rs
           powershell -ExecutionPolicy Bypass -File app/build-gui.ps1
           powershell -ExecutionPolicy Bypass -File app/build-sfx.ps1
           New-Item -ItemType Directory -Path dist/Asym-Win-ARM64 -Force | Out-Null
-          Copy-Item app/Asym.exe, app/AsymSfxStub.exe, LICENSE, COMMERCIAL-LICENSE.md, README.md dist/Asym-Win-ARM64/
+          Copy-Item app/Asym.exe, app/AsymShell.dll, app/AsymSfxStub.exe, LICENSE, COMMERCIAL-LICENSE.md, README.md dist/Asym-Win-ARM64/
           Copy-Item bin/asym-cli-win-arm64.exe dist/Asym-Win-ARM64/asym-cli.exe
           Copy-Item bin/native29-win-arm64.dll dist/Asym-Win-ARM64/native29.dll
           ./dist/Asym-Win-ARM64/asym-cli.exe pack smoke.ayz README.md --preset balanced

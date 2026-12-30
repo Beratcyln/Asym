@@ -108,6 +108,10 @@ namespace AsymSetup
 
     public static class SetupCore
     {
+        [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+        private static extern bool MoveFileEx(string lpExistingFileName, string lpNewFileName, int dwFlags);
+        private const int MOVEFILE_DELAY_UNTIL_REBOOT = 0x4;
+
         public static readonly string[] AllExtensions = new[]
         {
             ".ayz", ".zip", ".rar", ".7z", ".tar", ".gz", ".tgz",
@@ -176,6 +180,14 @@ namespace AsymSetup
             StopRunningAsym();
 
             Directory.CreateDirectory(installDir);
+            // Clean up any previously renamed locked DLLs from prior upgrades
+            try
+            {
+                foreach (var oldf in Directory.GetFiles(installDir, "*.old_*"))
+                    try { File.Delete(oldf); } catch { }
+            }
+            catch { }
+
             if (onProgress != null) onProgress(tr ? "Dosyalar çıkartılıyor..." : "Extracting files...", 25);
 
             var asm = Assembly.GetExecutingAssembly();
@@ -199,7 +211,19 @@ namespace AsymSetup
                         else
                         {
                             Directory.CreateDirectory(Path.GetDirectoryName(dest));
-                            entry.ExtractToFile(dest, true);
+                            try
+                            {
+                                entry.ExtractToFile(dest, true);
+                            }
+                            catch (Exception)
+                            {
+                                if (!File.Exists(dest)) throw;
+                                // Handle DLL loaded in explorer.exe (e.g. AsymShell.dll) cleanly without restarting Explorer
+                                string moved = dest + ".old_" + DateTime.UtcNow.Ticks;
+                                File.Move(dest, moved);
+                                try { MoveFileEx(moved, null, MOVEFILE_DELAY_UNTIL_REBOOT); } catch { }
+                                entry.ExtractToFile(dest, true);
+                            }
                         }
                         if (onProgress != null)
                             onProgress((tr ? "Kopyalanıyor: " : "Copying: ") + entry.Name, 25.0 + (idx * 50.0 / total));
