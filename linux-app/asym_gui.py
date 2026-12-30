@@ -528,9 +528,13 @@ class AsymLinuxApp(tk.Tk):
 
         self.tree.bind("<Double-1>", lambda e: self.cmd_open_selected())
         self.tree.bind("<Return>", lambda e: self.cmd_open_selected())
+        self.tree.bind("<space>", lambda e: self.cmd_quick_preview())
         self.tree.bind("<BackSpace>", lambda e: self.go_up())
         self.tree.bind("<Delete>", lambda e: self.cmd_delete())
         self.tree.bind("<Button-3>", self._show_context_menu)
+        self.bind("<Control-a>", self._cmd_select_all_real)
+        self.bind("<Control-A>", self._cmd_select_all_real)
+        self.bind("<Alt-Return>", lambda e: self.cmd_properties())
         self.bind("<Alt-r>", lambda e: self.cmd_repair())
         self.bind("<Alt-m>", lambda e: self.toggle_comment_panel())
         self.bind("<Alt-l>", lambda e: self.cmd_lock_archive())
@@ -595,7 +599,7 @@ class AsymLinuxApp(tk.Tk):
             txt = ""
 
         def work():
-            p = subprocess.run([self.cli, "meta", arc["path"], "--set-comment", txt], capture_output=True, text=True)
+            p = subprocess.run([self.cli, "meta", arc["path"], "--comment", txt], capture_output=True, text=True)
             if p.returncode != 0:
                 raise RuntimeError(p.stderr.strip() or "Failed to update comment")
             arc["comment"] = txt
@@ -624,6 +628,8 @@ class AsymLinuxApp(tk.Tk):
         if self.open_archive:
             if sel:
                 cm.add_command(label=self.t("tb_view"), command=self.cmd_open_selected)
+                if len(sel) == 1 and not sel[0].get("is_dir"):
+                    cm.add_command(label="Quick Preview (Space)" if self.lang == "en" else "Hızlı Önizleme (Space)", command=self.cmd_quick_preview)
                 cm.add_command(label=self.t("extract_sel"), command=self.cmd_extract_selected)
                 cm.add_separator()
             cm.add_command(label=self.t("extract"), command=self.cmd_extract)
@@ -631,6 +637,7 @@ class AsymLinuxApp(tk.Tk):
             cm.add_command(label=self.t("comment"), command=self.toggle_comment_panel)
             cm.add_command(label=self.t("lock_arc"), command=self.cmd_lock_archive)
             cm.add_command(label=self.t("tb_info"), command=self.cmd_info)
+            cm.add_command(label="Properties (Alt+Enter)" if self.lang == "en" else "Özellikler (Alt+Enter)", command=self.cmd_properties)
             cm.add_separator()
             cm.add_command(label=self.t("back_folder"), command=self.close_archive)
         elif not sel:
@@ -638,6 +645,7 @@ class AsymLinuxApp(tk.Tk):
             cm.add_command(label="↻", command=self.refresh_view)
             cm.add_separator()
             cm.add_command(label=self.t("add_arc"), command=lambda: self.pack_paths([self.cur_dir]))
+            cm.add_command(label="Properties (Alt+Enter)" if self.lang == "en" else "Özellikler (Alt+Enter)", command=self.cmd_properties)
         elif len(sel) == 1 and sel[0]["is_archive"]:
             cm.add_command(label=self.t("open_arc"), command=self.cmd_open_selected)
             cm.add_separator()
@@ -648,13 +656,17 @@ class AsymLinuxApp(tk.Tk):
             cm.add_command(label=self.t("tb_info"), command=self.cmd_info)
             cm.add_separator()
             cm.add_command(label=self.t("delete"), command=self.cmd_delete)
+            cm.add_command(label="Properties (Alt+Enter)" if self.lang == "en" else "Özellikler (Alt+Enter)", command=self.cmd_properties)
         else:
             if len(sel) == 1:
                 cm.add_command(label=self.t("tb_view"), command=self.cmd_open_selected)
+                if not sel[0].get("is_dir"):
+                    cm.add_command(label="Quick Preview (Space)" if self.lang == "en" else "Hızlı Önizleme (Space)", command=self.cmd_quick_preview)
                 cm.add_separator()
             cm.add_command(label=self.t("add_arc"), command=self.cmd_add)
             cm.add_separator()
             cm.add_command(label=self.t("delete"), command=self.cmd_delete)
+            cm.add_command(label="Properties (Alt+Enter)" if self.lang == "en" else "Özellikler (Alt+Enter)", command=self.cmd_properties)
 
         try:
             cm.tk_popup(event.x_root, event.y_root)
@@ -1348,7 +1360,7 @@ class AsymLinuxApp(tk.Tk):
             return
 
         def work():
-            p = subprocess.run([self.cli, "meta", arc, "--set-comment", txt], capture_output=True, text=True)
+            p = subprocess.run([self.cli, "meta", arc, "--comment", txt], capture_output=True, text=True)
             if p.returncode != 0:
                 raise RuntimeError(p.stderr.strip() or "Failed to set comment.")
             if self.open_archive and self.open_archive["path"] == arc:
@@ -1520,6 +1532,147 @@ class AsymLinuxApp(tk.Tk):
         tk.Button(row, text=self.t("suggest_feat"), command=lambda: webbrowser.open("https://github.com/Beratcyln/Asym/issues/new?template=feature_request.md"),
                   bg="#2C2C2C", fg=self.fg, relief=tk.FLAT, padx=12, pady=6, cursor="hand2").pack(side=tk.LEFT, padx=8)
         tk.Button(row, text=self.t("close"), command=dlg.destroy, bg="#2C2C2C", fg=self.fg, relief=tk.FLAT, padx=12, pady=6, cursor="hand2").pack(side=tk.RIGHT)
+
+    def _cmd_select_all_real(self, event=None):
+        if isinstance(self.focus_get(), (tk.Entry, tk.Text)):
+            return
+        real_ids = [iid for iid in self.tree.get_children() if not self.rows_meta.get(iid, {}).get("is_parent")]
+        self.tree.selection_set(real_ids)
+        return "break"
+
+    def cmd_properties(self):
+        import hashlib
+        is_en = self.lang == "en"
+        sel = self._selected_items()
+        dlg = tk.Toplevel(self)
+        dlg.title("Properties — Asym Archiver" if is_en else "Özellikler — Asym Archiver")
+        dlg.configure(bg=self.bg)
+        dlg.geometry("500x310")
+        dlg.transient(self)
+        dlg.bind("<Escape>", lambda e: dlg.destroy())
+
+        if self.open_archive:
+            arc = self.open_archive
+            name = sel[0]["name"] if len(sel) == 1 else (f"{len(sel)} items" if sel else os.path.basename(arc["path"]))
+            raw_tot = sum(x.get("size", 0) for x in sel) if sel else arc["raw_bytes"]
+            info = (f"{'Name' if is_en else 'Ad'}: {name}\n"
+                    f"{'Archive' if is_en else 'Arşiv'}: {arc['path']}\n"
+                    f"{'Size' if is_en else 'Boyut'}: {fmt_bytes(raw_tot)} ({raw_tot:,} B)\n"
+                    f"{'Archive Size' if is_en else 'Arşiv Boyutu'}: {fmt_bytes(arc['archive_bytes'])}")
+            tk.Label(dlg, text=info, bg=self.bg, fg=self.fg, justify=tk.LEFT, anchor="w", wraplength=460, font=("DejaVu Sans", 9)).pack(fill=tk.X, padx=18, pady=16)
+            tk.Button(dlg, text=self.t("close"), command=dlg.destroy, bg="#0078D4", fg="#FFFFFF", relief=tk.FLAT, padx=16, pady=5).pack(side=tk.RIGHT, padx=18, pady=10)
+            return
+
+        target = sel[0]["path"] if len(sel) == 1 else (self.cur_dir if not sel else None)
+        if target and os.path.isfile(target):
+            st = os.stat(target)
+            info = (f"{'Name' if is_en else 'Ad'}: {os.path.basename(target)}\n"
+                    f"{'Location' if is_en else 'Konum'}: {os.path.dirname(target)}\n"
+                    f"{'Size' if is_en else 'Boyut'}: {fmt_bytes(st.st_size)} ({st.st_size:,} B)\n"
+                    f"{'Modified' if is_en else 'Değiştirilme'}: {self._fmt_mtime(st.st_mtime)}")
+            tk.Label(dlg, text=info, bg=self.bg, fg=self.fg, justify=tk.LEFT, anchor="w", wraplength=460, font=("DejaVu Sans", 9)).pack(fill=tk.X, padx=18, pady=(16, 8))
+            h_var = tk.StringVar(value="Computing SHA-256..." if is_en else "SHA-256 hesaplanıyor...")
+            tk.Label(dlg, text="SHA-256:", bg=self.bg, fg=self.sub, anchor="w", font=("DejaVu Sans", 8, "bold")).pack(fill=tk.X, padx=18)
+            h_ent = tk.Entry(dlg, textvariable=h_var, state="readonly", readonlybackground="#141414", fg=self.fg, relief=tk.FLAT, font=("DejaVu Sans Mono", 8))
+            h_ent.pack(fill=tk.X, padx=18, pady=4)
+            btn_row = tk.Frame(dlg, bg=self.bg)
+            btn_row.pack(fill=tk.X, padx=18, pady=12)
+            b_cp = tk.Button(btn_row, text="Copy SHA-256" if is_en else "SHA-256 Kopyala", state=tk.DISABLED,
+                             command=lambda: (self.clipboard_clear(), self.clipboard_append(h_var.get())),
+                             bg="#2C2C2C", fg=self.fg, relief=tk.FLAT, padx=12, pady=5)
+            b_cp.pack(side=tk.LEFT)
+            tk.Button(btn_row, text=self.t("close"), command=dlg.destroy, bg="#0078D4", fg="#FFFFFF", relief=tk.FLAT, padx=16, pady=5).pack(side=tk.RIGHT)
+            def calc_sha():
+                try:
+                    h = hashlib.sha256()
+                    with open(target, "rb") as f:
+                        for chunk in iter(lambda: f.read(1 << 20), b""):
+                            h.update(chunk)
+                    digest = h.hexdigest()
+                    self.after(0, lambda: (h_var.set(digest), b_cp.config(state=tk.NORMAL)) if dlg.winfo_exists() else None)
+                except Exception as ex:
+                    self.after(0, lambda: h_var.set(str(ex)) if dlg.winfo_exists() else None)
+            threading.Thread(target=calc_sha, daemon=True).start()
+        else:
+            paths = [x["path"] for x in sel] if sel else [self.cur_dir]
+            tot_b = 0
+            f_cnt = 0
+            for p in paths:
+                if os.path.isfile(p):
+                    tot_b += os.path.getsize(p); f_cnt += 1
+                elif os.path.isdir(p):
+                    for dp, _, fns in os.walk(p):
+                        for fn in fns:
+                            try: tot_b += os.path.getsize(os.path.join(dp, fn)); f_cnt += 1
+                            except OSError: pass
+            info = (f"{'Location' if is_en else 'Konum'}: {self.cur_dir}\n"
+                    f"{'Items' if is_en else 'Öğeler'}: {f_cnt:,} {'file(s)' if is_en else 'dosya'}\n"
+                    f"{'Total Size' if is_en else 'Toplam Boyut'}: {fmt_bytes(tot_b)} ({tot_b:,} B)")
+            tk.Label(dlg, text=info, bg=self.bg, fg=self.fg, justify=tk.LEFT, anchor="w", wraplength=460, font=("DejaVu Sans", 9)).pack(fill=tk.X, padx=18, pady=16)
+            tk.Button(dlg, text=self.t("close"), command=dlg.destroy, bg="#0078D4", fg="#FFFFFF", relief=tk.FLAT, padx=16, pady=5).pack(side=tk.RIGHT, padx=18, pady=10)
+
+    def cmd_quick_preview(self):
+        sel = self._selected_items()
+        if len(sel) != 1 or sel[0].get("is_dir"):
+            return
+        item = sel[0]
+        def show_file(fp: str, cleanup_dir: str = ""):
+            dlg = tk.Toplevel(self)
+            dlg.title(f"{item['name']} — {'Quick Preview' if self.lang == 'en' else 'Hızlı Önizleme'}")
+            dlg.configure(bg=self.bg)
+            dlg.geometry("760x540")
+            dlg.transient(self)
+            def on_close(e=None):
+                dlg.destroy()
+                if cleanup_dir:
+                    shutil.rmtree(cleanup_dir, ignore_errors=True)
+            dlg.protocol("WM_DELETE_WINDOW", on_close)
+            dlg.bind("<Escape>", on_close)
+            dlg.bind("<space>", on_close)
+            ext = os.path.splitext(fp)[1].lower()
+            if ext in (".png", ".gif", ".ppm", ".pgm"):
+                try:
+                    img = tk.PhotoImage(file=fp)
+                    lbl = tk.Label(dlg, image=img, bg="#111111")
+                    lbl._img_ref = img
+                    lbl.pack(fill=tk.BOTH, expand=True, padx=12, pady=12)
+                    return
+                except Exception:
+                    pass
+            try:
+                with open(fp, "rb") as f:
+                    raw = f.read(512 * 1024)
+                if b"\x00" in raw[:4096]:
+                    raise ValueError("binary")
+                txt = tk.Text(dlg, bg="#141414", fg=self.fg, font=("DejaVu Sans Mono", 9), relief=tk.FLAT, padx=12, pady=10)
+                txt.insert("1.0", raw.decode("utf-8", errors="replace"))
+                txt.configure(state=tk.DISABLED)
+                txt.pack(fill=tk.BOTH, expand=True)
+            except Exception:
+                tk.Label(dlg, text=f"{item['name']}\n{fmt_bytes(os.path.getsize(fp))}", bg=self.bg, fg=self.fg, font=("DejaVu Sans", 11)).pack(expand=True)
+
+        if self.open_archive:
+            arc = self.open_archive
+            stage = tempfile.mkdtemp(prefix="asym-prev-")
+            def work():
+                out_f = os.path.join(stage, os.path.basename(item["path"]))
+                if arc["format"] in ("AYZ", "ASYC") and self.cli:
+                    cmd = [self.cli, "extract-file", arc["path"], item["path"], out_f]
+                    env = os.environ.copy()
+                    if arc["password"]:
+                        cmd += ["--password-env", "ASYM_GUI_PW"]
+                        env["ASYM_GUI_PW"] = arc["password"]
+                    p = subprocess.run(cmd, env=env, capture_output=True, text=True)
+                    if p.returncode != 0:
+                        raise RuntimeError(p.stderr.strip() or "Preview extract failed")
+                elif arc["format"] == "ZIP":
+                    with zipfile.ZipFile(arc["path"], "r") as zf:
+                        with zf.open(item["path"]) as src, open(out_f, "wb") as dst:
+                            shutil.copyfileobj(src, dst)
+                return out_f
+            self._run_bg(item["name"] + "...", work, lambda fp: show_file(fp, stage))
+        elif os.path.isfile(item["path"]):
+            show_file(item["path"])
 
     def cmd_about(self):
         plat = "macOS" if platform.system().lower() == "darwin" else "Linux"

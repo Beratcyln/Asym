@@ -3,12 +3,15 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 
 namespace AsymApp
 {
@@ -1597,6 +1600,437 @@ namespace AsymApp
             bCancel.Click += (s, e) => { timer.Stop(); Close(); };
             Closed += (s, e) => timer.Stop();
             timer.Start();
+        }
+    }
+
+    // ==================== PROPERTIES DIALOG WITH ASYNC SHA-256 (ALT+ENTER) ====================
+    public class PropertiesDialog : Window
+    {
+        private readonly CancellationTokenSource _cts = new CancellationTokenSource();
+
+        public PropertiesDialog(AppPalette pal, List<BrowserItem> items, string currentDir, ArchiveListing openArchive)
+        {
+            bool isEn = AppSettings.Lang == "en";
+            Title = isEn ? "Properties — Asym Archiver" : "Özellikler — Asym Archiver";
+            Width = 500;
+            SizeToContent = SizeToContent.Height;
+            ResizeMode = ResizeMode.NoResize;
+            WindowStartupLocation = WindowStartupLocation.CenterOwner;
+            Background = pal.Bg;
+            Foreground = pal.Text;
+            FontFamily = new FontFamily("Segoe UI");
+            UiFactory.ApplyDialogTheme(this, pal);
+            Loaded += (s, e) => DwmHelper.ApplyTitleBarTheme(this, pal.IsDark);
+            Closed += (s, e) => { try { _cts.Cancel(); _cts.Dispose(); } catch { } };
+            PreviewKeyDown += (s, e) => { if (e.Key == Key.Escape) { Close(); e.Handled = true; } };
+
+            var root = new StackPanel { Margin = new Thickness(20, 16, 20, 18) };
+            bool inArchive = openArchive != null;
+            bool isSingle = items != null && items.Count == 1;
+            bool isEmptyDirSelf = !inArchive && (items == null || items.Count == 0) && !string.IsNullOrEmpty(currentDir) && Directory.Exists(currentDir);
+
+            string titleName = isEmptyDirSelf
+                ? Path.GetFileName(currentDir.TrimEnd('\\', '/'))
+                : (isSingle ? items[0].Name : string.Format(isEn ? "{0} items selected" : "{0} öğe seçili", items != null ? items.Count : 0));
+            if (string.IsNullOrEmpty(titleName)) titleName = currentDir ?? "";
+
+            root.Children.Add(new TextBlock
+            {
+                Text = titleName,
+                FontSize = 15,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = pal.Text,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                Margin = new Thickness(0, 0, 0, 12)
+            });
+
+            var card = new Border
+            {
+                Background = pal.Panel,
+                BorderBrush = pal.Border,
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(6),
+                Padding = new Thickness(14, 10, 14, 10)
+            };
+            var grid = new Grid();
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(132) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+            int row = 0;
+            Func<string, string, TextBlock> addRow = (k, v) =>
+            {
+                grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                var tk = new TextBlock { Text = k, FontSize = 12, Foreground = pal.SubText, Margin = new Thickness(0, 4, 8, 4) };
+                var tv = new TextBlock { Text = v, FontSize = 12, Foreground = pal.Text, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 4) };
+                Grid.SetRow(tk, row); Grid.SetColumn(tk, 0);
+                Grid.SetRow(tv, row); Grid.SetColumn(tv, 1);
+                grid.Children.Add(tk); grid.Children.Add(tv);
+                row++;
+                return tv;
+            };
+
+            string typeStr = isEmptyDirSelf
+                ? (isEn ? "File Folder" : "Dosya Klasörü")
+                : (isSingle ? (items[0].TypeLabel ?? (items[0].IsDir ? (isEn ? "File Folder" : "Dosya Klasörü") : (isEn ? "File" : "Dosya"))) : (isEn ? "Multiple items" : "Birden fazla öğe"));
+            addRow(isEn ? "Type:" : "Tür:", typeStr);
+
+            string locStr = inArchive
+                ? openArchive.ArchivePath
+                : (isEmptyDirSelf ? (Path.GetDirectoryName(currentDir.TrimEnd('\\', '/')) ?? currentDir) : currentDir);
+            addRow(isEn ? "Location:" : "Konum:", locStr ?? "");
+
+            TextBlock sizeVal = addRow(isEn ? "Size:" : "Boyut:", isEn ? "Calculating..." : "Hesaplanıyor...");
+            TextBlock containsVal = null;
+
+            if (inArchive)
+            {
+                long rawTot = 0;
+                int fCount = 0;
+                if (items != null)
+                {
+                    foreach (var it in items)
+                    {
+                        if (it.IsDir)
+                        {
+                            string pfx = it.FullPath.TrimEnd('/') + "/";
+                            foreach (var e in openArchive.Entries)
+                                if (!e.IsDir && e.FullPath.TrimStart('/').StartsWith(pfx, StringComparison.OrdinalIgnoreCase)) { rawTot += e.Size; fCount++; }
+                        }
+                        else { rawTot += Math.Max(0, it.RawSize); fCount++; }
+                    }
+                }
+                sizeVal.Text = string.Format("{0} ({1:N0} {2})", ArchiveBackend.FormatBytes(rawTot), rawTot, isEn ? "bytes" : "bayt");
+                if (fCount > 1 || (isSingle && items[0].IsDir))
+                    addRow(isEn ? "Contains:" : "İçerik:", string.Format(isEn ? "{0} file(s)" : "{0} dosya", fCount));
+                if (isSingle && items[0].Modified > DateTime.MinValue)
+                    addRow(isEn ? "Modified:" : "Değiştirilme:", items[0].Modified.ToString("dd.MM.yyyy HH:mm:ss"));
+                double ratio = openArchive.RawBytes > 0 ? (100.0 * openArchive.ArchiveBytes / openArchive.RawBytes) : 100.0;
+                addRow(isEn ? "Archive:" : "Arşiv:", string.Format("{0} · {1} → {2} ({3:0.0}%)", openArchive.Format, ArchiveBackend.FormatBytes(openArchive.RawBytes), ArchiveBackend.FormatBytes(openArchive.ArchiveBytes), ratio));
+            }
+            else
+            {
+                bool hasDir = isEmptyDirSelf || (items != null && items.Any(x => x.IsDir));
+                if (hasDir || (items != null && items.Count > 1))
+                    containsVal = addRow(isEn ? "Contains:" : "İçerik:", isEn ? "Scanning..." : "Taranıyor...");
+
+                if (isSingle && !items[0].IsDir && File.Exists(items[0].FullPath))
+                {
+                    var fi = new FileInfo(items[0].FullPath);
+                    sizeVal.Text = string.Format("{0} ({1:N0} {2})", ArchiveBackend.FormatBytes(fi.Length), fi.Length, isEn ? "bytes" : "bayt");
+                    addRow(isEn ? "Created:" : "Oluşturulma:", fi.CreationTime.ToString("dd.MM.yyyy HH:mm:ss"));
+                    addRow(isEn ? "Modified:" : "Değiştirilme:", fi.LastWriteTime.ToString("dd.MM.yyyy HH:mm:ss"));
+                }
+                else
+                {
+                    string singleDir = isEmptyDirSelf ? currentDir : (isSingle && items[0].IsDir ? items[0].FullPath : null);
+                    if (!string.IsNullOrEmpty(singleDir) && Directory.Exists(singleDir))
+                    {
+                        var di = new DirectoryInfo(singleDir);
+                        addRow(isEn ? "Created:" : "Oluşturulma:", di.CreationTime.ToString("dd.MM.yyyy HH:mm:ss"));
+                        addRow(isEn ? "Modified:" : "Değiştirilme:", di.LastWriteTime.ToString("dd.MM.yyyy HH:mm:ss"));
+                    }
+                    var pathsToScan = isEmptyDirSelf
+                        ? new List<string> { currentDir }
+                        : (items != null ? items.Select(x => x.FullPath).ToList() : new List<string>());
+                    var token = _cts.Token;
+                    Task.Run(() =>
+                    {
+                        long totBytes = 0; int files = 0; int dirs = 0;
+                        var stack = new Stack<string>();
+                        foreach (var p in pathsToScan)
+                        {
+                            if (File.Exists(p)) { try { totBytes += new FileInfo(p).Length; files++; } catch { } }
+                            else if (Directory.Exists(p)) { stack.Push(p); if (!isEmptyDirSelf && pathsToScan.Count > 1) dirs++; }
+                        }
+                        while (stack.Count > 0 && !token.IsCancellationRequested)
+                        {
+                            string cur = stack.Pop();
+                            try
+                            {
+                                foreach (var f in Directory.GetFiles(cur))
+                                {
+                                    if (token.IsCancellationRequested) break;
+                                    try { totBytes += new FileInfo(f).Length; files++; } catch { }
+                                }
+                                foreach (var sub in Directory.GetDirectories(cur)) { dirs++; stack.Push(sub); }
+                            }
+                            catch { }
+                        }
+                        if (!token.IsCancellationRequested)
+                        {
+                            Dispatcher.BeginInvoke(new Action(() =>
+                            {
+                                sizeVal.Text = string.Format("{0} ({1:N0} {2})", ArchiveBackend.FormatBytes(totBytes), totBytes, isEn ? "bytes" : "bayt");
+                                if (containsVal != null)
+                                    containsVal.Text = isEn
+                                        ? string.Format("{0:N0} file(s), {1:N0} folder(s)", files, dirs)
+                                        : string.Format("{0:N0} dosya, {1:N0} klasör", files, dirs);
+                            }));
+                        }
+                    });
+                }
+            }
+
+            card.Child = grid;
+            root.Children.Add(card);
+
+            // Async SHA-256 checksum card for single filesystem file
+            string computedHash = null;
+            if (!inArchive && isSingle && !items[0].IsDir && File.Exists(items[0].FullPath))
+            {
+                string targetFile = items[0].FullPath;
+                var hashBox = new Border
+                {
+                    Background = pal.Panel,
+                    BorderBrush = pal.Border,
+                    BorderThickness = new Thickness(1),
+                    CornerRadius = new CornerRadius(6),
+                    Padding = new Thickness(12, 8, 12, 10),
+                    Margin = new Thickness(0, 10, 0, 0)
+                };
+                var hsp = new StackPanel();
+                var hHdr = new DockPanel { Margin = new Thickness(0, 0, 0, 5) };
+                var bCopyHash = UiFactory.MakeButton(isEn ? "Copy SHA-256" : "SHA-256 Kopyala", pal, false, 24, 10);
+                bCopyHash.FontSize = 11;
+                bCopyHash.IsEnabled = false;
+                DockPanel.SetDock(bCopyHash, Dock.Right);
+                hHdr.Children.Add(bCopyHash);
+                hHdr.Children.Add(new TextBlock { Text = "SHA-256", FontSize = 11.5, FontWeight = FontWeights.SemiBold, Foreground = pal.SubText, VerticalAlignment = VerticalAlignment.Center });
+                hsp.Children.Add(hHdr);
+
+                var hashTb = new TextBox
+                {
+                    Text = isEn ? "Computing SHA-256..." : "SHA-256 hesaplanıyor...",
+                    IsReadOnly = true,
+                    FontFamily = new FontFamily("Consolas"),
+                    FontSize = 11.5,
+                    Background = pal.InputBg,
+                    Foreground = pal.Text,
+                    BorderBrush = pal.Border,
+                    BorderThickness = new Thickness(1),
+                    Padding = new Thickness(6, 4, 6, 4)
+                };
+                hsp.Children.Add(hashTb);
+                hashBox.Child = hsp;
+                root.Children.Add(hashBox);
+
+                bCopyHash.Click += (s, e) =>
+                {
+                    if (!string.IsNullOrEmpty(computedHash))
+                    {
+                        try { Clipboard.SetText(computedHash); bCopyHash.Content = isEn ? "Copied ✓" : "Kopyalandı ✓"; } catch { }
+                    }
+                };
+
+                var token = _cts.Token;
+                Task.Run(() =>
+                {
+                    try
+                    {
+                        using (var sha = SHA256.Create())
+                        using (var fs = File.OpenRead(targetFile))
+                        {
+                            byte[] buf = new byte[1 << 20];
+                            int n;
+                            while ((n = fs.Read(buf, 0, buf.Length)) > 0)
+                            {
+                                if (token.IsCancellationRequested) return;
+                                sha.TransformBlock(buf, 0, n, null, 0);
+                            }
+                            sha.TransformFinalBlock(new byte[0], 0, 0);
+                            string hex = BitConverter.ToString(sha.Hash).Replace("-", "").ToLowerInvariant();
+                            computedHash = hex;
+                            Dispatcher.BeginInvoke(new Action(() =>
+                            {
+                                hashTb.Text = hex;
+                                bCopyHash.IsEnabled = true;
+                            }));
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        Dispatcher.BeginInvoke(new Action(() => hashTb.Text = ex.Message));
+                    }
+                });
+            }
+
+            var foot = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 14, 0, 0) };
+            var bOk = UiFactory.MakeButton(L.T("ok"), pal, true, 30, 22);
+            bOk.IsDefault = true;
+            bOk.Click += (s, e) => Close();
+            foot.Children.Add(bOk);
+            root.Children.Add(foot);
+            Content = root;
+        }
+    }
+
+    // ==================== QUICK PREVIEW DIALOG (SPACE KEY — IMAGE & TEXT) ====================
+    public class QuickPreviewDialog : Window
+    {
+        private static readonly HashSet<string> ImageExts = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        { ".png", ".jpg", ".jpeg", ".bmp", ".gif", ".ico", ".tif", ".tiff", ".webp" };
+
+        private static readonly HashSet<string> TextExts = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        { ".txt", ".md", ".json", ".jsonl", ".xml", ".yaml", ".yml", ".csv", ".tsv", ".log", ".ini", ".cfg", ".conf", ".toml",
+          ".rs", ".cs", ".c", ".h", ".cpp", ".hpp", ".py", ".js", ".ts", ".jsx", ".tsx", ".html", ".htm", ".css", ".scss",
+          ".sql", ".sh", ".ps1", ".bat", ".cmd", ".java", ".go", ".kt", ".svg", ".gitignore", ".env" };
+
+        public QuickPreviewDialog(AppPalette pal, string filePath, string displayName, string tempCleanupDir = null)
+        {
+            bool isEn = AppSettings.Lang == "en";
+            Title = (displayName ?? Path.GetFileName(filePath)) + " — " + (isEn ? "Quick Preview" : "Hızlı Önizleme");
+            Width = 820;
+            Height = 580;
+            MinWidth = 480;
+            MinHeight = 340;
+            WindowStartupLocation = WindowStartupLocation.CenterOwner;
+            Background = pal.Bg;
+            Foreground = pal.Text;
+            FontFamily = new FontFamily("Segoe UI");
+            UiFactory.ApplyDialogTheme(this, pal);
+            Loaded += (s, e) => DwmHelper.ApplyTitleBarTheme(this, pal.IsDark);
+            PreviewKeyDown += (s, e) =>
+            {
+                if (e.Key == Key.Escape || e.Key == Key.Space) { Close(); e.Handled = true; }
+            };
+            if (!string.IsNullOrEmpty(tempCleanupDir))
+            {
+                Closed += (s, e) => { try { if (Directory.Exists(tempCleanupDir)) Directory.Delete(tempCleanupDir, true); } catch { } };
+            }
+
+            var dock = new DockPanel();
+            string ext = Path.GetExtension(filePath) ?? "";
+            long fLen = File.Exists(filePath) ? new FileInfo(filePath).Length : 0;
+
+            // Header bar
+            var hdr = new Border { Background = pal.Panel, BorderBrush = pal.Border, BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(14, 9, 14, 9) };
+            var hDock = new DockPanel();
+            var bOpenExt = UiFactory.MakeButton(isEn ? "Open with Default App" : "Varsayılan Uygulamada Aç", pal, false, 28, 12);
+            bOpenExt.Click += (s, e) =>
+            {
+                try { Process.Start(new ProcessStartInfo(filePath) { UseShellExecute = true }); } catch { }
+            };
+            var bClose = UiFactory.MakeButton(isEn ? "Close (Space)" : "Kapat (Space)", pal, true, 28, 12);
+            bClose.Margin = new Thickness(8, 0, 0, 0);
+            bClose.Click += (s, e) => Close();
+            var hBtns = new StackPanel { Orientation = Orientation.Horizontal };
+            hBtns.Children.Add(bOpenExt); hBtns.Children.Add(bClose);
+            DockPanel.SetDock(hBtns, Dock.Right);
+            hDock.Children.Add(hBtns);
+
+            var metaTxt = new TextBlock
+            {
+                Text = string.Format("{0}  ·  {1}", displayName ?? Path.GetFileName(filePath), ArchiveBackend.FormatBytes(fLen)),
+                FontSize = 13,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = pal.Text,
+                VerticalAlignment = VerticalAlignment.Center,
+                TextTrimming = TextTrimming.CharacterEllipsis
+            };
+            hDock.Children.Add(metaTxt);
+            hdr.Child = hDock;
+            DockPanel.SetDock(hdr, Dock.Top);
+            dock.Children.Add(hdr);
+
+            // Body
+            if (ImageExts.Contains(ext) && File.Exists(filePath))
+            {
+                try
+                {
+                    var bmp = new BitmapImage();
+                    bmp.BeginInit();
+                    bmp.CacheOption = BitmapCacheOption.OnLoad;
+                    bmp.UriSource = new Uri(filePath, UriKind.Absolute);
+                    bmp.EndInit();
+                    bmp.Freeze();
+                    metaTxt.Text = string.Format("{0}  ·  {1} × {2} px  ·  {3}",
+                        displayName ?? Path.GetFileName(filePath), bmp.PixelWidth, bmp.PixelHeight, ArchiveBackend.FormatBytes(fLen));
+                    var wrap = new Border { Background = pal.IsDark ? new SolidColorBrush(Color.FromRgb(18, 18, 18)) : new SolidColorBrush(Color.FromRgb(235, 235, 235)), Padding = new Thickness(16) };
+                    wrap.Child = new Image { Source = bmp, Stretch = Stretch.Uniform, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+                    dock.Children.Add(wrap);
+                }
+                catch
+                {
+                    dock.Children.Add(MakeFallbackView(pal, isEn, displayName ?? Path.GetFileName(filePath), fLen));
+                }
+            }
+            else if (File.Exists(filePath) && (TextExts.Contains(ext) || IsLikelyTextFile(filePath)))
+            {
+                const int MAX_PREVIEW = 512 * 1024;
+                string content = "";
+                bool truncated = false;
+                try
+                {
+                    using (var fs = File.OpenRead(filePath))
+                    {
+                        int toRead = (int)Math.Min(fs.Length, MAX_PREVIEW);
+                        truncated = fs.Length > MAX_PREVIEW;
+                        byte[] buf = new byte[toRead];
+                        int got = fs.Read(buf, 0, toRead);
+                        content = Encoding.UTF8.GetString(buf, 0, got);
+                    }
+                }
+                catch (Exception ex) { content = ex.Message; }
+                if (truncated)
+                    metaTxt.Text += isEn ? "  (first 512 KB shown)" : "  (ilk 512 KB gösteriliyor)";
+
+                var tb = new TextBox
+                {
+                    Text = content,
+                    IsReadOnly = true,
+                    FontFamily = new FontFamily("Consolas"),
+                    FontSize = 12.5,
+                    Background = pal.InputBg,
+                    Foreground = pal.Text,
+                    BorderThickness = new Thickness(0),
+                    Padding = new Thickness(14, 10, 14, 10),
+                    HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+                    VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                    TextWrapping = TextWrapping.NoWrap
+                };
+                dock.Children.Add(tb);
+            }
+            else
+            {
+                dock.Children.Add(MakeFallbackView(pal, isEn, displayName ?? Path.GetFileName(filePath), fLen));
+            }
+
+            Content = dock;
+        }
+
+        private static bool IsLikelyTextFile(string path)
+        {
+            try
+            {
+                using (var fs = File.OpenRead(path))
+                {
+                    byte[] buf = new byte[Math.Min(4096, fs.Length)];
+                    int n = fs.Read(buf, 0, buf.Length);
+                    if (n == 0) return true;
+                    int bad = 0;
+                    for (int i = 0; i < n; i++)
+                    {
+                        byte b = buf[i];
+                        if (b == 0) return false;
+                        if (b < 32 && b != 9 && b != 10 && b != 13) bad++;
+                    }
+                    return bad * 100 < n * 5;
+                }
+            }
+            catch { return false; }
+        }
+
+        private static UIElement MakeFallbackView(AppPalette pal, bool isEn, string name, long size)
+        {
+            var sp = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
+            sp.Children.Add(new TextBlock { Text = name, FontSize = 16, FontWeight = FontWeights.SemiBold, Foreground = pal.Text, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 6) });
+            sp.Children.Add(new TextBlock { Text = ArchiveBackend.FormatBytes(size), FontSize = 13, Foreground = pal.SubText, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 10) });
+            sp.Children.Add(new TextBlock
+            {
+                Text = isEn ? "Binary file — no inline preview available.\nUse 'Open with Default App' above." : "İkili dosya — satır içi önizleme yok.\nYukarıdaki 'Varsayılan Uygulamada Aç' butonunu kullanabilirsiniz.",
+                FontSize = 12, Foreground = pal.Muted, TextAlignment = TextAlignment.Center
+            });
+            return sp;
         }
     }
 }

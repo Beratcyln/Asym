@@ -46,6 +46,7 @@ namespace AsymApp
         private string _archiveSubDir = "";
         private readonly Stack<string> _backStack = new Stack<string>();
         private readonly Stack<string> _fwdStack = new Stack<string>();
+        private readonly List<string> _addrHistory = new List<string>();
         private string _sortCol = "Name";
         private bool _sortAsc = true;
         private readonly Dictionary<string, Tuple<GridViewColumnHeader, string>> _sortHeaders = new Dictionary<string, Tuple<GridViewColumnHeader, string>>();
@@ -445,8 +446,10 @@ namespace AsymApp
             DockPanel.SetDock(fWrap, Dock.Right);
             dock.Children.Add(fWrap);
 
-            // Editable Address Bar
+            // Editable Address Bar + History Dropdown (▾)
+            var addrWrap = new Grid { Height = 28 };
             _addrBox = UiFactory.MakeTextBox(_pal, _curDir, 28);
+            _addrBox.Padding = new Thickness(8, 3, 28, 3);
             _addrBox.KeyDown += async (s, e) =>
             {
                 if (e.Key == Key.Enter)
@@ -456,7 +459,25 @@ namespace AsymApp
                     else if (File.Exists(target) && ArchiveBackend.IsSupportedArchive(target)) await OpenArchiveAsync(target);
                 }
             };
-            dock.Children.Add(_addrBox);
+            var histBtn = new Button
+            {
+                Content = "▾",
+                Width = 24,
+                Height = 24,
+                HorizontalAlignment = HorizontalAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 2, 0),
+                Background = Brushes.Transparent,
+                BorderBrush = Brushes.Transparent,
+                Foreground = _pal.SubText,
+                FontSize = 11,
+                Cursor = Cursors.Hand,
+                ToolTip = AppSettings.Lang == "en" ? "Recent locations" : "Son konumlar"
+            };
+            histBtn.Click += (s, e) => ShowAddressHistoryMenu(addrWrap);
+            addrWrap.Children.Add(_addrBox);
+            addrWrap.Children.Add(histBtn);
+            dock.Children.Add(addrWrap);
 
             bar.Child = dock;
             return bar;
@@ -779,7 +800,11 @@ namespace AsymApp
                 if (sel.Count > 0)
                 {
                     if (sel.Count == 1)
+                    {
                         cm.Items.Add(MakeMi(sel[0].IsDir ? L.T("ctx_open_dir") : L.T("ctx_preview"), async () => await CmdOpenOrViewAsync(), true));
+                        if (!sel[0].IsDir)
+                            cm.Items.Add(MakeMi(AppSettings.Lang == "en" ? "Quick Preview  (Space)" : "Hızlı Önizleme  (Space)", async () => await CmdQuickPreviewAsync()));
+                    }
                     cm.Items.Add(MakeMi(L.T("ctx_ext_sel"), async () => await CmdExtractSelectedAsync(false), sel.Count > 1));
                     cm.Items.Add(MakeMi(L.T("ctx_ext_sel_here"), async () => await CmdExtractSelectedAsync(true)));
                     cm.Items.Add(MakeMi(AppSettings.Lang == "en" ? "Copy  (Ctrl+C)" : "Kopyala  (Ctrl+C)", () => CmdCopyToClipboard(false)));
@@ -797,6 +822,7 @@ namespace AsymApp
                     cm.Items.Add(MakeMenuSep());
                     cm.Items.Add(MakeMi(L.T("mi_test"), async () => await CmdTestAsync()));
                     cm.Items.Add(MakeMi(L.T("mi_info"), async () => await CmdInfoAsync()));
+                    cm.Items.Add(MakeMi(AppSettings.Lang == "en" ? "Properties  (Alt+Enter)" : "Özellikler  (Alt+Enter)", () => CmdProperties()));
                 }
                 else
                 {
@@ -833,6 +859,7 @@ namespace AsymApp
                 cm.Items.Add(MakeMi(L.T("mi_add_fav"), () => { if (Directory.Exists(_curDir)) { AppSettings.AddFavorite(_curDir); PopulateNavTree(); } }));
                 cm.Items.Add(MakeMenuSep());
                 cm.Items.Add(MakeMi(L.T("ctx_open_exp"), () => { try { Process.Start(new ProcessStartInfo("explorer.exe", "\"" + _curDir + "\"") { UseShellExecute = true }); } catch { } }));
+                cm.Items.Add(MakeMi(AppSettings.Lang == "en" ? "Properties  (Alt+Enter)" : "Özellikler  (Alt+Enter)", () => CmdProperties()));
                 return;
             }
 
@@ -863,6 +890,8 @@ namespace AsymApp
                 cm.Items.Add(MakeMi(L.T("mi_rename"), () => CmdRename()));
                 cm.Items.Add(MakeMi(L.T("mi_delete"), () => CmdDelete()));
                 cm.Items.Add(MakeMi(L.T("ctx_copy_path"), () => CopySelectedPaths(sel)));
+                cm.Items.Add(MakeMenuSep());
+                cm.Items.Add(MakeMi(AppSettings.Lang == "en" ? "Properties  (Alt+Enter)" : "Özellikler  (Alt+Enter)", () => CmdProperties()));
                 return;
             }
 
@@ -870,6 +899,8 @@ namespace AsymApp
             if (sel.Count == 1)
             {
                 cm.Items.Add(MakeMi(sel[0].IsDir ? L.T("ctx_open_dir") : L.T("ctx_open_file"), async () => await CmdOpenOrViewAsync(), true));
+                if (!sel[0].IsDir)
+                    cm.Items.Add(MakeMi(AppSettings.Lang == "en" ? "Quick Preview  (Space)" : "Hızlı Önizleme  (Space)", async () => await CmdQuickPreviewAsync()));
                 cm.Items.Add(MakeMenuSep());
             }
             string quickName = sel.Count == 1
@@ -887,6 +918,8 @@ namespace AsymApp
             if (sel.Count == 1) cm.Items.Add(MakeMi(L.T("mi_rename"), () => CmdRename()));
             cm.Items.Add(MakeMi(L.T("mi_delete"), () => CmdDelete()));
             cm.Items.Add(MakeMi(L.T("ctx_copy_path"), () => CopySelectedPaths(sel)));
+            cm.Items.Add(MakeMenuSep());
+            cm.Items.Add(MakeMi(AppSettings.Lang == "en" ? "Properties  (Alt+Enter)" : "Özellikler  (Alt+Enter)", () => CmdProperties()));
         }
 
         private void CopySelectedPaths(List<BrowserItem> items)
@@ -1738,6 +1771,42 @@ namespace AsymApp
         }
 
         // ==================== NAVIGATION ACTIONS ====================
+        private void RecordAddressHistory(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path)) return;
+            _addrHistory.RemoveAll(x => string.Equals(x, path, StringComparison.OrdinalIgnoreCase));
+            _addrHistory.Insert(0, path);
+            if (_addrHistory.Count > 18) _addrHistory.RemoveRange(18, _addrHistory.Count - 18);
+        }
+
+        private void ShowAddressHistoryMenu(UIElement anchor)
+        {
+            var cm = new ContextMenu { Style = _ctxMenuStyle, PlacementTarget = anchor, Placement = PlacementMode.Bottom };
+            var items = new List<string>(_addrHistory);
+            foreach (var rec in AppSettings.Recent)
+                if (!items.Any(x => string.Equals(x, rec, StringComparison.OrdinalIgnoreCase)) && File.Exists(rec))
+                    items.Add(rec);
+            foreach (var def in new[] {
+                Environment.GetFolderPath(Environment.SpecialFolder.Desktop),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads"),
+                Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments) })
+                if (!string.IsNullOrEmpty(def) && Directory.Exists(def) && !items.Any(x => string.Equals(x, def, StringComparison.OrdinalIgnoreCase)))
+                    items.Add(def);
+
+            foreach (var path in items.Take(16))
+            {
+                string captured = path;
+                bool isArc = File.Exists(captured) && ArchiveBackend.IsSupportedArchive(captured);
+                string lbl = (isArc ? "📦 " : "📁 ") + captured;
+                cm.Items.Add(MakeMi(lbl, async () =>
+                {
+                    if (Directory.Exists(captured)) NavigateToDirectory(captured);
+                    else if (File.Exists(captured) && ArchiveBackend.IsSupportedArchive(captured)) await OpenArchiveAsync(captured);
+                }));
+            }
+            if (cm.Items.Count > 0) cm.IsOpen = true;
+        }
+
         public void NavigateToDirectory(string dir)
         {
             if (!Directory.Exists(dir)) return;
@@ -1750,6 +1819,7 @@ namespace AsymApp
             _archiveSubDir = "";
             if (_commentPanel != null) _commentPanel.Visibility = Visibility.Collapsed;
             _curDir = dir;
+            RecordAddressHistory(dir);
             if (_filterBox != null) _filterBox.Text = "";
             RefreshPrimaryView();
         }
@@ -2071,7 +2141,16 @@ namespace AsymApp
             await RunWorkAsync(string.Format("Seçili {0} öğe çıkartılıyor...", sel.Count), async (prog, ct) =>
             {
                 var sw = Stopwatch.StartNew();
-                await ArchiveBackend.ExtractSelectedEntriesAsync(_openArchive.ArchivePath, memberPaths, _archiveSubDir, destDir, _openArchivePassword, prog, ct);
+                string stageDir = CreateSameDriveStageDir(destDir);
+                try
+                {
+                    await ArchiveBackend.ExtractSelectedEntriesAsync(_openArchive.ArchivePath, memberPaths, _archiveSubDir, stageDir, _openArchivePassword, prog, ct);
+                    MergeStagedExtractWithConflicts(stageDir, destDir);
+                }
+                finally
+                {
+                    try { if (Directory.Exists(stageDir)) Directory.Delete(stageDir, true); } catch { }
+                }
                 SetProgress(string.Format("{0} öğe çıkartıldı ({1:0.00} sn)", sel.Count, sw.Elapsed.TotalSeconds), null);
             });
             if (AppSettings.DualPane) RefreshSecondaryView();
@@ -2237,7 +2316,25 @@ namespace AsymApp
             bool succeeded = false;
             await RunWorkAsync("Çıkartılıyor: " + Path.GetFileName(arc), async (prog, ct) =>
             {
-                double sec = await ArchiveBackend.UnpackArchiveAsync(arc, target, pw, 0, prog, ct);
+                bool checkConflicts = !opt.IntoSubfolder && Directory.Exists(target) && Directory.EnumerateFileSystemEntries(target).Any();
+                double sec;
+                if (checkConflicts)
+                {
+                    string stageDir = CreateSameDriveStageDir(target);
+                    try
+                    {
+                        sec = await ArchiveBackend.UnpackArchiveAsync(arc, stageDir, pw, 0, prog, ct);
+                        MergeStagedExtractWithConflicts(stageDir, target);
+                    }
+                    finally
+                    {
+                        try { if (Directory.Exists(stageDir)) Directory.Delete(stageDir, true); } catch { }
+                    }
+                }
+                else
+                {
+                    sec = await ArchiveBackend.UnpackArchiveAsync(arc, target, pw, 0, prog, ct);
+                }
                 SetProgress(string.Format("{0} ({1:0.00} sn)", L.T("unpack_ok"), sec), null);
                 if (opt.OpenFolderAfter) Process.Start(new ProcessStartInfo("explorer.exe", "\"" + target + "\"") { UseShellExecute = true });
                 succeeded = true;
@@ -2245,6 +2342,135 @@ namespace AsymApp
             RefreshPrimaryView();
             if (AppSettings.DualPane) RefreshSecondaryView();
             if (succeeded && opt.ShutdownAfter) ShutdownCountdownDialog.TriggerWithCountdown(_pal, this);
+        }
+
+        private static string CreateSameDriveStageDir(string destDir)
+        {
+            try
+            {
+                Directory.CreateDirectory(destDir);
+                string local = Path.Combine(destDir, ".asym-ext-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+                Directory.CreateDirectory(local);
+                return local;
+            }
+            catch
+            {
+                string tmp = Path.Combine(Path.GetTempPath(), "asym-ext-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+                Directory.CreateDirectory(tmp);
+                return tmp;
+            }
+        }
+
+        private void MergeStagedExtractWithConflicts(string stageDir, string destDir)
+        {
+            if (!Directory.Exists(stageDir)) return;
+            Directory.CreateDirectory(destDir);
+            var stagedFiles = Directory.GetFiles(stageDir, "*", SearchOption.AllDirectories);
+            int conflictCount = 0;
+            foreach (var sf in stagedFiles)
+            {
+                string rel = sf.Substring(stageDir.Length).TrimStart('\\', '/');
+                if (File.Exists(Path.Combine(destDir, rel))) conflictCount++;
+            }
+
+            // Ensure empty directories from archive are also created
+            foreach (var sd in Directory.GetDirectories(stageDir, "*", SearchOption.AllDirectories))
+            {
+                string relD = sd.Substring(stageDir.Length).TrimStart('\\', '/');
+                try { Directory.CreateDirectory(Path.Combine(destDir, relD)); } catch { }
+            }
+
+            ConflictAction? applyAll = null;
+            foreach (var sf in stagedFiles)
+            {
+                string rel = sf.Substring(stageDir.Length).TrimStart('\\', '/');
+                string dst = Path.Combine(destDir, rel);
+                string dstPar = Path.GetDirectoryName(dst);
+                if (!string.IsNullOrEmpty(dstPar)) Directory.CreateDirectory(dstPar);
+
+                if (File.Exists(dst))
+                {
+                    string suggestedFull = ArchiveBackend.MakeUniquePath(dst, false);
+                    ConflictAction act;
+                    if (applyAll.HasValue)
+                    {
+                        act = applyAll.Value;
+                    }
+                    else
+                    {
+                        ConflictAction picked = ConflictAction.Skip;
+                        bool all = false;
+                        Dispatcher.Invoke(() =>
+                        {
+                            var cd = new FileConflictDialog(_pal, Path.GetFileName(dst), Path.GetFileName(suggestedFull), conflictCount > 1) { Owner = this };
+                            cd.ShowDialog();
+                            picked = cd.Choice;
+                            all = cd.ApplyToAll;
+                        });
+                        act = picked;
+                        if (all && (act == ConflictAction.Rename || act == ConflictAction.Replace || act == ConflictAction.Skip))
+                            applyAll = act;
+                    }
+
+                    if (act == ConflictAction.Cancel) break;
+                    if (act == ConflictAction.Skip) continue;
+                    if (act == ConflictAction.Rename) dst = suggestedFull;
+                    else if (act == ConflictAction.Replace)
+                    {
+                        try { File.Delete(dst); } catch { }
+                    }
+                }
+
+                try { File.Move(sf, dst); }
+                catch
+                {
+                    File.Copy(sf, dst, true);
+                    try { File.Delete(sf); } catch { }
+                }
+            }
+        }
+
+        private void CmdProperties()
+        {
+            var sel = SelectedRealItems();
+            var dlg = new PropertiesDialog(_pal, sel, _curDir, _openArchive) { Owner = this };
+            dlg.ShowDialog();
+        }
+
+        private async Task CmdQuickPreviewAsync()
+        {
+            if (_busy) return;
+            var sel = SelectedRealItems();
+            if (sel.Count != 1 || sel[0].IsDir) return;
+            var item = sel[0];
+
+            if (_openArchive != null)
+            {
+                string tmpDir = Path.Combine(Path.GetTempPath(), "asym-prev-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+                string extractedPath = null;
+                await RunWorkAsync((AppSettings.Lang == "en" ? "Previewing: " : "Önizleniyor: ") + item.Name, async (prog, ct) =>
+                {
+                    var paths = await ArchiveBackend.ExtractSelectedEntriesAsync(
+                        _openArchive.ArchivePath, new List<string> { item.FullPath }, _archiveSubDir, tmpDir, _openArchivePassword, prog, ct);
+                    if (paths != null && paths.Count > 0 && File.Exists(paths[0])) extractedPath = paths[0];
+                });
+                if (!string.IsNullOrEmpty(extractedPath) && File.Exists(extractedPath))
+                {
+                    var dlg = new QuickPreviewDialog(_pal, extractedPath, item.Name, tmpDir) { Owner = this };
+                    dlg.ShowDialog();
+                }
+                else
+                {
+                    try { if (Directory.Exists(tmpDir)) Directory.Delete(tmpDir, true); } catch { }
+                }
+                return;
+            }
+
+            if (File.Exists(item.FullPath))
+            {
+                var dlg = new QuickPreviewDialog(_pal, item.FullPath, item.Name) { Owner = this };
+                dlg.ShowDialog();
+            }
         }
 
         private async Task CmdTestAsync()
@@ -2761,7 +2987,9 @@ namespace AsymApp
             else if (e.Key == Key.F2) { CmdRename(); e.Handled = true; }
             else if (e.Key == Key.Delete) { CmdDelete((mods & ModifierKeys.Shift) != 0); e.Handled = true; }
             else if (e.Key == Key.Back) { GoUp(); e.Handled = true; }
+            else if (mods == ModifierKeys.Alt && (e.SystemKey == Key.Enter || e.SystemKey == Key.Return)) { CmdProperties(); e.Handled = true; }
             else if (e.Key == Key.Enter) { await CmdOpenOrViewAsync(); e.Handled = true; }
+            else if (mods == ModifierKeys.None && e.Key == Key.Space) { await CmdQuickPreviewAsync(); e.Handled = true; }
             else if (e.Key == Key.Escape)
             {
                 if (_filterBox != null && !string.IsNullOrEmpty(_filterBox.Text)) _filterBox.Text = "";

@@ -179,7 +179,7 @@ asym-cli pack secret.ayz MyFolder --preset balanced --password "MyStrongPassword
 asym-cli pack backup.ayz MyFolder --preset max --recovery 5 --comment "Monthly backup"
 
 # Repair a physically damaged archive using its recovery record
-asym-cli repair backup.ayz
+asym-cli repair backup.ayz backup_repaired.ayz
 
 # Unpack with full SHA-256 verification & timestamp restoration
 asym-cli unpack archive.ayz OutputFolder --threads 8
