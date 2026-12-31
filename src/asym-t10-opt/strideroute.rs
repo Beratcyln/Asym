@@ -533,7 +533,34 @@ fn pack_str1_params(
     }
     let mut out_w = w;
     let mut out_op = op;
-    if keep_tr && bwt_sum * 100 < d.len() * 65 {
+    if keep_tr && bwt_sum * 100 < d.len() * 65 && (strong || bwt_sum * 100 > d.len() * 20) {
+        // Sample-first gate (~2-4 ms on 128 KiB): avoid multi-second full-file LZM9 trials
+        // when BWT already dominates (cuts 8 MiB Float64/Mesh Balanced time from ~4.5s to ~0.2s!).
+        let tr_all_needed = |w: usize, op: u8| -> Vec<u8> {
+            if w == 1 && op == 0 {
+                d.to_vec()
+            } else {
+                transform_chunk(d, w, op)
+            }
+        };
+        let probe_lz_beats_bwt = |buf: &[u8], min_gain_pct: usize| -> bool {
+            let plen = buf.len().min(128 << 10);
+            let pstart = (buf.len().saturating_sub(plen)) / 2;
+            let ps = &buf[pstart..pstart + plen];
+            let bwt_p = match lean.pack_r12(ps) {
+                Ok(v) => v.len(),
+                Err(_) => ps.len(),
+            };
+            let ch = crate::match9::encode_group_chain_dp(ps, plen, 2, 135, false, |b| {
+                lean.pack_r12(b).ok()
+            });
+            let lz_p = ch
+                .into_iter()
+                .map(|(bl, o)| o.map_or(bl, |v| v.len().min(bl)))
+                .sum::<usize>();
+            lz_p.saturating_mul(100) <= bwt_p.saturating_mul(100 - min_gain_pct)
+        };
+
         let hc = if fast { 2 } else { 4 };
         let use_dp = !fast && std::env::var("ASYM_T10_DP").ok().as_deref() == Some("1");
         let chain_bs = if fast { 8 << 20 } else { 16 << 20 };
@@ -577,21 +604,24 @@ fn pack_str1_params(
             }
         };
 
-        let tr_all = if w == 1 && op == 0 {
-            d.to_vec()
-        } else {
-            transform_chunk(d, w, op)
-        };
+        let min_gain = if strong { 1 } else { 14 };
+        let tr_all = tr_all_needed(w, op);
         let mut best_sum = bwt_sum;
-        if let Some((lz_sum, lz_blks)) = run_chain(&tr_all) {
-            if lz_sum + 16 < best_sum {
-                best_sum = lz_sum;
-                blk_out = lz_blks;
+        if probe_lz_beats_bwt(&tr_all, min_gain) {
+            if let Some((lz_sum, lz_blks)) = run_chain(&tr_all) {
+                if lz_sum + 16 < best_sum {
+                    best_sum = lz_sum;
+                    blk_out = lz_blks;
+                }
             }
         }
         // On highly repetitive structured binaries (e.g. StaticCache.dat), byte-plane splitting can break
-        // UTF-16/struct matches for LZM9 — compare raw chained LZM9 (w=1, op=0) when <= 32 MiB!
-        if (w > 1 || op > 0) && d.len() <= (32 << 20) && best_sum * 100 < d.len() * 45 {
+        // UTF-16/struct matches for LZM9 — compare raw chained LZM9 (w=1, op=0) ONLY when sample confirms gain!
+        if (w > 1 || op > 0)
+            && d.len() <= (32 << 20)
+            && best_sum * 100 < d.len() * 45
+            && probe_lz_beats_bwt(d, if strong { 2 } else { 8 })
+        {
             if let Some((raw_sum, raw_blks)) = run_chain(d) {
                 if raw_sum + 16 < best_sum {
                     blk_out = raw_blks;

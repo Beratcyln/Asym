@@ -9,16 +9,16 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-v1.0.0-0078D4?style=flat-square" alt="Version" />
+  <img src="https://img.shields.io/badge/version-v1.0.2-0078D4?style=flat-square" alt="Version" />
   <img src="https://img.shields.io/badge/license-GPL--3.0%20%2B%20Commercial-2ea44f?style=flat-square" alt="License" />
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20ARM64%20%7C%20macOS-555555?style=flat-square" alt="Platforms" />
   <img src="https://img.shields.io/badge/compression%20deps-ZERO-blueviolet?style=flat-square" alt="Zero Dependencies" />
-  <img src="https://img.shields.io/badge/tests-116%2F116%20passing-brightgreen?style=flat-square" alt="Tests" />
+  <img src="https://img.shields.io/badge/tests-131%2F131%20passing-brightgreen?style=flat-square" alt="Tests" />
 </p>
 
 <p align="center">
   <a href="https://github.com/Beratcyln/Asym/releases/latest">
-    <img src="https://img.shields.io/badge/⬇_Download_Latest_Release-v1.0.0_(Win64_%7C_Win--ARM64_%7C_Linux_%7C_macOS)-0078D4?style=for-the-badge" alt="Download Latest Release" />
+    <img src="https://img.shields.io/badge/⬇_Download_Latest_Release-v1.0.2_(Win64_%7C_Win--ARM64_%7C_Linux_%7C_macOS)-0078D4?style=for-the-badge" alt="Download Latest Release" />
   </a>
 </p>
 
@@ -30,6 +30,7 @@
   <a href="#desktop-app">Desktop App</a> ·
   <a href="#cli-quickstart">CLI Usage</a> ·
   <a href="#security--encryption">Security</a> ·
+  <a href="docs/HOW-IT-WORKS.md">Architecture</a> ·
   <a href="COMMERCIAL-LICENSE.md">Commercial License</a>
 </p>
 
@@ -48,6 +49,20 @@
   - **Smaller than 7-Zip Ultra** across mixed medium/large workloads, SDK builds, game assets, nested containers (`.jmod`/`.appx`/`.docx`/`.upk`), fonts, PDFs, 3D meshes, and scientific data — at **2×–6× faster packing** and **2×–4× faster extraction**.
   - **Automatic low-RAM protection** (`--mem-limit`) so huge archives never crash memory-constrained machines.
   - **Zero third-party compression libraries** in the core (no LZMA SDK, no Zstd, no Zlib, no Brotli bindings).
+
+---
+
+### Lossless, zero-dependency specialist codecs
+
+The current engine uses these lossless codecs for specific data types.
+
+- `PN2R` uses PNG pixel prediction and Deflate replay.
+- `JPG2` uses 2D DCT arithmetic coding for JPEG.
+- `WV82` uses Q22 LPC for PCM audio.
+- `ZPR1` uses ZIP Deflate replay with `CDC1` deduplication.
+- `LZR1` uses BT4 match finding and a Markov range coder.
+- `CMX1` uses nine-model PAQ/MCM context mixing and a TrueType plane transform.
+- `TXT2` uses WRT and per-column decimal delta transforms.
 
 ---
 
@@ -87,20 +102,41 @@ Every benchmark below is measured **side-by-side on the exact same files**, with
 
 ### 3. Reproducible Open Mixed Benchmark (`25.01 MiB`, `benchmarks/run_benchmark.py` — 4C & 8C)
 
-Float64 scientific telemetry (`.npy`), 3D float32 vertex mesh, 24-bit stereo WAV, NDJSON logs, and Rust source — anyone can run this locally in ~10 seconds:
+The corpus includes Float64 telemetry (`.npy`), a Float32 3D mesh, 24-bit stereo WAV, JSONL logs, and Rust source. All 10 runs on Windows 10 x64 passed per-file SHA-256 verification. 4C and 8C denote the configured thread limits.
 
-| Threads | Engine | Archive MiB | Pack (s) | Open (s) | vs 7-Zip Ultra |
-|---|---|---:|---:|---:|---|
-| **4C** | **Asym Fast** | **`5.531`** | **`0.37`** | **`0.12`** | **`-3.27 MiB` · `8.1×` faster pack · `2.6×` faster open (beats RAR5 on all 3!)** |
-| **4C** | **Asym Balanced** | **`5.339`** | `3.26` | **`0.23`** | **`-3.46 MiB` · `1.35×` faster open** |
-| **4C** | **Asym Max** | **`4.684`** | `5.02` | `0.51` | **`-4.12 MiB` (`-46.8%` smaller than 7-Zip Ultra!)** |
-| 4C | 7-Zip Ultra | `8.802` | `2.98` | `0.31` | baseline |
-| 4C | RAR5 Max | `6.674` | `0.80` | `0.17` | `-2.13 MiB` |
-| **8C** | **Asym Fast** | **`5.531`** | **`0.32`** | **`0.11`** | **`-3.27 MiB` · `9.5×` faster pack · `2.9×` faster open (beats RAR5 on all 3!)** |
-| **8C** | **Asym Balanced** | **`5.339`** | `3.26` | **`0.19`** | **`-3.46 MiB` · `1.68×` faster open** |
-| **8C** | **Asym Max** | **`4.684`** | `5.09` | `0.52` | **`-4.12 MiB` (`-46.8%` smaller!)** |
-| 8C | 7-Zip Ultra | `8.802` | `3.03` | `0.32` | baseline |
-| 8C | RAR5 Max | `6.682` | `0.70` | `0.16` | `-2.12 MiB` |
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/bench-openmixed-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/images/bench-openmixed-light.svg">
+  <img src="docs/images/bench-openmixed-light.svg" alt="Open Mixed at 8 threads. Bars compare archive size, pack time and peak pack RAM for Asym, 7-Zip and RAR5.">
+</picture>
+
+| Threads | Engine | Archive (MiB) | Pack (s) | Open (s) | Peak RAM, pack / open (MiB) | SHA-256 |
+|---|---|---:|---:|---:|---:|---|
+| 4C | Asym Fast | 4.715 | 0.34 | 0.12 | 210.5 / 126.5 | PASS |
+| 4C | Asym Balanced | 4.593 | 0.41 | 0.12 | 225.8 / 90.9 | PASS |
+| 4C | Asym Max | 4.316 | 1.11 | 0.52 | 225.6 / 81.3 | PASS |
+| 4C | 7-Zip Ultra (26.06) | 8.802 | 3.29 | 0.32 | 281.0 / 38.7 | PASS |
+| 4C | RAR5 Max (7.30) | 6.674 | 0.87 | 0.19 | 574.5 / 47.1 | PASS |
+| 8C | Asym Fast | 4.715 | 0.31 | 0.11 | 263.5 / 113.0 | PASS |
+| 8C | Asym Balanced | 4.593 | 0.33 | 0.11 | 240.3 / 92.1 | PASS |
+| 8C | Asym Max | 4.316 | 1.11 | 0.52 | 225.7 / 81.5 | PASS |
+| 8C | 7-Zip Ultra (26.06) | 8.802 | 3.45 | 0.32 | 281.0 / 38.8 | PASS |
+| 8C | RAR5 Max (7.30) | 6.682 | 0.72 | 0.17 | 577.6 / 49.0 | PASS |
+
+Run from the repository root to generate the default corpus and save the commands and SHA-256 manifest in the JSON report.
+
+```bash
+python benchmarks/run_benchmark.py --threads 4 --json bench-openmixed-4c.json
+python benchmarks/run_benchmark.py --threads 8 --json bench-openmixed-8c.json
+```
+
+The runner passes the arguments below. `<N>` is `4` or `8`, and `<preset>` is `fast`, `balanced`, or `max`. `<archive>`, `<corpus>`, and `<out>` represent paths created by the runner.
+
+| Engine | Pack command | Open command |
+|---|---|---|
+| Asym | `asym-cli.exe pack <archive> <corpus> --preset <preset> --threads <N>` | `asym-cli.exe unpack <archive> <out> --threads <N>` |
+| 7-Zip | `7z.exe a -t7z -mx=9 -mmt=<N> <archive> <corpus>/*` | `7z.exe x <archive> -o<out> -mmt=<N> -y` |
+| RAR5 | `rar.exe a -m5 -s -mt<N> -ep1 -r <archive> <corpus>/*` | `rar.exe x -y -mt<N> <archive> <out>` |
 
 ---
 
@@ -123,26 +159,62 @@ Tests 10 harsh ~100 MiB categories — including **6,371 tiny files**, 159-exten
 | **OS-Enforced `768 MB` RAM Cap** (`243.8 MB` mixed) | **PASS** (peak `490 MB` pack / `222 MB` open) | **PASS** | **OOM CRASH** (`0.05 s`, asked `2.48 GB`) | — |
 | **OS-Enforced `1536 MB` RAM Cap** (`383 MB` `msedge.dll`) | **PASS** (peak `1,404 MB` pack / `865 MB` open) | **PASS** | **OOM CRASH** | — |
 
+### 6. 11-Type Per-Format Benchmark (Asym vs Furl 1.6.1 vs 7-Zip 26.06)
+
+Measured 611 files totaling 52.47 MiB on Windows 10 x64 with four threads. **All 88 runs passed** SHA-256 verification for every file. The chart shows archive size as a percentage of the original.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/bench-ratio-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/images/bench-ratio-light.svg">
+  <img src="docs/images/bench-ratio-light.svg" alt="Compression ratios by file type. Asym Max makes the smallest archive in seven categories. Furl Ultra leads on PE x64, source code, JPEG and nested ZIP.">
+</picture>
+
+Each result cell gives archive size (MiB) followed by pack / open time (s). Bold marks the smallest size in each row, including ties. The chart uses the displayed per-format sizes. The rounded raw sizes add to 52.49 MiB. The reported suite total is 52.47 MiB.
+
+| File type (extension, count) | Raw (MiB) | Asym Balanced | Asym Max | Furl Balanced (`-2`) | Furl Ultra (`-4`) | 7-Zip Ultra (`-mx=9`) |
+|---|---:|---:|---:|---:|---:|---:|
+| PE x64 (`.exe/.dll`, 4) | 9.73 | 2.261 (1.51 / 0.25) | 2.222 (4.03 / 0.25) | 2.049 (0.08 / 0.05) | **1.650** (0.46 / 0.35) | 2.049 (1.18 / 0.13) |
+| Source code (`.rs/.cs`, 87) | 3.10 | 0.452 (1.76 / 0.08) | 0.419 (3.49 / 1.36) | 0.432 (0.05 / 0.08) | **0.352** (0.22 / 0.21) | 0.466 (0.52 / 0.07) |
+| JSON / logs (`.jsonl`, 1) | 3.97 | **0.002** (0.06 / 0.03) | **0.002** (0.05 / 0.03) | 0.044 (0.05 / 0.01) | 0.017 (0.12 / 0.07) | 0.023 (0.74 / 0.02) |
+| Scientific Float64 (`.npy`, 1) | 8.00 | 3.967 (0.37 / 0.11) | **3.767** (1.12 / 0.53) | 4.097 (0.05 / 0.02) | 4.095 (0.05 / 0.02) | 6.001 (0.44 / 0.18) |
+| 3D Float32 mesh (`.vbuf`, 1) | 8.00 | 0.437 (0.16 / 0.06) | **0.359** (0.35 / 0.12) | 0.591 (0.07 / 0.02) | 0.587 (0.06 / 0.02) | 2.154 (1.70 / 0.10) |
+| 24-bit PCM audio (`.wav`, 1) | 2.52 | **0.187** (0.08 / 0.03) | **0.187** (0.09 / 0.03) | 0.272 (0.03 / 0.02) | 0.210 (0.04 / 0.02) | 0.642 (0.21 / 0.07) |
+| PNG screenshots (`.png`, 4) | 0.25 | **0.115** (0.09 / 0.05) | **0.115** (0.09 / 0.05) | 0.187 (0.07 / 0.04) | 0.119 (0.19 / 0.09) | 0.220 (0.04 / 0.02) |
+| JPEG photos (`.jpg`, 6) | 6.53 | 4.855 (0.43 / 0.35) | 4.855 (0.42 / 0.35) | 6.120 (0.03 / 0.02) | **4.845** (0.27 / 0.17) | 6.130 (0.35 / 0.12) |
+| Nested ZIP (`.zip`, 1) | 3.85 | 2.546 (4.82 / 0.51) | 2.461 (7.13 / 0.52) | 2.171 (0.16 / 0.10) | **1.644** (0.51 / 0.42) | 3.592 (0.17 / 0.04) |
+| TrueType fonts (`.ttf`, 5) | 5.06 | 1.966 (1.85 / 0.13) | **1.832** (5.70 / 3.86) | 2.217 (0.06 / 0.03) | 1.871 (0.48 / 0.46) | 1.979 (0.50 / 0.08) |
+| Tiny-file storm (`JSON`, 500) | 1.48 | **0.008** (0.12 / 0.11) | **0.008** (0.14 / 0.11) | 0.049 (0.05 / 0.59) | 0.014 (0.15 / 0.16) | 0.070 (0.29 / 0.20) |
+| **Total** | **52.47** | 16.796 / 32.0% | 16.227 / 30.9% | 18.229 / 34.7% | **15.404 / 29.4%** | 23.326 / 44.5% |
+
+- **Against 7-Zip Ultra**, Asym Max produced smaller archives in 10 of 11 categories and saved 7.10 MiB overall (30.4%). On x64 PE, 7-Zip Ultra produced 2.049 MiB and Asym Max produced 2.222 MiB.
+- **Against Furl Balanced**, Asym Balanced saved 1.43 MiB overall (7.9%).
+- **Against Furl Ultra**, Asym Max produced smaller archives in 7 of 11 categories. Furl’s JSON/logs archive was 8.5× as large as Asym Max’s (0.017 vs 0.002 MiB). Asym Max packed these logs at 2.4× the speed (0.05s vs 0.12s). The set of 500 JSON files produced a smaller archive and was faster to pack and open. Float64, 3D mesh (39% smaller), 24-bit WAV, PNG (2.1× the pack speed), and TrueType also favored Asym Max on size.
+- **Furl Ultra** produced the smallest JPEG archive by 0.010 MiB (4.845 vs 4.855 MiB, about 0.2%) and also led on x64 PE, source code and nested ZIP. Its 15.404 MiB total was the smallest in the suite.
+
+---
+
 ### Reproduce on Your Own Machine
 
 ```bash
-python benchmarks/run_benchmark.py              # deterministic 25 MiB mixed corpus (Fast / Balanced / Max vs 7z & RAR5)
-python benchmarks/run_benchmark.py /your/folder # benchmark your own files
+python benchmarks/run_benchmark.py ./my-files --threads 8 --json bench-custom.json
 ```
 
 ---
 
 ## Honest Trade-Offs
 
-We publish both wins and losses so you know exactly when Asym is the best tool and when 7-Zip or RAR5 still has an edge:
+Archive size and speed vary by corpus when comparing Asym, Furl 1.6.1, 7-Zip Ultra, and RAR5.
 
 ### Where Asym Shines
+
 - **Medium & large real-world files:** SDKs, game assets (`.upk`, `.dds`, `.glb`, `.wav`), nested ZIP/JMOD/APPX/DOCX/THMX packages, PDFs, executables (PE & ELF), fonts (`.ttf`/`.ttc`), scientific/float/structured binary files — **smaller than 7-Zip Ultra at 2×–6× faster packing and 2×–4× faster extraction**.
 - **Blazing Fast Mode (`--preset fast`):** Independent parallel `4 MiB` blocks that rival or beat RAR5 in speed while dramatically beating ZIP/Deflate (and beating RAR5 in size on structured/mixed data).
 - **Low-RAM Reliability:** Enforces strict memory budgets (`--mem-limit`) instead of crashing on 4–8 GB laptops or containers.
 - **Built-In Modern Archiver Stack:** Zero-dependency native Windows/Linux/macOS GUI, AES-256-GCM encrypted filenames, Reed-Solomon recovery records, self-extracting `.exe` (SFX), and per-file timestamp preservation.
 
-### Where 7-Zip Ultra or RAR5 Still Win
+### Where Furl, 7-Zip Ultra, or RAR5 Lead
+
+- **Furl 1.6.1 Ultra:** Furl beat Asym Max on x64 PE (1.650 vs 2.222 MiB), nested ZIP containing PE (1.644 vs 2.461 MiB), and source code (0.352 vs 0.419 MiB). It also led in overall multithreaded throughput with native C/SIMD backends and fast C++ BWT/QLFC. Asym Max uses a pure, zero-dependency Rust context mixer.
 - **Pure homogeneous large text/code/log archives:** On a `105 MiB` pure text/JS/XML/log folder, 7-Zip Ultra's 64 MiB single-threaded LZMA2 dictionary still achieves ~10% smaller output (`9.18 MiB` vs Asym Max `10.32 MiB`), though at `4.5×–10×` slower packing.
 - **Massive tiny-file storms (`6,000+` files under `64 KB`):** RAR5 extracts `6,371` tiny Windows files faster (`2.67s` vs Asym `5.75–7.93s`) and 7-Zip Ultra compresses them slightly tighter (`12.84 MiB` vs Asym Max `13.69 MiB`).
 - **Windows SmartScreen (`v1.0.0`):** Because `v1.0.0` is an independent open-source release without a Windows code-signing certificate yet, Windows SmartScreen may show an "Unknown Publisher" prompt until Authenticode code signing is added. You can verify `SHA256SUMS.txt` or build from source in 1 command.
@@ -204,7 +276,7 @@ asym-cli pack archive.ayz HugeFolder --preset balanced --mem-limit 1024
 ## Security & Encryption
 
 - **Authenticated Encryption (`ASYE1`):** Password-protected `.ayz` archives wrap the entire stream (including filenames & directory structure) in **AES-256-GCM** (4 MiB streaming chunks, per-chunk nonces, AAD order/finality binding, 200,000-iteration **PBKDF2-HMAC-SHA256**). Cross-verified bit-for-bit between Windows CNG hardware AES-NI and portable pure-Rust Linux/ARM64 crypto.
-- **Hardened Against Malicious Archives:** Verified with **116/116 unit tests** plus security & fuzz tests — rejecting Zip-Slip traversal (`../`), Windows reserved names (`CON`, `NUL`, `COM¹`, `LPT²`), OOM header bombs (rejected in `0.01 s`), and randomized bit-flips with **0 panics and 0 false accepts**.
+- **Hardened Against Malicious Archives:** Verified with **131/131 unit tests** plus security & fuzz tests — rejecting Zip-Slip traversal (`../`), Windows reserved names (`CON`, `NUL`, `COM¹`, `LPT²`), OOM header bombs (rejected in `0.01 s`), and randomized bit-flips with **0 panics and 0 false accepts**.
 
 ---
 

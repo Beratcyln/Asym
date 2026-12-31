@@ -464,25 +464,55 @@ namespace AsymApp
             {
                 string cli = FindAsymCli();
                 if (cli == null) throw new FileNotFoundException("Asym motoru bulunamadı.");
-                if (File.Exists(destArchive)) File.Delete(destArchive);
                 var args = new List<string> { "pack", destArchive };
-                args.AddRange(sources);
-                args.Add("--preset"); args.Add(preset ?? "balanced");
-                if (threads > 0) { args.Add("--threads"); args.Add(threads.ToString()); }
-                if (memLimitMb >= 256) { args.Add("--mem-limit"); args.Add(memLimitMb.ToString()); }
-                if (recoveryPct > 0) { args.Add("--recovery"); args.Add(recoveryPct.ToString()); }
-                if (!string.IsNullOrEmpty(comment)) { args.Add("--comment"); args.Add(comment); }
-                if (lockArchive) { args.Add("--lock"); }
-                args.Add("--progress");
-                var env = new Dictionary<string, string>();
-                if (!string.IsNullOrEmpty(password))
+                string tmpListPath = null;
+                bool packStarted = false;
+                try
                 {
-                    args.Add("--password-env"); args.Add("ASYM_GUI_PW");
-                    env["ASYM_GUI_PW"] = password;
+                    ct.ThrowIfCancellationRequested();
+                    if (sources.Count > 16 || sources.Sum(path => (long)path.Length) > 3500)
+                    {
+                        tmpListPath = Path.Combine(Path.GetTempPath(), "asym-pack-src-" + Guid.NewGuid().ToString("N") + ".txt");
+                        File.WriteAllLines(tmpListPath, sources, new UTF8Encoding(false));
+                        args.Add("--sources-file"); args.Add(tmpListPath);
+                    }
+                    else
+                    {
+                        args.AddRange(sources);
+                    }
+                    args.Add("--preset"); args.Add(preset ?? "balanced");
+                    if (threads > 0) { args.Add("--threads"); args.Add(threads.ToString()); }
+                    if (memLimitMb >= 256) { args.Add("--mem-limit"); args.Add(memLimitMb.ToString()); }
+                    if (recoveryPct > 0) { args.Add("--recovery"); args.Add(recoveryPct.ToString()); }
+                    if (!string.IsNullOrEmpty(comment)) { args.Add("--comment"); args.Add(comment); }
+                    if (lockArchive) { args.Add("--lock"); }
+                    args.Add("--progress");
+                    var env = new Dictionary<string, string>();
+                    if (!string.IsNullOrEmpty(password))
+                    {
+                        args.Add("--password-env"); args.Add("ASYM_GUI_PW");
+                        env["ASYM_GUI_PW"] = password;
+                    }
+                    ct.ThrowIfCancellationRequested();
+                    if (File.Exists(destArchive)) File.Delete(destArchive);
+                    packStarted = true;
+                    var res = await RunProcessAsync(cli, args, env, onProgress, ct);
+                    if (res.Item1 != 0) throw new Exception(string.IsNullOrWhiteSpace(res.Item3) ? "Sıkıştırma başarısız." : res.Item3.Trim());
+                    return sw.Elapsed.TotalSeconds;
                 }
-                var res = await RunProcessAsync(cli, args, env, onProgress, ct);
-                if (res.Item1 != 0) throw new Exception(string.IsNullOrWhiteSpace(res.Item3) ? "Sıkıştırma başarısız." : res.Item3.Trim());
-                return sw.Elapsed.TotalSeconds;
+                catch
+                {
+                    if (packStarted)
+                    {
+                        TryDeleteFile(destArchive);
+                        TryDeleteFile(destArchive + ".tmp");
+                    }
+                    throw;
+                }
+                finally
+                {
+                    if (tmpListPath != null) TryDeleteFile(tmpListPath);
+                }
             }
 
             if (fmt == "ZIP")

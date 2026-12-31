@@ -2002,10 +2002,14 @@ pub fn pack_bytes_to_apeb2(
             continue;
         }
         let elf_bwt_lane = is_elf && (lane_id == 7 || lane_id == 8);
+        let fast_preset_here = std::env::var_os("ASYM_FAST_PRESET").is_some();
         let main_is_bwt =
-            (lane_id == 0 && !is_lz_preferred_main(&encoded.lanes[0])) || elf_bwt_lane;
+            (fast_preset_here && lane_id == 0 && !is_lz_preferred_main(&encoded.lanes[0]))
+                || elf_bwt_lane;
         let requested_g = if main_is_bwt {
-            let bwt_cap = if fast_bwt_env {
+            let bwt_cap = if fast_preset_here {
+                2 << 20
+            } else if fast_bwt_env {
                 block_size.min(6 << 20)
             } else {
                 block_size.min(16 << 20)
@@ -2159,6 +2163,32 @@ pub fn pack_bytes_to_apeb2(
                             raw_len: slice.len(),
                             mode: 0,
                             bytes: slice.to_vec(),
+                        });
+                    } else if std::env::var_os("ASYM_FAST_PRESET").is_none()
+                        && slice.len() <= (16 << 20)
+                    {
+                        let is_max = strong || std::env::var_os("ASYM_T10_DP").is_some();
+                        let lvl = if is_max { 2 } else { 1 };
+                        let mut best_mode = 0u8;
+                        let mut best_bytes = slice.to_vec();
+                        if let Some(v) = crate::lzr::encode(slice, lvl) {
+                            if v.len() < best_bytes.len() {
+                                best_mode = 3;
+                                best_bytes = v;
+                            }
+                        }
+                        if is_max && slice.len() <= (8 << 20) {
+                            if let Some(v) = crate::cmx::encode(slice, 2) {
+                                if v.len() < best_bytes.len() {
+                                    best_mode = 4;
+                                    best_bytes = v;
+                                }
+                            }
+                        }
+                        blocks.push(EncodedBlock {
+                            raw_len: slice.len(),
+                            mode: best_mode,
+                            bytes: best_bytes,
                         });
                     } else {
                         let chain = match9::encode_group_chain_dp(
@@ -2322,6 +2352,14 @@ fn decode_groups_parallel(
                         }
                         2 => {
                             let dec = lean.decode(blk.comp, blk.raw_len)?;
+                            ReadyBlk::Bytes(dec)
+                        }
+                        3 => {
+                            let dec = crate::lzr::decode(blk.comp, blk.raw_len)?;
+                            ReadyBlk::Bytes(dec)
+                        }
+                        4 => {
+                            let dec = crate::cmx::decode(blk.comp, blk.raw_len)?;
                             ReadyBlk::Bytes(dec)
                         }
                         _ => return Err("APEB2 invalid mode".into()),
@@ -2502,7 +2540,7 @@ pub fn unpack_apeb2_to_bytes(
             let blen = u32::from_le_bytes(take(arc, &mut p, 4)?.try_into().unwrap()) as usize;
             let mode = take(arc, &mut p, 1)?[0];
             let clen = u32::from_le_bytes(take(arc, &mut p, 4)?.try_into().unwrap()) as usize;
-            if blen == 0 || mode > 2 {
+            if blen == 0 || mode > 4 {
                 return Err("APEB2 block header".into());
             }
             let comp = take(arc, &mut p, clen)?;
@@ -2778,6 +2816,32 @@ pub fn pack_file(
                             mode: 0,
                             bytes: slice.to_vec(),
                         });
+                    } else if std::env::var_os("ASYM_FAST_PRESET").is_none()
+                        && slice.len() <= (16 << 20)
+                    {
+                        let is_max = strong || std::env::var_os("ASYM_T10_DP").is_some();
+                        let lvl = if is_max { 2 } else { 1 };
+                        let mut best_mode = 0u8;
+                        let mut best_bytes = slice.to_vec();
+                        if let Some(v) = crate::lzr::encode(slice, lvl) {
+                            if v.len() < best_bytes.len() {
+                                best_mode = 3;
+                                best_bytes = v;
+                            }
+                        }
+                        if is_max && slice.len() <= (8 << 20) {
+                            if let Some(v) = crate::cmx::encode(slice, 2) {
+                                if v.len() < best_bytes.len() {
+                                    best_mode = 4;
+                                    best_bytes = v;
+                                }
+                            }
+                        }
+                        blocks.push(EncodedBlock {
+                            raw_len: slice.len(),
+                            mode: best_mode,
+                            bytes: best_bytes,
+                        });
                     } else {
                         let chain = match9::encode_group_chain_dp(
                             slice,
@@ -3000,7 +3064,7 @@ pub fn unpack_file(archive: &Path, dest: &Path, workers: usize, lean: &Codec) ->
             let blen = u32::from_le_bytes(take(&arc, &mut p, 4)?.try_into().unwrap()) as usize;
             let mode = take(&arc, &mut p, 1)?[0];
             let clen = u32::from_le_bytes(take(&arc, &mut p, 4)?.try_into().unwrap()) as usize;
-            if blen == 0 || mode > 2 {
+            if blen == 0 || mode > 4 {
                 return Err("APEB2 block header".into());
             }
             let comp = take(&arc, &mut p, clen)?;

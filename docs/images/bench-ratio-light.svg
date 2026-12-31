@@ -1,0 +1,186 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="890" viewBox="0 0 1000 890" role="img" aria-labelledby="title description">
+  <title id="title">Compression ratio by file type</title>
+  <desc id="description">Grouped bars show archive size as a percentage of original size for Asym Max, Furl 1.6.1 Ultra and 7-Zip 26.06 Ultra. Asym Max leads seven formats. Furl leads on PE x64, source code, JPEG and nested ZIP.</desc>
+  <style>
+    text { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; font-variant-numeric: tabular-nums; }
+  </style>
+  <rect x="0" y="0" width="1000" height="890" rx="22" fill="#f2f5fa"/>
+  <text x="28" y="31" fill="#007961" font-size="13" font-weight="750" text-anchor="start" letter-spacing="1.2">ASYM BENCHMARKS  /  PER FORMAT</text>
+  <text x="28" y="75" fill="#13243a" font-size="34" font-weight="750" text-anchor="start">Compression ratio by file type</text>
+  <text x="28" y="105" fill="#4a5c75" font-size="16" font-weight="400" text-anchor="start">52.47 MiB original · 611 files · 4 threads · Windows 10 x64</text>
+  <rect x="753" y="55" width="219" height="28" rx="14" fill="#e2f5ef"/>
+  <text x="862.5" y="74" fill="#007961" font-size="13" font-weight="700" text-anchor="middle">Asym Max leads 7 of 11</text>
+  <rect x="28" y="124" width="15" height="12" rx="3" fill="#007961"/>
+  <text x="52" y="135" fill="#13243a" font-size="15" font-weight="620" text-anchor="start">Asym Max</text>
+  <rect x="185" y="124" width="15" height="12" rx="3" fill="#a4500b"/>
+  <text x="209" y="135" fill="#13243a" font-size="15" font-weight="620" text-anchor="start">Furl 1.6.1 Ultra</text>
+  <rect x="375" y="124" width="15" height="12" rx="3" fill="#535abd"/>
+  <text x="399" y="135" fill="#13243a" font-size="15" font-weight="620" text-anchor="start">7-Zip 26.06 Ultra</text>
+  <rect x="20" y="151" width="960" height="684" rx="14" fill="#ffffff"/>
+  <text x="36" y="174" fill="#4a5c75" font-size="12" font-weight="700" text-anchor="start" letter-spacing="0.9">FILE TYPE</text>
+  <text x="966" y="174" fill="#4a5c75" font-size="12" font-weight="700" text-anchor="end" letter-spacing="0.9">SMALLEST</text>
+  <rect x="28" y="192" width="944" height="57" rx="4" fill="#f3f6fb"/>
+  <rect x="28" y="306" width="944" height="57" rx="4" fill="#f3f6fb"/>
+  <rect x="28" y="420" width="944" height="57" rx="4" fill="#f3f6fb"/>
+  <rect x="28" y="534" width="944" height="57" rx="4" fill="#f3f6fb"/>
+  <rect x="28" y="648" width="944" height="57" rx="4" fill="#f3f6fb"/>
+  <rect x="28" y="762" width="944" height="57" rx="4" fill="#f3f6fb"/>
+  <path d="M254 192H254V819" fill="none" stroke="#cdd7e5" shape-rendering="crispEdges"/>
+  <text x="254" y="822" fill="#4a5c75" font-size="13" font-weight="400" text-anchor="middle">0%</text>
+  <path d="M371 192H371V819" fill="none" stroke="#cdd7e5" shape-rendering="crispEdges"/>
+  <text x="371" y="822" fill="#4a5c75" font-size="13" font-weight="400" text-anchor="middle">20%</text>
+  <path d="M488 192H488V819" fill="none" stroke="#cdd7e5" shape-rendering="crispEdges"/>
+  <text x="488" y="822" fill="#4a5c75" font-size="13" font-weight="400" text-anchor="middle">40%</text>
+  <path d="M606 192H606V819" fill="none" stroke="#cdd7e5" shape-rendering="crispEdges"/>
+  <text x="606" y="822" fill="#4a5c75" font-size="13" font-weight="400" text-anchor="middle">60%</text>
+  <path d="M723 192H723V819" fill="none" stroke="#cdd7e5" shape-rendering="crispEdges"/>
+  <text x="723" y="822" fill="#4a5c75" font-size="13" font-weight="400" text-anchor="middle">80%</text>
+  <path d="M840 192H840V819" fill="none" stroke="#cdd7e5" shape-rendering="crispEdges"/>
+  <text x="840" y="822" fill="#4a5c75" font-size="13" font-weight="400" text-anchor="middle">100%</text>
+  <g>
+    <title>PE x64 · 9.73 MiB original · Asym Max 2.222 MiB · Furl Ultra 1.650 MiB · 7-Zip Ultra 2.049 MiB</title>
+  <text x="36" y="217" fill="#13243a" font-size="17" font-weight="710" text-anchor="start">PE x64</text>
+  <text x="36" y="236" fill="#4a5c75" font-size="13" font-weight="400" text-anchor="start">.exe/.dll · 4 files</text>
+  <rect x="254" y="199" width="133.82" height="10" rx="3" fill="#007961"/>
+  <text x="394.82" y="209" fill="#4a5c75" font-size="12" font-weight="550" text-anchor="start">22.8%</text>
+  <rect x="254" y="214" width="99.37" height="10" rx="3" fill="#a4500b"/>
+  <text x="360.37" y="224" fill="#a4500b" font-size="12" font-weight="760" text-anchor="start">17.0%</text>
+  <rect x="254" y="229" width="123.4" height="10" rx="3" fill="#535abd"/>
+  <text x="384.4" y="239" fill="#4a5c75" font-size="12" font-weight="550" text-anchor="start">21.1%</text>
+  <rect x="899" y="206" width="67" height="28" rx="14" fill="#fbefdf"/>
+  <text x="932.5" y="225" fill="#a4500b" font-size="13" font-weight="700" text-anchor="middle">Furl</text>
+  </g>
+  <g>
+    <title>Source code · 3.10 MiB original · Asym Max 0.419 MiB · Furl Ultra 0.352 MiB · 7-Zip Ultra 0.466 MiB</title>
+  <text x="36" y="274" fill="#13243a" font-size="17" font-weight="710" text-anchor="start">Source code</text>
+  <text x="36" y="293" fill="#4a5c75" font-size="13" font-weight="400" text-anchor="start">.rs/.cs · 87 files</text>
+  <rect x="254" y="256" width="79.2" height="10" rx="3" fill="#007961"/>
+  <text x="340.2" y="266" fill="#4a5c75" font-size="12" font-weight="550" text-anchor="start">13.5%</text>
+  <rect x="254" y="271" width="66.54" height="10" rx="3" fill="#a4500b"/>
+  <text x="327.54" y="281" fill="#a4500b" font-size="12" font-weight="760" text-anchor="start">11.4%</text>
+  <rect x="254" y="286" width="88.09" height="10" rx="3" fill="#535abd"/>
+  <text x="349.09000000000003" y="296" fill="#4a5c75" font-size="12" font-weight="550" text-anchor="start">15.0%</text>
+  <rect x="899" y="263" width="67" height="28" rx="14" fill="#fbefdf"/>
+  <text x="932.5" y="282" fill="#a4500b" font-size="13" font-weight="700" text-anchor="middle">Furl</text>
+  </g>
+  <g>
+    <title>JSON / logs · 3.97 MiB original · Asym Max 0.002 MiB · Furl Ultra 0.017 MiB · 7-Zip Ultra 0.023 MiB</title>
+  <text x="36" y="331" fill="#13243a" font-size="17" font-weight="710" text-anchor="start">JSON / logs</text>
+  <text x="36" y="350" fill="#4a5c75" font-size="13" font-weight="400" text-anchor="start">.jsonl · 1 file</text>
+  <rect x="254" y="313" width="0.3" height="10" rx="0.15" fill="#007961"/>
+  <text x="261.3" y="323" fill="#007961" font-size="12" font-weight="760" text-anchor="start">0.05%</text>
+  <rect x="254" y="328" width="2.51" height="10" rx="1.255" fill="#a4500b"/>
+  <text x="263.51" y="338" fill="#4a5c75" font-size="12" font-weight="550" text-anchor="start">0.43%</text>
+  <rect x="254" y="343" width="3.39" height="10" rx="1.695" fill="#535abd"/>
+  <text x="264.39" y="353" fill="#4a5c75" font-size="12" font-weight="550" text-anchor="start">0.58%</text>
+  <rect x="899" y="320" width="67" height="28" rx="14" fill="#e2f5ef"/>
+  <text x="932.5" y="339" fill="#007961" font-size="13" font-weight="700" text-anchor="middle">Asym</text>
+  </g>
+  <g>
+    <title>Scientific Float64 · 8.00 MiB original · Asym Max 3.767 MiB · Furl Ultra 4.095 MiB · 7-Zip Ultra 6.001 MiB</title>
+  <text x="36" y="388" fill="#13243a" font-size="17" font-weight="710" text-anchor="start">Scientific Float64</text>
+  <text x="36" y="407" fill="#4a5c75" font-size="13" font-weight="400" text-anchor="start">.npy · 1 file</text>
+  <rect x="254" y="370" width="275.93" height="10" rx="3" fill="#007961"/>
+  <text x="536.9300000000001" y="380" fill="#007961" font-size="12" font-weight="760" text-anchor="start">47.1%</text>
+  <rect x="254" y="385" width="299.96" height="10" rx="3" fill="#a4500b"/>
+  <text x="560.96" y="395" fill="#4a5c75" font-size="12" font-weight="550" text-anchor="start">51.2%</text>
+  <rect x="254" y="400" width="439.57" height="10" rx="3" fill="#535abd"/>
+  <text x="700.5699999999999" y="410" fill="#4a5c75" font-size="12" font-weight="550" text-anchor="start">75.0%</text>
+  <rect x="899" y="377" width="67" height="28" rx="14" fill="#e2f5ef"/>
+  <text x="932.5" y="396" fill="#007961" font-size="13" font-weight="700" text-anchor="middle">Asym</text>
+  </g>
+  <g>
+    <title>3D Float32 mesh · 8.00 MiB original · Asym Max 0.359 MiB · Furl Ultra 0.587 MiB · 7-Zip Ultra 2.154 MiB</title>
+  <text x="36" y="445" fill="#13243a" font-size="17" font-weight="710" text-anchor="start">3D Float32 mesh</text>
+  <text x="36" y="464" fill="#4a5c75" font-size="13" font-weight="400" text-anchor="start">.vbuf · 1 file</text>
+  <rect x="254" y="427" width="26.3" height="10" rx="3" fill="#007961"/>
+  <text x="287.3" y="437" fill="#007961" font-size="12" font-weight="760" text-anchor="start">4.5%</text>
+  <rect x="254" y="442" width="43" height="10" rx="3" fill="#a4500b"/>
+  <text x="304" y="452" fill="#4a5c75" font-size="12" font-weight="550" text-anchor="start">7.3%</text>
+  <rect x="254" y="457" width="157.78" height="10" rx="3" fill="#535abd"/>
+  <text x="418.78" y="467" fill="#4a5c75" font-size="12" font-weight="550" text-anchor="start">26.9%</text>
+  <rect x="899" y="434" width="67" height="28" rx="14" fill="#e2f5ef"/>
+  <text x="932.5" y="453" fill="#007961" font-size="13" font-weight="700" text-anchor="middle">Asym</text>
+  </g>
+  <g>
+    <title>24-bit PCM audio · 2.52 MiB original · Asym Max 0.187 MiB · Furl Ultra 0.210 MiB · 7-Zip Ultra 0.642 MiB</title>
+  <text x="36" y="502" fill="#13243a" font-size="17" font-weight="710" text-anchor="start">24-bit PCM audio</text>
+  <text x="36" y="521" fill="#4a5c75" font-size="13" font-weight="400" text-anchor="start">.wav · 1 file</text>
+  <rect x="254" y="484" width="43.48" height="10" rx="3" fill="#007961"/>
+  <text x="304.48" y="494" fill="#007961" font-size="12" font-weight="760" text-anchor="start">7.4%</text>
+  <rect x="254" y="499" width="48.83" height="10" rx="3" fill="#a4500b"/>
+  <text x="309.83" y="509" fill="#4a5c75" font-size="12" font-weight="550" text-anchor="start">8.3%</text>
+  <rect x="254" y="514" width="149.29" height="10" rx="3" fill="#535abd"/>
+  <text x="410.28999999999996" y="524" fill="#4a5c75" font-size="12" font-weight="550" text-anchor="start">25.5%</text>
+  <rect x="899" y="491" width="67" height="28" rx="14" fill="#e2f5ef"/>
+  <text x="932.5" y="510" fill="#007961" font-size="13" font-weight="700" text-anchor="middle">Asym</text>
+  </g>
+  <g>
+    <title>PNG screenshots · 0.25 MiB original · Asym Max 0.115 MiB · Furl Ultra 0.119 MiB · 7-Zip Ultra 0.220 MiB</title>
+  <text x="36" y="559" fill="#13243a" font-size="17" font-weight="710" text-anchor="start">PNG screenshots</text>
+  <text x="36" y="578" fill="#4a5c75" font-size="13" font-weight="400" text-anchor="start">.png · 4 files</text>
+  <rect x="254" y="541" width="269.56" height="10" rx="3" fill="#007961"/>
+  <text x="530.56" y="551" fill="#007961" font-size="12" font-weight="760" text-anchor="start">46.0%</text>
+  <rect x="254" y="556" width="278.94" height="10" rx="3" fill="#a4500b"/>
+  <text x="539.94" y="566" fill="#4a5c75" font-size="12" font-weight="550" text-anchor="start">47.6%</text>
+  <rect x="254" y="571" width="515.68" height="10" rx="3" fill="#535abd"/>
+  <text x="776.68" y="581" fill="#4a5c75" font-size="12" font-weight="550" text-anchor="start">88.0%</text>
+  <rect x="899" y="548" width="67" height="28" rx="14" fill="#e2f5ef"/>
+  <text x="932.5" y="567" fill="#007961" font-size="13" font-weight="700" text-anchor="middle">Asym</text>
+  </g>
+  <g>
+    <title>JPEG photos · 6.53 MiB original · Asym Max 4.855 MiB · Furl Ultra 4.845 MiB · 7-Zip Ultra 6.130 MiB</title>
+  <text x="36" y="616" fill="#13243a" font-size="17" font-weight="710" text-anchor="start">JPEG photos</text>
+  <text x="36" y="635" fill="#4a5c75" font-size="13" font-weight="400" text-anchor="start">.jpg · 6 files</text>
+  <rect x="254" y="598" width="435.69" height="10" rx="3" fill="#007961"/>
+  <text x="696.69" y="608" fill="#4a5c75" font-size="12" font-weight="550" text-anchor="start">74.3%</text>
+  <rect x="254" y="613" width="434.79" height="10" rx="3" fill="#a4500b"/>
+  <text x="695.79" y="623" fill="#a4500b" font-size="12" font-weight="760" text-anchor="start">74.2%</text>
+  <rect x="254" y="628" width="550.1" height="10" rx="3" fill="#535abd"/>
+  <text x="811.1" y="638" fill="#4a5c75" font-size="12" font-weight="550" text-anchor="start">93.9%</text>
+  <rect x="899" y="605" width="67" height="28" rx="14" fill="#fbefdf"/>
+  <text x="932.5" y="624" fill="#a4500b" font-size="13" font-weight="700" text-anchor="middle">Furl</text>
+  </g>
+  <g>
+    <title>Nested ZIP · 3.85 MiB original · Asym Max 2.461 MiB · Furl Ultra 1.644 MiB · 7-Zip Ultra 3.592 MiB</title>
+  <text x="36" y="673" fill="#13243a" font-size="17" font-weight="710" text-anchor="start">Nested ZIP</text>
+  <text x="36" y="692" fill="#4a5c75" font-size="13" font-weight="400" text-anchor="start">.zip · 1 file</text>
+  <rect x="254" y="655" width="374.58" height="10" rx="3" fill="#007961"/>
+  <text x="635.5799999999999" y="665" fill="#4a5c75" font-size="12" font-weight="550" text-anchor="start">63.9%</text>
+  <rect x="254" y="670" width="250.23" height="10" rx="3" fill="#a4500b"/>
+  <text x="511.23" y="680" fill="#a4500b" font-size="12" font-weight="760" text-anchor="start">42.7%</text>
+  <rect x="254" y="685" width="546.73" height="10" rx="3" fill="#535abd"/>
+  <text x="807.73" y="695" fill="#4a5c75" font-size="12" font-weight="550" text-anchor="start">93.3%</text>
+  <rect x="899" y="662" width="67" height="28" rx="14" fill="#fbefdf"/>
+  <text x="932.5" y="681" fill="#a4500b" font-size="13" font-weight="700" text-anchor="middle">Furl</text>
+  </g>
+  <g>
+    <title>TrueType fonts · 5.06 MiB original · Asym Max 1.832 MiB · Furl Ultra 1.871 MiB · 7-Zip Ultra 1.979 MiB</title>
+  <text x="36" y="730" fill="#13243a" font-size="17" font-weight="710" text-anchor="start">TrueType fonts</text>
+  <text x="36" y="749" fill="#4a5c75" font-size="13" font-weight="400" text-anchor="start">.ttf · 5 files</text>
+  <rect x="254" y="712" width="212.16" height="10" rx="3" fill="#007961"/>
+  <text x="473.15999999999997" y="722" fill="#007961" font-size="12" font-weight="760" text-anchor="start">36.2%</text>
+  <rect x="254" y="727" width="216.68" height="10" rx="3" fill="#a4500b"/>
+  <text x="477.68" y="737" fill="#4a5c75" font-size="12" font-weight="550" text-anchor="start">37.0%</text>
+  <rect x="254" y="742" width="229.19" height="10" rx="3" fill="#535abd"/>
+  <text x="490.19" y="752" fill="#4a5c75" font-size="12" font-weight="550" text-anchor="start">39.1%</text>
+  <rect x="899" y="719" width="67" height="28" rx="14" fill="#e2f5ef"/>
+  <text x="932.5" y="738" fill="#007961" font-size="13" font-weight="700" text-anchor="middle">Asym</text>
+  </g>
+  <g>
+    <title>Tiny-file storm · 1.48 MiB original · Asym Max 0.008 MiB · Furl Ultra 0.014 MiB · 7-Zip Ultra 0.070 MiB</title>
+  <text x="36" y="787" fill="#13243a" font-size="17" font-weight="710" text-anchor="start">Tiny-file storm</text>
+  <text x="36" y="806" fill="#4a5c75" font-size="13" font-weight="400" text-anchor="start">JSON · 500 files</text>
+  <rect x="254" y="769" width="3.17" height="10" rx="1.585" fill="#007961"/>
+  <text x="264.17" y="779" fill="#007961" font-size="12" font-weight="760" text-anchor="start">0.54%</text>
+  <rect x="254" y="784" width="5.54" height="10" rx="2.77" fill="#a4500b"/>
+  <text x="266.54" y="794" fill="#4a5c75" font-size="12" font-weight="550" text-anchor="start">0.95%</text>
+  <rect x="254" y="799" width="27.72" height="10" rx="3" fill="#535abd"/>
+  <text x="288.72" y="809" fill="#4a5c75" font-size="12" font-weight="550" text-anchor="start">4.7%</text>
+  <rect x="899" y="776" width="67" height="28" rx="14" fill="#e2f5ef"/>
+  <text x="932.5" y="795" fill="#007961" font-size="13" font-weight="700" text-anchor="middle">Asym</text>
+  </g>
+  <text x="28" y="862" fill="#4a5c75" font-size="15" font-weight="400" text-anchor="start">Archive size as a share of the original · Lower is better</text>
+  <text x="972" y="862" fill="#4a5c75" font-size="15" font-weight="400" text-anchor="end">88/88 passed per-file SHA-256</text>
+</svg>

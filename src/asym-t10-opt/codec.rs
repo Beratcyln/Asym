@@ -289,7 +289,7 @@ impl Codec {
     }
 }
 
-fn num_transform(d: &mut [u8], inverse: bool) {
+pub fn num_transform(d: &mut [u8], inverse: bool) {
     if inverse {
         num_impl::<true>(d)
     } else {

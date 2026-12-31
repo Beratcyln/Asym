@@ -100,10 +100,12 @@ pub fn should_fast_store(d: &[u8], name: &str, lean: &Codec, strong: bool) -> bo
     if d.len() < 65536 {
         return false;
     }
-    // Never bypass JPEG/PNG/ZIP/GZIP/PDF/PE/ELF/DDS/SQLite/WASM/GLB/TTC — we have lossless recompressors for those!
+    // Never bypass JPEG/PNG/GZIP/PDF/PE/ELF/DDS — we have lossless recompressors for those!
+    // Bypass ZIP (`PK\x03\x04`) ONLY when ZIP replay is explicitly disabled (Fast preset: ASYM_R_ZIP=0).
+    let zip_replay_off = std::env::var("ASYM_R_ZIP").ok().as_deref() == Some("0");
     if d.starts_with(b"\xff\xd8\xff")
         || d.starts_with(b"\x89PNG\r\n\x1a\n")
-        || d.starts_with(b"PK\x03\x04")
+        || (!zip_replay_off && d.starts_with(b"PK\x03\x04"))
         || d.starts_with(b"\x1f\x8b")
         || d.starts_with(b"%PDF-")
         || d.starts_with(b"MZ")

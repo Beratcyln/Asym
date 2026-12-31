@@ -126,6 +126,111 @@ pub fn pe_inverse(b: &[u8], expected: usize) -> Option<Vec<u8>> {
         None
     }
 }
+
+/// 100% bijective in-place x86/x86-64 PE filter normalizing CALL (E8), JMP (E9),
+/// Jcc (0F 80..8F), and RIP-relative (REX + op + ModRM(00,*,101) + rel32) displacements.
+/// Header bytes are never modified and 4-byte operands are always skipped, guaranteeing
+/// identical instruction boundaries in both forward and inverse passes.
+fn pe64_apply(b: &[u8], inverse: bool) -> Option<(Vec<u8>, usize)> {
+    let ranges = exec_ranges(b)?;
+    let p = u32at(b, 0x3c)?;
+    let is_x64 = u16at(b, p + 4)? == 0x8664;
+    let mut v = b.to_vec();
+    let mut hits = 0usize;
+    for (off, end, rva) in ranges {
+        let mut i = off;
+        while i + 5 <= end {
+            let b0 = v[i];
+            if b0 == 0xe8 || b0 == 0xe9 {
+                let x = u32::from_le_bytes(v[i + 1..i + 5].try_into().ok()?);
+                let delta = rva.wrapping_add((i - off + 5) as u32);
+                let y = if inverse {
+                    x.wrapping_sub(delta)
+                } else {
+                    x.wrapping_add(delta)
+                };
+                v[i + 1..i + 5].copy_from_slice(&y.to_le_bytes());
+                hits += 1;
+                i += 5;
+                continue;
+            }
+            if b0 == 0x0f && i + 6 <= end && (0x80..=0x8f).contains(&v[i + 1]) {
+                let x = u32::from_le_bytes(v[i + 2..i + 6].try_into().ok()?);
+                let delta = rva.wrapping_add((i - off + 6) as u32);
+                let y = if inverse {
+                    x.wrapping_sub(delta)
+                } else {
+                    x.wrapping_add(delta)
+                };
+                v[i + 2..i + 6].copy_from_slice(&y.to_le_bytes());
+                hits += 1;
+                i += 6;
+                continue;
+            }
+            if is_x64
+                && (0x40..=0x4f).contains(&b0)
+                && i + 7 <= end
+                && matches!(
+                    v[i + 1],
+                    0x8b | 0x8d
+                        | 0x89
+                        | 0x8a
+                        | 0x88
+                        | 0x3b
+                        | 0x39
+                        | 0x85
+                        | 0x31
+                        | 0x33
+                        | 0x29
+                        | 0x2b
+                        | 0x01
+                        | 0x03
+                        | 0x21
+                        | 0x23
+                        | 0x09
+                        | 0x0b
+                        | 0xff
+                )
+                && (v[i + 2] & 0xc7) == 0x05
+            {
+                let x = u32::from_le_bytes(v[i + 3..i + 7].try_into().ok()?);
+                let delta = rva.wrapping_add((i - off + 7) as u32);
+                let y = if inverse {
+                    x.wrapping_sub(delta)
+                } else {
+                    x.wrapping_add(delta)
+                };
+                v[i + 3..i + 7].copy_from_slice(&y.to_le_bytes());
+                hits += 1;
+                i += 7;
+                continue;
+            }
+            i += 1;
+        }
+    }
+    Some((v, hits))
+}
+
+pub fn pe64_forward(b: &[u8]) -> Option<Vec<u8>> {
+    let (v, h) = pe64_apply(b, false)?;
+    if h >= 16 {
+        Some(v)
+    } else {
+        None
+    }
+}
+
+pub fn pe64_inverse(b: &[u8], expected: usize) -> Option<Vec<u8>> {
+    if b.len() != expected {
+        return None;
+    }
+    let (v, h) = pe64_apply(b, true)?;
+    if h >= 16 {
+        Some(v)
+    } else {
+        None
+    }
+}
 pub fn family(name: &str) -> Option<String> {
     let e = name
         .rsplit('/')

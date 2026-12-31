@@ -6,19 +6,20 @@
 
 <p align="center">
   <b>Rust ve C++17 SIMD ile sıfırdan geliştirilmiş %100 kayıpsız sıkıştırma motoru (<code>.ayz</code>) ve modern, çok formatlı masaüstü arşiv uygulaması.</b><br/>
-  Sıfır harici sıkıştırma kütüphanesi · Hızlı / Dengeli / Maksimum modlar · Otomatik RAM koruması · 116/116 birim testi.
+  Sıfır harici sıkıştırma kütüphanesi · Hızlı / Dengeli / Maksimum modlar · Otomatik RAM koruması · 131/131 birim testi.
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/sürüm-v1.0.0-0078D4?style=flat-square" alt="Sürüm" />
+  <img src="https://img.shields.io/badge/sürüm-v1.0.2-0078D4?style=flat-square" alt="Sürüm" />
   <img src="https://img.shields.io/badge/lisans-GPL--3.0%20%2B%20Ticari-2ea44f?style=flat-square" alt="Lisans" />
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20ARM64%20%7C%20macOS-555555?style=flat-square" alt="Platformlar" />
   <img src="https://img.shields.io/badge/sıkıştırma%20bağımlılığı-SIFIR-blueviolet?style=flat-square" alt="Sıfır Bağımlılık" />
+  <img src="https://img.shields.io/badge/tests-131%2F131%20passing-brightgreen?style=flat-square" alt="Testler" />
 </p>
 
 <p align="center">
   <a href="https://github.com/Beratcyln/Asym/releases/latest">
-    <img src="https://img.shields.io/badge/⬇_Son_Sürümü_İndir-v1.0.0_(Win64_%7C_ARM64_%7C_Linux_%7C_macOS)-0078D4?style=for-the-badge" alt="Son Sürümü İndir" />
+    <img src="https://img.shields.io/badge/⬇_Son_Sürümü_İndir-v1.0.2_(Win64_%7C_ARM64_%7C_Linux_%7C_macOS)-0078D4?style=for-the-badge" alt="Son Sürümü İndir" />
   </a>
 </p>
 
@@ -29,6 +30,7 @@
   <a href="#dürüst-karşılaştırma">Nerede Güçlü / Nerede Geride?</a> ·
   <a href="#masaüstü-uygulaması">Masaüstü Uygulaması</a> ·
   <a href="#şifreleme-ve-güvenlik">Güvenlik</a> ·
+  <a href="docs/HOW-IT-WORKS.md">Mimari</a> ·
   <a href="COMMERCIAL-LICENSE.md">GPL-3.0 + Ticari Lisans</a>
 </p>
 
@@ -46,6 +48,20 @@
   - **3 net mod (`Hızlı`, `Dengeli`, `Maksimum`):** anlık hız, günlük dengeli kullanım veya en küçük boyut.
   - Orta ve büyük gerçek dünya dosyalarında **7-Zip Ultra'dan daha küçük boyut**, **2–6 kat daha hızlı paketleme** ve **2–4 kat daha hızlı açma**.
   - **Otomatik düşük RAM koruması** (`--mem-limit`) ve %100 SHA-256 dosya bütünlük doğrulaması.
+
+---
+
+### Kayıpsız, sıfır bağımlılıklı özel kodekler
+
+Güncel motor, veri türüne göre aşağıdaki kayıpsız kodekleri kullanır.
+
+- `PN2R` — PNG piksel tahmini ve Deflate akışını birebir yeniden üretme.
+- `JPG2` — JPEG için 2B DCT aritmetik kodlama.
+- `WV82` — PCM ses için Q22 LPC.
+- `ZPR1` — ZIP Deflate akışını birebir yeniden üretme ve `CDC1` tekilleştirme.
+- `LZR1` — BT4 eşleşme arama ve Markov aralık kodlama.
+- `CMX1` — dokuz modelli PAQ/MCM bağlam karıştırma ve TrueType düzlem dönüşümü.
+- `TXT2` — WRT ve sütun başına ondalık delta dönüşümü.
 
 ---
 
@@ -83,22 +99,43 @@ Tüm testler **birebir aynı dosyalar**, **aynı işlemci çekirdek sayısı**, 
 
 ---
 
-### 3. Kendi Bilgisayarında Doğrulanabilir Açık Karma Test (`25,01 MiB`, `benchmarks/run_benchmark.py` — 4C & 8C)
+### 3. Yeniden Üretilebilir Açık Karma Test (`25,01 MiB`, `benchmarks/run_benchmark.py` — 4C ve 8C)
 
-Float64 sensör verisi (`.npy`), 3B mesh, 24-bit WAV, JSONL log ve Rust kaynak kodu:
+Test verisi Float64 telemetri (`.npy`), Float32 3B ağ, 24 bit stereo WAV, JSONL günlükleri ve Rust kaynak kodu içerir. Windows 10 x64’te ölçülen 10 koşunun tamamı dosya başına SHA-256 doğrulamasını geçti. 4C ve 8C, araçlara verilen iş parçacığı sınırlarıdır.
 
-| Çekirdek | Motor | Arşiv (MiB) | Paketleme (sn) | Açma (sn) | 7-Zip Ultra'ya Göre |
-|---|---|---:|---:|---:|---|
-| **4C** | **Asym Hızlı** | **`5,531`** | **`0,37`** | **`0,12`** | **`-3,27 MiB` · `8,1×` hızlı paket · `2,6×` hızlı açma (RAR5'i de 3/3 geçer!)** |
-| **4C** | **Asym Dengeli** | **`5,339`** | `3,26` | **`0,23`** | **`-3,46 MiB` · `1,35×` hızlı açma** |
-| **4C** | **Asym Maksimum** | **`4,684`** | `5,02` | `0,51` | **`-4,12 MiB` (7-Zip Ultra'dan `%46,8` daha küçük!)** |
-| 4C | 7-Zip Ultra | `8,802` | `2,98` | `0,31` | referans |
-| 4C | RAR5 Max | `6,674` | `0,80` | `0,17` | `-2,13 MiB` |
-| **8C** | **Asym Hızlı** | **`5,531`** | **`0,32`** | **`0,11`** | **`-3,27 MiB` · `9,5×` hızlı paket · `2,9×` hızlı açma (RAR5'i de 3/3 geçer!)** |
-| **8C** | **Asym Dengeli** | **`5,339`** | `3,26` | **`0,19`** | **`-3,46 MiB` · `1,68×` hızlı açma** |
-| **8C** | **Asym Maksimum** | **`4,684`** | `5,09` | `0,52` | **`-4,12 MiB` (`%46,8` daha küçük!)** |
-| 8C | 7-Zip Ultra | `8,802` | `3,03` | `0,32` | referans |
-| 8C | RAR5 Max | `6,682` | `0,70` | `0,16` | `-2,12 MiB` |
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/bench-openmixed-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/images/bench-openmixed-light.svg">
+  <img src="docs/images/bench-openmixed-light.svg" alt="8 iş parçacığında açık karma test. Çubuklar Asym, 7-Zip ve RAR5 için arşiv boyutu, paketleme süresi ve tepe RAM kullanımını gösterir.">
+</picture>
+
+| İş parçacığı | Motor | Arşiv (MiB) | Paketleme (sn) | Açma (sn) | Tepe RAM, paketleme / açma (MiB) | SHA-256 |
+|---|---|---:|---:|---:|---:|---|
+| 4C | Asym Hızlı | 4,715 | 0,34 | 0,12 | 210,5 / 126,5 | PASS |
+| 4C | Asym Dengeli | 4,593 | 0,41 | 0,12 | 225,8 / 90,9 | PASS |
+| 4C | Asym Maksimum | 4,316 | 1,11 | 0,52 | 225,6 / 81,3 | PASS |
+| 4C | 7-Zip Ultra (26.06) | 8,802 | 3,29 | 0,32 | 281,0 / 38,7 | PASS |
+| 4C | RAR5 Max (7.30) | 6,674 | 0,87 | 0,19 | 574,5 / 47,1 | PASS |
+| 8C | Asym Hızlı | 4,715 | 0,31 | 0,11 | 263,5 / 113,0 | PASS |
+| 8C | Asym Dengeli | 4,593 | 0,33 | 0,11 | 240,3 / 92,1 | PASS |
+| 8C | Asym Maksimum | 4,316 | 1,11 | 0,52 | 225,7 / 81,5 | PASS |
+| 8C | 7-Zip Ultra (26.06) | 8,802 | 3,45 | 0,32 | 281,0 / 38,8 | PASS |
+| 8C | RAR5 Max (7.30) | 6,682 | 0,72 | 0,17 | 577,6 / 49,0 | PASS |
+
+Varsayılan karma veriyi üretmek, testi çalıştırmak ve komut satırlarıyla SHA-256 manifestini JSON’a kaydetmek için depo kökünden çalıştırın.
+
+```bash
+python benchmarks/run_benchmark.py --threads 4 --json bench-openmixed-4c.json
+python benchmarks/run_benchmark.py --threads 8 --json bench-openmixed-8c.json
+```
+
+Betik aşağıdaki argümanları kullanır. `<N>` için `4` veya `8`, `<preset>` için `fast`, `balanced` veya `max` kullanılır. `<archive>`, `<corpus>` ve `<out>` betiğin oluşturduğu yolları gösterir.
+
+| Motor | Paketleme komutu | Açma komutu |
+|---|---|---|
+| Asym | `asym-cli.exe pack <archive> <corpus> --preset <preset> --threads <N>` | `asym-cli.exe unpack <archive> <out> --threads <N>` |
+| 7-Zip | `7z.exe a -t7z -mx=9 -mmt=<N> <archive> <corpus>/*` | `7z.exe x <archive> -o<out> -mmt=<N> -y` |
+| RAR5 | `rar.exe a -m5 -s -mt<N> -ep1 -r <archive> <corpus>/*` | `rar.exe x -y -mt<N> <archive> <out>` |
 
 ---
 
@@ -120,16 +157,53 @@ Float64 sensör verisi (`.npy`), 3B mesh, 24-bit WAV, JSONL log ve Rust kaynak k
 
 ---
 
+### 6. 11 Dosya Türünde Karşılaştırma (Asym, Furl 1.6.1 ve 7-Zip 26.06)
+
+Windows 10 x64’te dört iş parçacığıyla 52,47 MiB boyutunda 611 dosya ölçüldü. **88 koşunun tamamında** tüm dosyalar SHA-256 doğrulamasını geçti. Grafik arşiv boyutunu ham boyutun yüzdesi olarak gösterir.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/bench-ratio-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/images/bench-ratio-light.svg">
+  <img src="docs/images/bench-ratio-light.svg" alt="Dosya türüne göre sıkıştırma oranları. Asym Maksimum yedi kategoride en küçük arşivi üretir. Furl Ultra PE x64, kaynak kodu, JPEG ve iç içe ZIP’te öndedir.">
+</picture>
+
+Her sonuç hücresinde arşiv boyutu (MiB) ve parantez içinde paketleme / açma süresi (sn) yer alır. En küçük boyutlar kalın yazılmıştır. Grafik tabloda gösterilen boyutları kullanır. Ayrı ayrı yuvarlanan ham boyutlar 52,49 MiB eder. Ölçüm raporundaki toplam 52,47 MiB’dir.
+
+| Dosya türü (uzantı, adet) | Ham (MiB) | Asym Dengeli | Asym Maksimum | Furl Dengeli (`-2`) | Furl Ultra (`-4`) | 7-Zip Ultra (`-mx=9`) |
+|---|---:|---:|---:|---:|---:|---:|
+| PE x64 (`.exe/.dll`, 4) | 9,73 | 2,261 (1,51 / 0,25) | 2,222 (4,03 / 0,25) | 2,049 (0,08 / 0,05) | **1,650** (0,46 / 0,35) | 2,049 (1,18 / 0,13) |
+| Kaynak kodu (`.rs/.cs`, 87) | 3,10 | 0,452 (1,76 / 0,08) | 0,419 (3,49 / 1,36) | 0,432 (0,05 / 0,08) | **0,352** (0,22 / 0,21) | 0,466 (0,52 / 0,07) |
+| JSON / günlük (`.jsonl`, 1) | 3,97 | **0,002** (0,06 / 0,03) | **0,002** (0,05 / 0,03) | 0,044 (0,05 / 0,01) | 0,017 (0,12 / 0,07) | 0,023 (0,74 / 0,02) |
+| Bilimsel Float64 (`.npy`, 1) | 8,00 | 3,967 (0,37 / 0,11) | **3,767** (1,12 / 0,53) | 4,097 (0,05 / 0,02) | 4,095 (0,05 / 0,02) | 6,001 (0,44 / 0,18) |
+| 3B Float32 ağ (`.vbuf`, 1) | 8,00 | 0,437 (0,16 / 0,06) | **0,359** (0,35 / 0,12) | 0,591 (0,07 / 0,02) | 0,587 (0,06 / 0,02) | 2,154 (1,70 / 0,10) |
+| 24 bit PCM ses (`.wav`, 1) | 2,52 | **0,187** (0,08 / 0,03) | **0,187** (0,09 / 0,03) | 0,272 (0,03 / 0,02) | 0,210 (0,04 / 0,02) | 0,642 (0,21 / 0,07) |
+| PNG ekran görüntüleri (`.png`, 4) | 0,25 | **0,115** (0,09 / 0,05) | **0,115** (0,09 / 0,05) | 0,187 (0,07 / 0,04) | 0,119 (0,19 / 0,09) | 0,220 (0,04 / 0,02) |
+| JPEG fotoğrafları (`.jpg`, 6) | 6,53 | 4,855 (0,43 / 0,35) | 4,855 (0,42 / 0,35) | 6,120 (0,03 / 0,02) | **4,845** (0,27 / 0,17) | 6,130 (0,35 / 0,12) |
+| İç içe ZIP (`.zip`, 1) | 3,85 | 2,546 (4,82 / 0,51) | 2,461 (7,13 / 0,52) | 2,171 (0,16 / 0,10) | **1,644** (0,51 / 0,42) | 3,592 (0,17 / 0,04) |
+| TrueType yazı tipleri (`.ttf`, 5) | 5,06 | 1,966 (1,85 / 0,13) | **1,832** (5,70 / 3,86) | 2,217 (0,06 / 0,03) | 1,871 (0,48 / 0,46) | 1,979 (0,50 / 0,08) |
+| Küçük dosya yoğunluğu (`JSON`, 500) | 1,48 | **0,008** (0,12 / 0,11) | **0,008** (0,14 / 0,11) | 0,049 (0,05 / 0,59) | 0,014 (0,15 / 0,16) | 0,070 (0,29 / 0,20) |
+| **Toplam** | **52,47** | 16,796 / %32,0 | 16,227 / %30,9 | 18,229 / %34,7 | **15,404 / %29,4** | 23,326 / %44,5 |
+
+- **7-Zip Ultra karşısında** Asym Maksimum 11 kategorinin 10’unda daha küçük arşiv üretti ve toplamda 7,10 MiB (%30,4) tasarruf sağladı. x64 PE’de 7-Zip Ultra 2,049 MiB, Asym Maksimum 2,222 MiB arşiv üretti.
+- **Furl Dengeli karşısında** Asym Dengeli toplamda 1,43 MiB (%7,9) tasarruf sağladı.
+- **Furl Ultra karşısında** Asym Maksimum 11 kategorinin 7’sinde daha küçük arşiv üretti. JSON/günlük çıktısı 8,5 kat daha küçüktü (0,002 ve 0,017 MiB) ve paketleme 2,4 kat hızlıydı (0,05 ve 0,12 sn). 500 JSON dosyası da daha küçük arşivlendi, daha hızlı paketlendi ve açıldı. Float64, 3B ağ (%39 daha küçük), 24 bit WAV, PNG (2,1 kat hızlı paketleme) ve TrueType sonuçlarında da Asym Maksimum daha küçük arşiv üretti.
+- **Furl Ultra** JPEG’de 0,010 MiB farkla en küçük arşivi üretti (4,845 ve 4,855 MiB, yaklaşık %0,2). x64 PE, kaynak kodu ve iç içe ZIP’te de öndeydi. 15,404 MiB ile en küçük toplam arşiv boyutunu elde etti.
+
+---
+
 ## Dürüst Karşılaştırma
 
-Sadece kazandığımız değil, rakiplerin hâlâ önde olduğu alanları da açıkça paylaşıyoruz:
+Furl 1.6.1, 7-Zip Ultra ve RAR5 ile karşılaştırmalarda sonuçlar dosya türüne, arşiv boyutuna ve hıza göre değişir.
 
 ### Asym'in Öne Çıktığı Alanlar
+
 - **Orta ve büyük gerçek dünya dosyaları:** Yazılım/SDK derlemeleri, oyun varlıkları (`.upk`, `.dds`, `.glb`, `.wav`), iç içe paketler (`.jmod`, `.appx`, `.docx`, `.thmx`), PDF'ler, çalıştırılabilir dosyalar (`.exe`/`.dll`/`.elf`), fontlar (`.ttf`/`.ttc`) ve bilimsel/yapısal verilerde **7-Zip Ultra'dan daha küçük boyut, 2–6× daha hızlı paketleme ve 2–4× daha hızlı açma**.
 - **Hızlı Mod (`--preset fast`):** Bağımsız paralel 4 MiB bloklarla RAR5 hızında (çoğu karma sette RAR5'ten bile hızlı ve daha küçük!) sıkıştırma ve açma.
 - **Düşük RAM Güvenliği:** 4–8 GB RAM'li cihazlarda `--mem-limit` koruması sayesinde çökmeden büyük arşivleri işler.
 
-### 7-Zip Ultra ve RAR5'in Hâlâ Önde Olduğu Alanlar
+### Furl, 7-Zip Ultra ve RAR5’in Önde Olduğu Alanlar
+
+- **Furl 1.6.1 Ultra:** x64 PE’de 1,650 ve 2,222 MiB, PE içeren iç içe ZIP’te 1,644 ve 2,461 MiB, kaynak kodunda 0,352 ve 0,419 MiB ile Asym Maksimum’dan daha küçük arşiv üretti. Furl’un yerel C/SIMD motorları ve C++ BWT/QLFC kodlaması genel çok iş parçacıklı aktarım hızında öndeydi. Asym Maksimum’un bağlam karıştırıcısı sıfır bağımlılıklı Rust ile yazılmıştır.
 - **Saf büyük metin/kod/log klasörleri:** `105 MiB` saf kod/log setinde 7-Zip Ultra'nın 64 MiB tek çekirdekli sözlüğü ~%10 daha küçük çıktı verebiliyor (`9,18 MiB` vs Asym Maks `10,32 MiB`), ancak `4,5×–10×` daha yavaş paketliyor.
 - **Binlerce minik dosya (`6.000+` dosya, `1–64 KB`):** Windows'ta 6.371 küçük dosyayı açarken RAR5 daha hızlı (`2,67 sn` vs Asym `5,75–7,93 sn`), boyutta ise 7-Zip Ultra bir miktar önde (`12,84 MiB` vs Asym Maks `13,69 MiB`).
 - **Windows SmartScreen Uyarısı (`v1.0.0`):** Bağımsız ve yeni bir yazılım olduğu için, Windows kod imzalama (Authenticode) sertifikası eklenene kadar Windows ilk çalıştırmada "Bilinmeyen Yayıncı" uyarısı gösterebilir. `SHA256SUMS.txt` ile doğrulayabilir veya kaynak koddan tek komutla kendiniz derleyebilirsiniz.
@@ -146,7 +220,7 @@ Sadece kazandığımız değil, rakiplerin hâlâ önde olduğu alanları da aç
   <img src="docs/screenshots/02_archive_dark.png" width="76%" alt="Asym Arşiv İçi Görünüm" />
 </p>
 
-`Asym.exe`, Windows 10/11'de hiçbir ek kurulum gerektirmeyen, sadece **~430 KB** boyutunda modern bir dosya ve arşiv yöneticisidir (yönetici izinsiz `Asym-Setup-v1.0.0-Win64.exe` kurulum sihirbazı, Windows ARM64, Linux ve macOS masaüstü uygulaması `linux-app/` ile birlikte):
+`Asym.exe`, Windows 10/11'de hiçbir ek kurulum gerektirmeyen, sadece **~430 KB** boyutunda modern bir dosya ve arşiv yöneticisidir (yönetici izinsiz `Asym-Setup-v1.0.2-Win64.exe` kurulum sihirbazı, Windows ARM64, Linux ve macOS masaüstü uygulaması `linux-app/` ile birlikte):
 - **Otomatik Tema & Dil:** İlk açılışta Windows'un açık/koyu temasını ve sistem dilini (Türkçe / İngilizce) otomatik algılar.
 - **Çoklu Format:** `.ayz` (ana 3 harfli uzantı + eski `.asyc`), `.zip`, `.tar`, `.tar.gz`/`.tgz`, `.gz` doğal oluşturma/açma/düzenleme + `.7z`, `.rar`, `.xz`, `.bz2`, `.cab`, `.iso` açma/çıkartma/dönüştürme.
 - **Tam Dosya Yöneticisi Deneyimi:** Gerçek değiştirilme tarihleri, sütun sıralama okları (`▲/▼`), boşluktan sürükleyerek çoklu seçim, açık arşivden Masaüstüne/klasöre sürükleyip çıkartma, çoklu dosya seçip sağ tıkla tek arşive sıkıştırma, akıllı çakışma penceresi (`ad (1).uzantı` / Değiştir / Atla), arşiv içinden `.exe`/`.html`/`.py` akıllı çalıştırma, F9 çift panel ve WinRAR tarzı mini ilerleme penceresi.
@@ -158,7 +232,7 @@ Sadece kazandığımız değil, rakiplerin hâlâ önde olduğu alanları da aç
 ## Şifreleme ve Güvenlik
 
 - **AES-256-GCM Parolalı Şifreleme:** Parolalı `.ayz` arşivlerinde yalnızca içerikler değil, **dosya adları ve klasör yapısı da** şifrelenir (200.000 turlu PBKDF2-HMAC-SHA256 anahtar türetme + 4 MiB parça bazlı doğrulama).
-- **Tam Bütünlük ve Güvenlik Doğrulaması:** **116/116 birim testi** ile doğrulandı; her dosya açılırken SHA-256 ile denetlenir, klasör kaçışı (`../`), yasak Windows aygıt adları, bozuk başlıklar ve rastgele bozulmuş arşivler sıfır çökmeyle reddedilir.
+- **Tam Bütünlük ve Güvenlik Doğrulaması:** **131/131 birim testi** ile doğrulandı; her dosya açılırken SHA-256 ile denetlenir, klasör kaçışı (`../`), yasak Windows aygıt adları, bozuk başlıklar ve rastgele bozulmuş arşivler sıfır çökmeyle reddedilir.
 
 ---
 
